@@ -32,7 +32,7 @@ lcm_class <- read_lcm(lcm_file)[["class"]]
 
 # Analysis settings for this script only (not pipeline parameters).
 composite_cols <- c(
-  "cmp_built", "cmp_veg_seminatural", "cmp_veg_grassland", "cmp_veg_all"
+  "cmp_built", "cmp_veg_seminatural", "cmp_veg_improved_arable", "cmp_veg_all"
 )
 window_half_width_m <- 2000 # close-up maps: 4 km x 4 km around each site
 # No burned-area perimeters available, so a fixed circle stands in for the

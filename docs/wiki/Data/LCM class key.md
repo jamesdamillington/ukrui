@@ -7,16 +7,16 @@ paths:
   - R/lcm_classes.R
   - config/**
 ---
-A quick reference to the 21 UKCEH LCM classes (scheme `lcm2021_21class`, LCM 2017 onwards), with the class group each sits in and the smallest vegetation composite that includes it. Groups and composites follow the provisional grouping `provisional_v0` in `config/config.yml`; class names come from `lcm_class_table()` in `R/lcm_classes.R`. Both are provisional, since the vegetation classes are not decided (see [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). Update this table when the grouping changes.
+A quick reference to the 21 UKCEH LCM classes (scheme `lcm2021_21class`, LCM 2017 onwards), with the class group each sits in and the vegetation composites that include it. Groups and composites follow the provisional grouping `provisional_v0` in `config/config.yml`; class names come from `lcm_class_table()` in `R/lcm_classes.R`. Both are provisional, since the vegetation classes are not decided (see [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). Update this table when the grouping changes.
 
-The composites are nested: `veg_seminatural` is within `veg_grassland`, which is within `veg_all`. "Seminatural" in the last column means the class is in all three.
+Since 2026-12-07 the composites are two exclusive sets plus their union: `veg_seminatural`, `veg_improved_arable` and `veg_all` (both). "Seminatural" and "Improved/arable" in the last column mean the class is in that set and in `veg_all`.
 
-| Code | Class | Group | Vegetation from |
+| Code | Class | Group | Vegetation in |
 | --- | --- | --- | --- |
 | 1 | Deciduous woodland | deciduous_woodland | Seminatural |
 | 2 | Coniferous woodland | coniferous_woodland | Seminatural |
-| 3 | Arable | arable | All |
-| 4 | Improved grassland | improved_grassland | Grassland |
+| 3 | Arable | arable | Improved/arable |
+| 4 | Improved grassland | improved_grassland | Improved/arable |
 | 5 | Neutral grassland | neutral_calcareous_grassland | Seminatural |
 | 6 | Calcareous grassland | neutral_calcareous_grassland | Seminatural |
 | 7 | Acid grassland (incl. bracken) | acid_grassland_bracken | Seminatural |

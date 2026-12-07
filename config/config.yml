@@ -85,13 +85,20 @@ class_groupings:
     composite_groups:
       built: [urban, suburban]
       woodland: [deciduous_woodland, coniferous_woodland]
-      # Semi-natural vegetation only; closest to Schug et al. "wildland vegetation".
+      # Vegetation composites (decided 2026-12-07): two exclusive sets and
+      # their union, replacing the nested seminatural / +improved / +arable
+      # scale. Patches are formed per composite; class groups are labels only.
+      #
+      # Semi-natural vegetation (woodland, heath and bog, wetland, semi-natural
+      # grassland incl. bracken); closest to Schug et al. "wildland vegetation".
       veg_seminatural: [deciduous_woodland, coniferous_woodland, neutral_calcareous_grassland, acid_grassland_bracken, heath_bog, wetland]
-      # Adds improved grassland, since UK urban-edge fires can start in parks
-      # and amenity grassland (e.g. Dagenham 2022). How LCM classes park grassland
-      # (improved vs neutral) is uncertain and worth checking against known sites.
-      veg_grassland: [deciduous_woodland, coniferous_woodland, neutral_calcareous_grassland, acid_grassland_bracken, heath_bog, wetland, improved_grassland]
-      # Adds arable (standing crops and stubble in drought summers): all vegetated land.
+      # Human-dominated vegetation: relatively low fuel load but dry, fine fuels
+      # in summer (cured grass, standing crops, stubble), unlike woodland,
+      # heather and wetland. Includes parks and amenity grass (class 4), where
+      # UK urban-edge fires have started (e.g. Dagenham 2022). Improved
+      # grassland and arable are not separated; their shares are kept as labels.
+      veg_improved_arable: [improved_grassland, arable]
+      # All vegetated land: union of the two above.
       veg_all: [deciduous_woodland, coniferous_woodland, neutral_calcareous_grassland, acid_grassland_bracken, heath_bog, wetland, improved_grassland, arable]
 
 # Neighbourhood stage: per-cell measures of what surrounds each 25 m cell,
@@ -106,7 +113,7 @@ neighbourhood:
   # Composite whose cells count as built land; settlements are its patches.
   built_composite: built
   # Composites for which vegetation masks and all vegetation layers are built.
-  vegetation_composites: [veg_seminatural, veg_grassland, veg_all]
+  vegetation_composites: [veg_seminatural, veg_improved_arable, veg_all]
   # Class groups that are a barrier to surface spread, but not to spotting:
   # water and all rock and sediment classes (12, 15-18), which carry no
   # fire. Caveat: supralittoral sediment (16) includes sand dunes and inland

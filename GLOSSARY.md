@@ -19,7 +19,7 @@ Non-built land cover treated as potential vegetation fuel, as defined by a veget
 _Avoid_: wildland (except when citing US WUI work), fuel (reserve for fuel attributes from a dedicated fuel dataset), natural areas, green space
 
 **Vegetation composite**:
-A named set of LCM classes treated as vegetation for one RUI definition: `veg_seminatural`, `veg_grassland` (adds improved grassland) or `veg_all` (adds arable).
+A named set of LCM classes treated as vegetation for one RUI definition: `veg_seminatural` (semi-natural vegetation), `veg_improved_arable` (improved grassland and arable: human-dominated, low-load, dry fine fuels) or `veg_all` (both). Contiguous cells of a composite form one patch whatever their class; class groups are labels on patches and edges, not separate patches.
 _Avoid_: wildland composite, narrow/broad/broadest
 
 **Structure**:
