@@ -8,6 +8,15 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), benchmark London on glandon and compare with the laptop before England
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure only for islands, settlements of at least 5 ha (5, 25 ha)
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), interface islands at most 2,500 ha (25 km2)
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), all area parameters in hectares
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), 0 ha dropped from minimum settlement sizes (now 1, 5, 25 ha)
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), patches labelled with landscapemetrics, not terra::patches
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure assumes vegetation, settlement and barrier are disjoint (revisit if gardens count as vegetation)
+- 2026-12-08, decided: [Raster codes](RUI%20definition/Raster%20codes.md "id=01M8VP0KN7G1MP3X4QRWRMEYCD"), patch layers: NA = not a patch cell
+- 2026-12-08, decided: [Raster codes](RUI%20definition/Raster%20codes.md "id=01M8VP0KN7G1MP3X4QRWRMEYCD"), patch area from nominal cell area (0.0625 ha)
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), surface-distance overestimate (up to ~8%, gridDist paths) accepted as a limitation
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), distance layers: NA = NoData only; barrier and unreachable cells = Inf
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), reach = surface spread around water (d) or spotting from ember-producing vegetation (S)

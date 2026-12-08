@@ -7,6 +7,24 @@ testthat::test_path("..", "..", "R") |>
   list.files(pattern = "\\.R$", full.names = TRUE) |>
   purrr::walk(source)
 
+# Small rasters for neighbourhood and patch tests: 25 m cells on BNG.
+# Build a class raster from a matrix given top row first.
+raster_from_matrix <- function(m) {
+  r <- terra::rast(
+    nrows = nrow(m), ncols = ncol(m),
+    xmin = 0, xmax = 25 * ncol(m), ymin = 0, ymax = 25 * nrow(m),
+    crs = "EPSG:27700"
+  )
+  terra::values(r) <- as.vector(t(m))
+  names(r) <- "class"
+  r
+}
+
+# Raster values as a matrix, top row first, for readable comparisons.
+as_grid <- function(r) {
+  matrix(terra::values(r), nrow = terra::nrow(r), byrow = TRUE)
+}
+
 # A 4x4 raster of 25m cells (British National Grid) with known class codes.
 # Layout, top row first:
 #    1  1 20 20

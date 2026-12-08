@@ -1,22 +1,5 @@
 # Tests for R/neighbourhood.R. Rasters are small, 25 m cells on BNG.
 
-# Build a class raster from a matrix given top row first.
-raster_from_matrix <- function(m) {
-  r <- terra::rast(
-    nrows = nrow(m), ncols = ncol(m),
-    xmin = 0, xmax = 25 * ncol(m), ymin = 0, ymax = 25 * nrow(m),
-    crs = "EPSG:27700"
-  )
-  terra::values(r) <- as.vector(t(m))
-  names(r) <- "class"
-  r
-}
-
-# Raster values as a matrix, top row first, for readable comparisons.
-as_grid <- function(r) {
-  matrix(terra::values(r), nrow = terra::nrow(r), byrow = TRUE)
-}
-
 # Vegetation (1) in the left column, water (13) in the middle column with a
 # gap in the bottom row, built land (20) elsewhere:
 #    1 20 13 20 20
@@ -53,18 +36,36 @@ test_that("class_mask rejects multi-layer rasters", {
 # ---- straight_distance ---------------------------------------------------------
 
 test_that("straight_distance measures straight through water and NoData", {
-  classes <- raster_from_matrix(matrix(c(1, NA, 13, 20, 20), nrow = 1))
+  #    1 NA 13 20
+  #   20 20 20 20
+  classes <- raster_from_matrix(matrix(c(
+    1, NA, 13, 20,
+    20, 20, 20, 20
+  ), nrow = 2, byrow = TRUE))
   distance <- class_mask(classes, 1) |> straight_distance()
 
-  # NoData cell (2nd) is NA in the output but does not block the distance.
-  expect_equal(as_grid(distance), matrix(c(0, NA, 50, 75, 100), nrow = 1))
+  # The NoData cell is NA in the output but does not block the distance;
+  # diagonals are true Euclidean distances, unlike gridDist paths.
+  expect_equal(
+    as_grid(distance),
+    matrix(c(
+      0, NA, 50, 75,
+      25, sqrt(25^2 + 25^2), sqrt(50^2 + 25^2), sqrt(75^2 + 25^2)
+    ), nrow = 2, byrow = TRUE),
+    # terra::distance works in single precision: off-axis distances differ
+    # from the exact values by about 1e-6 m.
+    tolerance = 1e-6
+  )
 })
 
 test_that("straight_distance is Inf on valid cells when there is no target", {
-  classes <- raster_from_matrix(matrix(c(20, NA, 20), nrow = 1))
+  classes <- raster_from_matrix(matrix(c(
+    20, NA,
+    20, 20
+  ), nrow = 2, byrow = TRUE))
   distance <- class_mask(classes, 1) |> straight_distance()
 
-  expect_equal(as_grid(distance), matrix(c(Inf, NA, Inf), nrow = 1))
+  expect_equal(as_grid(distance), matrix(c(Inf, NA, Inf, Inf), nrow = 2, byrow = TRUE))
 })
 
 # ---- surface_distance ----------------------------------------------------------
@@ -157,6 +158,8 @@ test_that("neighbourhood_class_sets resolves config names to class codes", {
   expect_equal(sets$barrier, c(13, 14, 18))
   expect_equal(sets$vegetation, list(veg_a = 1, veg_b = c(1, 9)))
   expect_equal(sets$ember, list(trees = 1, trees_heath = c(1, 9)))
+  # Groups inside any vegetation composite; built and barrier groups are not.
+  expect_equal(sets$labels, list(wood = 1, heath = 9))
 })
 
 test_that("neighbourhood_class_sets errors on unknown names", {
@@ -176,12 +179,16 @@ test_that("neighbourhood_class_sets errors on unknown names", {
 })
 
 test_that("class_masks gives one named layer per class set", {
-  classes <- raster_from_matrix(matrix(c(1, 9, 20, NA), nrow = 1))
+  classes <- raster_from_matrix(matrix(c(
+    1, 9,
+    20, NA
+  ), nrow = 2, byrow = TRUE))
 
   masks <- class_masks(classes, list(veg_a = 1, veg_b = c(1, 9)))
 
   expect_equal(names(masks), c("veg_a", "veg_b"))
-  expect_equal(as_grid(masks[["veg_b"]]), matrix(c(1, 1, 0, NA), nrow = 1))
+  expect_equal(as_grid(masks[["veg_a"]]), matrix(c(1, 0, 0, NA), nrow = 2, byrow = TRUE))
+  expect_equal(as_grid(masks[["veg_b"]]), matrix(c(1, 1, 0, NA), nrow = 2, byrow = TRUE))
 })
 
 test_that("surface_distances and straight_distances keep layer names", {

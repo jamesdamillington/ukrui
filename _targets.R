@@ -10,8 +10,9 @@
 #
 # Current stage: aspatial composition of each zone, plus the first
 # wall-to-wall neighbourhood layers (masks, surface-spread and straight-line
-# distances). Patches, focal share, edge length and zone summaries of these
-# layers come later.
+# distances, settlements, vegetation patches with area, enclosure and class
+# labels). Focal share, edge length and zone summaries of these layers come
+# later.
 
 library(targets)
 
@@ -112,6 +113,17 @@ list(
   tar_target(base_sets, neighbourhood_sets[c("built", "barrier")]),
   tar_target(vegetation_sets, neighbourhood_sets$vegetation),
   tar_target(ember_sets, neighbourhood_sets$ember),
+  tar_target(label_groups, neighbourhood_sets$labels),
+  tar_target(patch_directions, run_config$neighbourhood$patch_directions),
+  tar_target(min_settlement_ha, run_config$neighbourhood$min_settlement_ha),
+  # Settlement sizes for which enclosure is computed: a subset of
+  # min_settlement_ha (5 ha and above), to save run time. Enclosure is only
+  # used for interface islands; see the comment in config.yml.
+  tar_target(
+    island_min_settlement_ha,
+    run_config$neighbourhood$island_min_settlement_ha |>
+      check_subset(min_settlement_ha, what = "island_min_settlement_ha")
+  ),
   # Masks are 0/1 with NoData, so 255 (not 0) is the file's NoData value.
   tar_target(
     base_mask_file,
@@ -153,6 +165,63 @@ list(
       write_tiled_raster(file.path(neighbourhood_dir, "straight_distance_ember.tif"),
                          datatype = "FLT4S", NAflag = NA),
     format = "file"
+  ),
+
+  # ---- Patches ---------------------------------------------------------------
+  # Settlements: built cells in 8-connected built patches of at least each
+  # candidate minimum size, one 0/1 layer per size ("settlement_<n>ha").
+  tar_target(
+    settlement_mask_file,
+    terra::rast(base_mask_file)[["built"]] |>
+      settlement_masks(min_settlement_ha, directions = patch_directions) |>
+      write_tiled_raster(file.path(neighbourhood_dir, "settlement_masks.tif"),
+                         NAflag = 255),
+    format = "file"
+  ),
+  # Vegetation patch ids, one layer per composite. Ids start at 1, so 0 is
+  # the file's NoData value; 32-bit because England may exceed 65535 patches.
+  # Ids are arbitrary: the area, enclosure and label targets below all read
+  # this one file so that they refer to the same patches.
+  tar_target(
+    vegetation_patch_id_file,
+    terra::rast(vegetation_mask_file) |>
+      patch_id_layers(directions = patch_directions) |>
+      write_tiled_raster(file.path(neighbourhood_dir, "patch_ids_vegetation.tif"),
+                         datatype = "INT4U", NAflag = 0),
+    format = "file"
+  ),
+  # Patch area (ha) on each vegetation cell, one layer per composite.
+  tar_target(
+    vegetation_patch_area_file,
+    terra::rast(vegetation_patch_id_file) |>
+      patch_areas() |>
+      write_tiled_raster(file.path(neighbourhood_dir, "patch_area_vegetation.tif"),
+                         datatype = "FLT4S", NAflag = NA),
+    format = "file"
+  ),
+  # Enclosure (0-1) of each vegetation patch by settlement, one layer per
+  # composite x island minimum settlement size
+  # ("<composite>__settlement_<n>ha").
+  tar_target(
+    vegetation_enclosure_file,
+    terra::rast(vegetation_patch_id_file) |>
+      vegetation_enclosures(
+        settlements = terra::rast(settlement_mask_file)[[
+          settlement_layer_name(island_min_settlement_ha)
+        ]],
+        barrier_mask = terra::rast(base_mask_file)[["barrier"]]
+      ) |>
+      write_tiled_raster(file.path(neighbourhood_dir, "enclosure_vegetation.tif"),
+                         datatype = "FLT4S", NAflag = NA),
+    format = "file"
+  ),
+  # Class-group label shares per vegetation patch (composite, patch_id, one
+  # column per label group). Kept in the targets store; join to the id
+  # raster by composite and patch_id.
+  tar_target(
+    vegetation_patch_labels,
+    terra::rast(vegetation_patch_id_file) |>
+      patch_class_share_table(read_lcm(lcm_file)[["class"]], label_groups)
   ),
 
   # ---- Outputs ---------------------------------------------------------------

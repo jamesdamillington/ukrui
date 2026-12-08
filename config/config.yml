@@ -134,9 +134,30 @@ neighbourhood:
     woodland: [deciduous_woodland, coniferous_woodland]
     conifer_heath_bog: [coniferous_woodland, heath_bog]
     woodland_heath_bog: [deciduous_woodland, coniferous_woodland, heath_bog]
-  # Minimum settlement size in hectares (sweep). 0 = every built patch counts.
-  # 1 ha = 16 cells at 25 m.
-  min_settlement_ha: [0, 1, 5, 25]
+  # All areas in this section are in hectares (1 ha = 16 cells at 25 m;
+  # 100 ha = 1 km2).
+  #
+  # Minimum settlement size in ha (sweep): a settlement is a patch of built
+  # cells (8-connected) of at least this area. One settlement mask layer per
+  # value; used by every measure that involves settlement (reach, urban edge,
+  # enclosure). 0 ha (every built patch) dropped 2026-12-08: never a
+  # meaningful minimum. 1 ha may suit isolated interface (scattered buildings).
+  min_settlement_ha: [1, 5, 25]
+  # Minimum settlement sizes in ha for which vegetation enclosure is computed
+  # (sweep; must be a subset of min_settlement_ha, checked by the pipeline).
+  # Enclosure = share of a vegetation patch's perimeter (cell sides) on
+  # settlement of at least this size. It is used only to identify interface
+  # islands, and islands form within substantial settlements, not among small
+  # clusters of buildings, so sizes below 5 ha are not computed. Exists only
+  # to save run time: each extra size costs one enclosure layer per vegetation
+  # composite (about 40 s each on the London clip). Removing this key would
+  # mean computing enclosure for every min_settlement_ha value.
+  island_min_settlement_ha: [5, 25]
+  # Maximum interface island area in ha (25 km2), applied at the
+  # classification step: larger enclosed patches are not islands. Also keeps
+  # the countryside out, which under veg_all is one huge patch bordered only
+  # by built land (decided 2026-12-08). Not swept.
+  max_island_ha: 2500
   # Surface-spread reach d in metres (sweep): a settlement cell is in reach if
   # its distance to vegetation, measured around water, is at most d.
   # OS-style urban-edge buffer range.
@@ -147,10 +168,11 @@ neighbourhood:
   spotting_distance_m: [50, 100, 200]
   # Radius in metres of circular windows for focal vegetation share (sweep).
   focal_radius_m: [100, 250, 500]
-  # Vegetation patch area thresholds in km2 (sweep), used at the summary step
+  # Vegetation patch area thresholds in ha (sweep), used at the summary step
   # to report vegetation area in large patches. Never used to drop vegetation.
-  # Schug et al. use 5 km2 (US-derived).
-  large_patch_km2: [0.5, 1.0, 5.0]
+  # Schug et al. use 5 km2 = 500 ha (US-derived). Was large_patch_km2
+  # [0.5, 1.0, 5.0] until 2026-12-08 (same values).
+  large_patch_ha: [50, 100, 500]
   # Patch connectivity for settlements and vegetation: 8 = cells touching at
   # corners join (landscapemetrics default). Not swept.
   patch_directions: 8

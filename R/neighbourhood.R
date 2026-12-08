@@ -105,6 +105,11 @@ finish_distance <- function(distance, valid, name) {
 #   barrier    - class codes of all barrier groups combined (water, rock, sediment)
 #   vegetation - named list, one entry per vegetation composite
 #   ember      - named list, one entry per ember-producing set
+#   labels     - named list of the class groups that make up the vegetation
+#                composites (the patch labels; 8 groups in provisional_v0).
+#                Found by codes rather than group names: class groups
+#                partition the classes and composites are unions of groups,
+#                so a group lies wholly inside the vegetation or wholly out.
 neighbourhood_class_sets <- function(neighbourhood, class_groups, composite_groups) {
   composite_names <- c(neighbourhood$built_composite, neighbourhood$vegetation_composites)
   unknown <- composite_names |> setdiff(names(composite_groups))
@@ -112,13 +117,16 @@ neighbourhood_class_sets <- function(neighbourhood, class_groups, composite_grou
     stop("Unknown composites in neighbourhood config: ", toString(unknown))
   }
 
+  vegetation_codes <- composite_groups[neighbourhood$vegetation_composites] |> unlist()
+
   # expand_composite_groups() checks the group names and combines their codes.
   list(barrier = neighbourhood$barrier_groups) |>
     expand_composite_groups(class_groups) |>
     c(list(
       built = composite_groups[[neighbourhood$built_composite]],
       vegetation = composite_groups[neighbourhood$vegetation_composites],
-      ember = neighbourhood$ember_sets |> expand_composite_groups(class_groups)
+      ember = neighbourhood$ember_sets |> expand_composite_groups(class_groups),
+      labels = class_groups |> purrr::keep(\(codes) all(codes %in% vegetation_codes))
     ))
 }
 

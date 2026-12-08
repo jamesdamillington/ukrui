@@ -2,12 +2,13 @@
 id: 01M8VP0KN7G1MP3X4QRWRMEYCD
 order: 1000
 status: current
-summary: How 1, 0, NA and Inf flow through the masks and distance functions in R/neighbourhood.R, with a worked example.
+summary: How 1, 0, NA and Inf flow through masks, distances (R/neighbourhood.R) and patch layers (R/patches.R), with a worked example.
 paths:
   - R/neighbourhood.R
+  - R/patches.R
 owner: james.millington@kcl.ac.uk
 ---
-How the four cell values (1, 0, NA and Inf) move through the masks and distance layers in `R/neighbourhood.R`. The design and its reasons are on [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5") ("Neighbourhood stage"); this page shows how the code carries them out, because one step deliberately uses NA with the opposite meaning.
+How the four cell values (1, 0, NA and Inf) move through the masks and distance layers in `R/neighbourhood.R`, and how the patch layers in `R/patches.R` differ (last section). The design and its reasons are on [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5") ("Neighbourhood stage"); this page shows how the code carries them out, because one step deliberately uses NA with the opposite meaning.
 
 ## What each value means
 
@@ -74,3 +75,17 @@ One row of six 25 m cells, run through the functions on 2026-12-02 (terra 1.9.50
 ## Why Inf and not NA
 
 The reach rule combines the two layers: `surface <= d | straight <= S`. With d = 100 m and S = 100 m, cell D gives `Inf <= 100 | 75 <= 100`, which is FALSE | TRUE = TRUE. Had D been NA, terra would give NA | TRUE = TRUE but NA | FALSE = NA, so results would depend on how each summary handled NA. With Inf, the rule is TRUE or FALSE on every valid cell and NA only on NoData. Leaving water out of a zone summary is a separate, explicit step using the barrier mask.
+
+## Patch layers
+
+Settlement masks follow the mask coding (1 / 0 / NA). The other patch layers describe patches, not cells, so they code differently:
+
+| Layer | Patch cells | Other valid cells | NoData |
+| --- | --- | --- | --- |
+| Patch id | Integer id | NA | NA |
+| Patch area | Hectares | NA | NA |
+| Enclosure | Share 0-1, or NA | NA | NA |
+
+[In patch id, area and enclosure layers, NA means "not a patch cell", so NA covers both other valid cells and NoData; the matching mask tells them apart.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-08 over="0 on valid cells outside patches, keeping NA for NoData only as in masks and distances"} An area or enclosure of 0 would read as a real value of a patch, and NA is what `terra::patches()` and `terra::zonal()` give off patches. Enclosure is also NA on a patch with no counted perimeter side (bordered only by barrier and NoData; see [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). Patch ids are arbitrary and numbered separately in each composite, so the area, enclosure and label outputs all come from one id file and a patch is identified by composite and id together. In the id GeoTIFF, 0 is the NoData value, since ids start at 1.
+
+[Patch area uses the nominal cell area (25 m x 25 m = 0.0625 ha).]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-08 over="terra's default cellSize, which reprojects planar cells to longitude/latitude and returns their area on the ellipsoid"} The ellipsoidal area differs slightly from 625 m2 and varies across British National Grid, which would make the minimum settlement size and large-patch thresholds depend on position.
