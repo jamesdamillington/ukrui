@@ -1,8 +1,6 @@
 # Compare one pipeline run against a reference copy of the same run, e.g. the
-# London run on glandon against the laptop's 2026-12-08 run. Same code, data
-# and package versions should give the same outputs; differences point to
-# machine-dependent behaviour (threads, BLAS, GDAL) worth understanding before
-# scaling up to England.
+# London run on glandon against the laptop's 2026-12-08 run. Comparison
+# functions are in R/compare.R (tested in tests/testthat/test-compare.R).
 #
 # Run after targets::tar_make(), from the project root:
 #   Rscript analysis/compare_runs.R
@@ -12,12 +10,16 @@
 # Compares every .tif under the reference derived directory and every .csv in
 # the reference output directory (figures are not compared). Not compared:
 # objects held only in the targets store (e.g. vegetation_patch_labels).
-# Prints summaries and writes them as CSV next to the new outputs.
+# The check_* CSVs come from analysis/map_composites.R, not tar_make(), so
+# they are listed as "only in reference" unless that script was run too.
+# Prints summaries and writes them as CSV next to the new outputs. Peak memory
+# ~4.3 GB on London (two bands held in memory at a time).
 
 library(dplyr)
 library(purrr)
 library(readr)
-library(terra)
+
+targets::tar_source("R") # for compare_rasters() and compare_tables()
 
 args <- commandArgs(trailingOnly = TRUE)
 run_name <- "london_rui_2022"
@@ -29,79 +31,11 @@ dirs <- list(
 )
 if (length(args) == 4) dirs[] <- as.list(args)
 
-#' Compare one band of two rasters cell by cell.
-#'
-#' Reads both bands into memory as vectors: much faster than repeated terra
-#' passes on disk, and fine at London size (~67M cells, ~0.5 GB per band).
-#' Not suitable for England-wide rasters, which would need terra block
-#' processing instead.
-#'
-#' NA and Inf are counted separately because distance layers use Inf for
-#' barrier/unreachable cells (see wiki "Raster codes"). max_abs_diff and
-#' n_diff are over cells finite in both rasters; Inf-vs-finite disagreements
-#' show up in inf_mismatch instead.
-compare_band <- function(new, ref) {
-  new <- values(new, mat = FALSE)
-  ref <- values(ref, mat = FALSE)
-  both_finite <- is.finite(new) & is.finite(ref)
-  diff <- abs(new[both_finite] - ref[both_finite])
-  tibble(
-    na_new = sum(is.na(new)),
-    na_ref = sum(is.na(ref)),
-    na_mismatch = sum(is.na(new) != is.na(ref)),
-    inf_new = sum(is.infinite(new)),
-    inf_ref = sum(is.infinite(ref)),
-    inf_mismatch = sum(is.infinite(new) != is.infinite(ref)),
-    max_abs_diff = if (length(diff) > 0) max(diff) else NA_real_,
-    n_diff = sum(diff > 0)
-  )
-}
-
-#' Compare all bands of a raster file present in both runs.
-#' Geometry (extent, resolution, CRS, band count) must match before cells are
-#' compared; a mismatch is reported instead of an error.
-compare_raster_file <- function(rel_path) {
-  new <- rast(file.path(dirs$new_derived, rel_path))
-  ref <- rast(file.path(dirs$ref_derived, rel_path))
-  same_geom <- nlyr(new) == nlyr(ref) &&
-    compareGeom(new, ref, stopOnError = FALSE, messages = FALSE)
-  if (!same_geom) {
-    return(tibble(file = rel_path, band = NA_character_, geometry_ok = FALSE))
-  }
-  map(seq_len(nlyr(ref)), \(i) {
-    compare_band(new[[i]], ref[[i]]) |>
-      mutate(file = rel_path, band = names(ref)[i], geometry_ok = TRUE,
-             .before = 1)
-  }) |>
-    list_rbind()
-}
-
-#' Compare a CSV present in both runs. identical is strict equality after
-#' reading; max_abs_diff is over numeric columns, rows matched by position
-#' (the pipeline writes zones in a fixed order, so a reordering is itself a
-#' difference worth seeing).
-compare_csv_file <- function(file_name) {
-  new <- read_csv(file.path(dirs$new_outputs, file_name), show_col_types = FALSE)
-  ref <- read_csv(file.path(dirs$ref_outputs, file_name), show_col_types = FALSE)
-  same_shape <- identical(dim(new), dim(ref)) && identical(names(new), names(ref))
-  num_cols <- names(ref)[map_lgl(ref, is.numeric)]
-  max_diff <- if (same_shape && length(num_cols) > 0) {
-    map_dbl(num_cols, \(col) max(abs(new[[col]] - ref[[col]]), na.rm = TRUE)) |> max()
-  } else {
-    NA_real_
-  }
-  tibble(
-    file = file_name,
-    rows_new = nrow(new), rows_ref = nrow(ref),
-    same_shape = same_shape,
-    identical = isTRUE(all.equal(new, ref, tolerance = 0)),
-    max_abs_diff = max_diff
-  )
-}
-
 # ---- Files present in one run only -------------------------------------------
+# Earlier comparison results are excluded so a rerun does not compare them.
 list_rel <- function(dir, pattern) {
-  list.files(dir, pattern = pattern, recursive = TRUE)
+  list.files(dir, pattern = pattern, recursive = TRUE) |>
+    discard(\(f) startsWith(basename(f), "compare_runs_"))
 }
 tifs_ref <- list_rel(dirs$ref_derived, "\\.tif$")
 tifs_new <- list_rel(dirs$new_derived, "\\.tif$")
@@ -113,18 +47,32 @@ cat("Only in new run:  ", c(setdiff(tifs_new, tifs_ref), setdiff(csvs_new, csvs_
 
 # ---- Rasters -----------------------------------------------------------------
 raster_results <- intersect(tifs_ref, tifs_new) |>
-  map(compare_raster_file, .progress = "rasters") |>
+  map(\(f) {
+    compare_rasters(
+      new = terra::rast(file.path(dirs$new_derived, f)),
+      ref = terra::rast(file.path(dirs$ref_derived, f))
+    ) |>
+      mutate(file = f, .before = 1)
+  }, .progress = "rasters") |>
   list_rbind()
 
-cat("Rasters: bands with any difference (all zero means identical):\n")
+cat("Rasters: files with a geometry mismatch, and bands with any difference\n")
+cat("(no rows means identical):\n")
 raster_results |>
   filter(!geometry_ok | na_mismatch > 0 | inf_mismatch > 0 | n_diff > 0) |>
   print(n = Inf, width = Inf)
-cat("Bands compared:", nrow(raster_results), "\n\n")
+cat("Bands compared:", sum(raster_results$geometry_ok), "\n\n")
 
 # ---- Tables ------------------------------------------------------------------
+read_table <- function(path) read_csv(path, show_col_types = FALSE)
 csv_results <- intersect(csvs_ref, csvs_new) |>
-  map(compare_csv_file) |>
+  map(\(f) {
+    compare_tables(
+      new = read_table(file.path(dirs$new_outputs, f)),
+      ref = read_table(file.path(dirs$ref_outputs, f))
+    ) |>
+      mutate(file = f, .before = 1)
+  }) |>
   list_rbind()
 
 cat("Tables:\n")

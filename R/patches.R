@@ -213,13 +213,22 @@ settlement_masks <- function(built_mask, min_settlement_ha, directions = 8) {
 # pair, named "<composite>__<settlement layer>", e.g.
 # "veg_all__settlement_5ha" (double underscore because composite names
 # contain single underscores).
+#
+# gc() after each layer frees the previous layer's intermediates. terra holds
+# in-memory rasters in C++, so R does not see their size and rarely collects
+# them on its own. Each vegetation_enclosure() call leaves ~9 GB of
+# intermediates on London: on the laptop terra then falls back to disk, but on
+# glandon (64 GB, so terra keeps everything in memory) six layers ran out of
+# memory (2026-12-11). With gc() only each result (~0.5 GB) is kept.
 vegetation_enclosures <- function(vegetation_ids, settlements, barrier_mask) {
   tidyr::expand_grid(composite = names(vegetation_ids), settlement = names(settlements)) |>
     purrr::pmap(\(composite, settlement) {
-      vegetation_enclosure(
+      enclosure <- vegetation_enclosure(
         vegetation_ids[[composite]], settlements[[settlement]], barrier_mask,
         name = paste(composite, settlement, sep = "__")
       )
+      gc()
+      enclosure
     }) |>
     terra::rast()
 }
