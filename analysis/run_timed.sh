@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Run targets::tar_make() under /usr/bin/time -v and log wall-clock times.
+#
+# Usage (from the project root):
+#   analysis/run_timed.sh <label> [target_to_invalidate ...]
+#   e.g. analysis/run_timed.sh enclosure_uncapped vegetation_enclosure_file
+#
+# Writes to outputs/logs/ (gitignored, so results stay on the machine):
+#   timings.csv                       one row per run, appended
+#   <stamp>_<host>_<label>.log        full /usr/bin/time -v and tar_make output
+#   <stamp>_<host>_<label>_targets.csv  per-target start, finish, seconds
+#                                       for targets built in this run
+# Times are ISO 8601 with a UTC offset, so they line up with temperature
+# logs written in local time or UTC.
+# RUI_RUN and other environment variables pass through to tar_make().
+
+set -euo pipefail
+
+if [[ $# -lt 1 ]]; then
+  echo "usage: $0 <label> [target_to_invalidate ...]" >&2
+  exit 1
+fi
+label="$1"
+shift
+targets_to_invalidate=("$@")
+
+log_dir="outputs/logs"
+mkdir -p "$log_dir"
+host="$(hostname -s)"
+stamp="$(date +%Y-%m-%dT%H%M%S)"
+run_log="${log_dir}/${stamp}_${host}_${label}.log"
+target_csv="${log_dir}/${stamp}_${host}_${label}_targets.csv"
+timings_csv="${log_dir}/timings.csv"
+
+# CPU frequency cap at run time (kHz -> GHz); records whether the cap was on.
+max_freq_ghz="$(awk '{printf "%.2f", $1 / 1e6}' \
+  /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq 2>/dev/null || echo NA)"
+governor="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo NA)"
+
+# Invalidate before the clock starts, so only the build is timed.
+if [[ ${#targets_to_invalidate[@]} -gt 0 ]]; then
+  invalidate_args="$(printf '"%s",' "${targets_to_invalidate[@]}")"
+  Rscript -e "targets::tar_invalidate(c(${invalidate_args%,}))"
+fi
+
+start_iso="$(date --iso-8601=seconds)"
+start_epoch="$(date +%s)"
+
+# Keep going on failure so the failed run is still logged.
+set +e
+/usr/bin/time -v Rscript -e "targets::tar_make()" > "$run_log" 2>&1
+status=$?
+set -e
+
+end_iso="$(date --iso-8601=seconds)"
+end_epoch="$(date +%s)"
+duration_s=$((end_epoch - start_epoch))
+
+# Peak resident memory of the R process (tar_make runs targets in it when
+# there is one worker), reported by /usr/bin/time in kB.
+max_rss_gb="$(awk -F': ' '/Maximum resident set size/ {printf "%.2f", $2 / 1048576}' "$run_log")"
+
+if [[ ! -f "$timings_csv" ]]; then
+  echo "label,host,start,end,duration_s,exit_status,max_rss_gb,max_freq_ghz,governor,run_env,log" \
+    > "$timings_csv"
+fi
+echo "${label},${host},${start_iso},${end_iso},${duration_s},${status},${max_rss_gb:-NA},${max_freq_ghz},${governor},${RUI_RUN:-default},${run_log}" \
+  >> "$timings_csv"
+
+# Per-target times from targets' metadata: `time` is when a target finished,
+# `seconds` its build time, so start = time - seconds. Keep targets that
+# finished during this run.
+Rscript - "$start_epoch" "$target_csv" <<'EOF'
+args <- commandArgs(trailingOnly = TRUE)
+run_start <- as.POSIXct(as.numeric(args[1]))
+targets::tar_meta(fields = c(time, seconds)) |>
+  dplyr::filter(!is.na(time), time >= run_start) |>
+  dplyr::mutate(
+    finish = format(time, "%Y-%m-%dT%H:%M:%S%z"),
+    start = format(time - seconds, "%Y-%m-%dT%H:%M:%S%z")
+  ) |>
+  dplyr::arrange(time) |>
+  dplyr::select(name, start, finish, seconds) |>
+  readr::write_csv(args[2])
+EOF
+
+echo "${label}: ${duration_s} s, exit ${status}, peak ${max_rss_gb:-NA} GB; see ${timings_csv}"
+exit "$status"
