@@ -10,6 +10,8 @@
 #   <stamp>_<host>_<label>.log        full /usr/bin/time -v and tar_make output
 #   <stamp>_<host>_<label>_targets.csv  per-target start, finish, seconds
 #                                       for targets built in this run
+#   <stamp>_<host>_<label>_threads.csv  per-thread CPU use every 5 s
+#                                       (analysis/sample_threads.sh)
 # Times are ISO 8601 with a UTC offset, so they line up with temperature
 # logs written in local time or UTC.
 # RUI_RUN and other environment variables pass through to tar_make().
@@ -30,6 +32,7 @@ host="$(hostname -s)"
 stamp="$(date +%Y-%m-%dT%H%M%S)"
 run_log="${log_dir}/${stamp}_${host}_${label}.log"
 target_csv="${log_dir}/${stamp}_${host}_${label}_targets.csv"
+threads_csv="${log_dir}/${stamp}_${host}_${label}_threads.csv"
 timings_csv="${log_dir}/timings.csv"
 
 # CPU frequency cap at run time (kHz -> GHz); records whether the cap was on.
@@ -48,23 +51,47 @@ start_epoch="$(date +%s)"
 
 # Keep going on failure so the failed run is still logged.
 set +e
-/usr/bin/time -v Rscript -e "targets::tar_make()" > "$run_log" 2>&1
+/usr/bin/time -v Rscript -e "targets::tar_make()" > "$run_log" 2>&1 &
+make_pid=$!
+# Thread sampler follows the run and its child processes, then stops itself.
+"$(dirname "$0")/sample_threads.sh" "$make_pid" "$threads_csv" 5 &
+sampler_pid=$!
+wait "$make_pid"
 status=$?
+wait "$sampler_pid"
 set -e
 
 end_iso="$(date --iso-8601=seconds)"
 end_epoch="$(date +%s)"
 duration_s=$((end_epoch - start_epoch))
 
-# Peak resident memory of the R process (tar_make runs targets in it when
-# there is one worker), reported by /usr/bin/time in kB.
+# Peak resident memory of the largest single process in the run (the callr
+# R process that builds the targets), reported by /usr/bin/time in kB.
 max_rss_gb="$(awk -F': ' '/Maximum resident set size/ {printf "%.2f", $2 / 1048576}' "$run_log")"
 
+# Thread summary: a thread counts as busy in a 5 s sample at >= 50% of one
+# CPU. max_busy_threads = most busy at once; mean_busy_threads = average
+# over samples; cpus_used = logical CPUs any busy thread ran on.
+read -r max_busy mean_busy cpus_used < <(awk -F, '
+  NR > 1 && $6 != "NA" {
+    samples[$1] = 1
+    if ($6 >= 50) { busy[$1]++; total++; cpus[$5] = 1 }
+  }
+  END {
+    n = length(samples); mx = 0
+    for (t in busy) if (busy[t] > mx) mx = busy[t]
+    list = ""
+    for (c in cpus) list = list (list == "" ? "" : " ") c
+    printf "%d %.2f %s\n", mx, (n ? total / n : 0), (list == "" ? "none" : list)
+  }' "$threads_csv")
+# Sort CPU ids numerically and join with ";" so the CSV stays one field.
+cpus_used="$(tr ' ' '\n' <<< "$cpus_used" | sort -n | paste -sd ';')"
+
 if [[ ! -f "$timings_csv" ]]; then
-  echo "label,host,start,end,duration_s,exit_status,max_rss_gb,max_freq_ghz,governor,run_env,log" \
+  echo "label,host,start,end,duration_s,exit_status,max_rss_gb,max_freq_ghz,governor,run_env,log,max_busy_threads,mean_busy_threads,cpus_used" \
     > "$timings_csv"
 fi
-echo "${label},${host},${start_iso},${end_iso},${duration_s},${status},${max_rss_gb:-NA},${max_freq_ghz},${governor},${RUI_RUN:-default},${run_log}" \
+echo "${label},${host},${start_iso},${end_iso},${duration_s},${status},${max_rss_gb:-NA},${max_freq_ghz},${governor},${RUI_RUN:-default},${run_log},${max_busy},${mean_busy},${cpus_used}" \
   >> "$timings_csv"
 
 # Per-target times from targets' metadata: `time` is when a target finished,
