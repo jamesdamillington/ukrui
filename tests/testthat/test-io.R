@@ -55,6 +55,15 @@ test_that("read_zones keeps only the id field and geometry", {
   expect_equal(result$zone_id, zones$zone_id)
 })
 
+test_that("read_zones renames the id field to id_name", {
+  zones <- make_test_zones()
+
+  result <- read_zones(write_test_zones(zones), id_field = "zone_id", id_name = "LSOA21CD")
+
+  expect_equal(setdiff(names(result), attr(result, "sf_column")), "LSOA21CD")
+  expect_equal(result$LSOA21CD, zones$zone_id)
+})
+
 test_that("read_zones errors on a missing id field", {
   path <- write_test_zones(make_test_zones())
   expect_error(read_zones(path, id_field = "LSOA21CD"), "not found")

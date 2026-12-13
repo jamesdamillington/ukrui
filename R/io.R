@@ -20,7 +20,9 @@ read_lcm <- function(path, band_names = c("class", "probability", "purity")) {
 
 # Read zone polygons (e.g. LSOAs), keeping only the identifier and geometry
 # so downstream code doesn't depend on source-specific attribute fields.
-read_zones <- function(path, id_field) {
+# id_name renames the identifier, so outputs use one name whatever the
+# source calls it (e.g. CODE in the BFC LSOA file becomes LSOA21CD).
+read_zones <- function(path, id_field, id_name = id_field) {
   zones <- sf::st_read(path, quiet = TRUE)
 
   if (!id_field %in% names(zones)) {
@@ -30,7 +32,7 @@ read_zones <- function(path, id_field) {
     stop("Zone id field '", id_field, "' has missing or duplicate values.")
   }
 
-  zones <- dplyr::select(zones, dplyr::all_of(id_field))
+  zones <- dplyr::select(zones, !!id_name := dplyr::all_of(id_field))
 
   # The London LSOA file has at least one invalid geometry, which can break
   # zonal extraction. st_make_valid() leaves valid geometries unchanged.
@@ -40,7 +42,8 @@ read_zones <- function(path, id_field) {
 # Read the settings for one run from the project config file.
 #
 # Returns a flat list: run_name, the run's own settings (lcm_year, lcm_path,
-# lcm_scheme, zones_path, zone_id_field, class_grouping), the shared output
+# lcm_scheme, study_area_path, study_area_buffer_m, zones_path,
+# zone_id_field, zone_id_name, class_grouping), the shared output
 # paths (derived_dir, output_dir), class_groups and composite_groups from
 # the run's named class grouping, and the shared neighbourhood settings as a
 # list in $neighbourhood (NULL if the config has no neighbourhood: section).

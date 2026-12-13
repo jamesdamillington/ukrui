@@ -1,4 +1,5 @@
-# Pipeline: LCM raster -> land cover composition per zone.
+# Pipeline: LCM raster clipped to a study area -> land cover composition per
+# zone and wall-to-wall neighbourhood layers.
 #
 # Run from the project root:
 #   targets::tar_make()               # build (only out-of-date steps rerun)
@@ -33,7 +34,10 @@ list(
   # ---- Configuration ---------------------------------------------------------
   tar_target(config_file, "config/config.yml", format = "file"),
   tar_target(run_config, read_run_config(config_file, run = selected_run)),
-  tar_target(zone_id_field, run_config$zone_id_field),
+  # zone_id_field is the identifier's name in every output; the source file
+  # may call it something else (zone_source_id_field), renamed on reading.
+  tar_target(zone_source_id_field, run_config$zone_id_field),
+  tar_target(zone_id_field, run_config$zone_id_name %||% zone_source_id_field),
   tar_target(class_codes, lcm_class_table(run_config$lcm_scheme)$class_code),
   tar_target(
     class_groups,
@@ -49,6 +53,8 @@ list(
   # For the shapefile only the .shp is tracked; edits to sidecar files alone
   # (.dbf, .prj) will not trigger a rebuild.
   tar_target(lcm_source_file, run_config$lcm_path, format = "file"),
+  tar_target(study_area_source_file, run_config$study_area_path, format = "file"),
+  tar_target(study_area_buffer_m, run_config$study_area_buffer_m),
 
   # Output folders as their own targets. A target that used run_config
   # directly would rerun whenever any setting in it changed; these strings
@@ -58,14 +64,36 @@ list(
   tar_target(neighbourhood_dir, file.path(run_derived_dir, "neighbourhood")),
   tar_target(zones_source_file, run_config$zones_path, format = "file"),
 
-  # One-off conversion of the strip-organised source raster to a tiled copy.
+  # ---- Study area ------------------------------------------------------------
+  # The union of the study-area polygons (core area, for selecting zones),
+  # and the same buffered (for clipping the LCM). sf objects, so they can be
+  # stored as targets.
+  tar_target(
+    study_area_polygon,
+    sf::st_read(study_area_source_file, quiet = TRUE) |>
+      study_area(name = run_config$run_name)
+  ),
+  tar_target(
+    study_area_buffered,
+    study_area_polygon |> buffer_study_area(study_area_buffer_m)
+  ),
+
+  # The source LCM clipped to the buffered study area, written as a tiled
+  # copy (the source is strip-organised, slow for windowed reads). Cells
+  # outside the buffer are NoData.
   tar_target(
     lcm_file,
     read_lcm(lcm_source_file) |>
+      clip_raster(study_area_buffered) |>
       write_tiled_raster(file.path(run_derived_dir, "lcm_tiled.tif")),
     format = "file"
   ),
-  tar_target(zones, read_zones(zones_source_file, zone_id_field)),
+  # Zones in the core study area only (point on surface inside it).
+  tar_target(
+    zones,
+    read_zones(zones_source_file, zone_source_id_field, id_name = zone_id_field) |>
+      select_zones(study_area_polygon)
+  ),
 
   # ---- Zonal composition -----------------------------------------------------
   # SpatRasters hold pointers to external memory and cannot be saved as targets,

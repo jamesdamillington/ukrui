@@ -3,7 +3,7 @@
 # Everything that varies by LCM year, geography or analytical choice lives
 # here rather than in R/. Paths are relative to the project root.
 
-default_run: london_rui_2022
+default_run: london_se_rui_2022
 
 # Output locations, shared by all runs. Each run writes to a subfolder named
 # after the run.
@@ -35,13 +35,41 @@ reference_sites:
 
 # One entry per LCM year x geography x zoning combination.
 # Phase 2 will add further years and England-wide zones.
+#
+# Each run clips the LCM source raster to its study area plus a buffer, and
+# selects the zones whose point-on-surface lies in the (unbuffered) study
+# area (R/clip.R). london_rui_2022 (a pre-cut London clip with BSC LSOAs) was
+# replaced on 2026-12-13 by london_se_rui_2022; its outputs remain under its
+# own name in data/derived and outputs, and in git history.
 runs:
-  london_rui_2022:
+  london_se_rui_2022:
+    # LCM year of the source raster (labels outputs; no year matching yet).
     lcm_year: 2022
-    lcm_path: data/LCM/LCM2022-25m-London-RUI/LCM2022-25m-London-RUI.tif
+    # Source LCM raster, clipped by the pipeline: the GB 25 m product
+    # (UKCEH, doi:10.5285/c9449bf5-b8f6-4a1c-b3eb-0d70575cba39).
+    lcm_path: data/LCM/LCM2022-25m-GB/data/gblcm2022_25m.tif
+    # LCM class scheme (class codes and names, R/lcm_classes.R).
     lcm_scheme: lcm2021_21class
-    zones_path: data/Boundaries/LSOA_2021/LSOA_2021_EW_BSC_V4-London-RUI.shp
-    zone_id_field: LSOA21CD
+    # Polygons whose union is the study area. Phase 1 (decided 2026-12-13):
+    # London plus the six fire and rescue service areas bordering it (ONS
+    # Fire and Rescue Authorities, December 2022, full resolution).
+    study_area_path: data/Boundaries/FRS/FRA_DEC_2022_LondonSE_BFC.shp
+    # Buffer in metres around the study area: the LCM is clipped to the
+    # buffered polygon so distances and patches are not truncated at the
+    # study-area edge; only zones in the unbuffered area are reported.
+    # 5 km covers the largest patch threshold (decided 2026-12-01).
+    study_area_buffer_m: 5000
+    # Zone polygons: England LSOA 2021, full resolution clipped to the
+    # coastline (BFC, decided 2026-12-13); the run's zones are selected
+    # from them by study area.
+    zones_path: data/Boundaries/LSOA_2021/BFC_2021_LSOA_Boundary_England.shp
+    # Zone identifier field in zones_path (the LSOA 2021 code; this file
+    # names it CODE).
+    zone_id_field: CODE
+    # Name of the zone identifier in all outputs (optional; defaults to
+    # zone_id_field), so outputs use LSOA21CD whatever the source calls it.
+    zone_id_name: LSOA21CD
+    # Named class grouping (class_groupings below).
     class_grouping: provisional_v0
 
 # Class groupings - PROVISIONAL (vegetation classes not yet decided).
