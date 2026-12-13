@@ -20,23 +20,23 @@ Next: finish the London benchmark with a check of the surface-distance differenc
 
 ## Recent decisions
 
-- 2026-12-12: the local workstation's 3.0 GHz CPU cap lifted so single-threaded steps get full turbo ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-13: interface islands use enclosure by 5 ha settlements only, swept at 0.7, 0.75 and 0.8; vegetation wedges connected to the countryside are intermix ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-13: Phase 1 extent is Greater London plus the bordering fire and rescue service areas ([Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")); the 5 km buffer is a polygon buffer of it ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-08: London benchmarked on the local workstation and compared with the laptop before England is run ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-08: enclosure is used only for interface islands, with settlements of at least 5 ha (5, 25 ha) counting as enclosing; islands are at most 2,500 ha ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-08: enclosure is used only for interface islands, with settlements of at least 5 ha counting as enclosing (25 ha dropped 2026-12-13); islands are at most 2,500 ha ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-08: minimum settlement sizes 1, 5 and 25 ha (0 ha dropped); all area parameters in hectares ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-08: patches labelled with `landscapemetrics::get_patches()`, not `terra::patches()` ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-07: composites are `veg_seminatural`, `veg_improved_arable` and their union `veg_all`, replacing the nested scale ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-07: patches formed per composite; the 8 vegetation class groups are labels (shares), never separate patches ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-07: enclosure is the share of a patch's perimeter bordering settlement, leaving barrier and NoData sides out ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-02: NoData becomes a barrier to surface spread once the 5 km buffered clip exists ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-02: rock and sediment classes (LCM 12, 15-18) are barriers to surface spread, like water ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 
 All [decisions](Decisions.md "id=01M8REABK3JVV79NDN2HS4V1FQ").
 
 ## Key open questions
 
 - Which grassland classes are fire-relevant
-- Enclosure threshold for interface islands, and whether vegetation wedges into a settlement are intermix
+- The rule that picks out vegetation wedges (decided to be intermix)
 - How to run England within 64 GB (tiling)
 - Vegetation and urban share thresholds, and whether adjacency across zones counts
 - Whether NFCC resource criteria are an outcome filter or a tested parameter

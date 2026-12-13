@@ -19,7 +19,7 @@ The end product is a schema for testing which combinations of thresholds and adj
 
 [Zones are LSOA 2021 (England); Phase 1 covers Greater London and surrounding counties, Phase 2 all of England.]{decided by="James Millington" on=2026-12-01}
 
-- **Phase 1:** Greater London and surrounding counties, LCM 2022 throughout, LSOA 2021 zones. Which counties is still open (see [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")).
+- **Phase 1:** Greater London and surrounding counties, LCM 2022 throughout, LSOA 2021 zones. The surrounding area is the fire and rescue service areas bordering London (decided 2026-12-13, see [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")).
 - **Phase 2:** England, year-matched LCM (2007, 2015, 2019, 2022), possibly other zonings.
 
 ## Approach

@@ -8,10 +8,15 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure computed only for 5 ha settlements (25 ha dropped)
+- 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), island enclosure threshold swept at 0.7, 0.75 and 0.8
+- 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation wedges connected to the countryside are intermix
+- 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), 5 km buffer is a polygon buffer of the study area, masked outside
+- 2026-12-13, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), Phase 1 extent is Greater London plus the bordering FRS areas
 - 2026-12-13, decided: [How we write this wiki](How%20we%20write%20this%20wiki.md "id=01M8RE7RQN61BKR3Y39DNB54YN"), the wiki is public: the workstation is "the local workstation", never its host name
 - 2026-12-12, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), the local workstation's 3.0 GHz CPU cap lifted for full single-core turbo
 - 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), benchmark London on the local workstation and compare with the laptop before England
-- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure only for islands, settlements of at least 5 ha (5, 25 ha)
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure only for islands, settlements of at least 5 ha (5, 25 ha; 25 ha dropped 2026-12-13)
 - 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), interface islands at most 2,500 ha (25 km2)
 - 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), all area parameters in hectares
 - 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), 0 ha dropped from minimum settlement sizes (now 1, 5, 25 ha)

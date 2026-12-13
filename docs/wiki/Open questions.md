@@ -10,13 +10,13 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 
 - Which LCM classes count as vegetation
 - Which grassland classes (4 vs 5-7) are fire-relevant
-- Hierarchical subtype typology or single composite scale (leaning hierarchical)
 - Minimum vegetation share (10%, 25%, 50%)
 - Minimum urban share, to keep remote moorland out
 - Adjacency across zones or within-zone co-occurrence only
 - Spatial arrangement metrics (landscapemetrics?)
 - Spotting distances and ember-producing classes from the literature
-- Spotting distance by vegetation subtype (depends on typology)
+- Spotting distance by vegetation subtype
+- Rule that picks out vegetation wedges (intermix)
 - LCM vector parcels through Environment Digimap; how parcel boundaries are made
 - Whether to test compute time on all of England first
 - Quantitative criteria for the FC sub-types (asked of Rob Gazzard)
@@ -27,11 +27,10 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Spatial CV block unit: county or FRS area
 - Which multiple-testing correction, and whether a held-out set is also needed
 - Satellite burned area as an independent check
-- Pruning or structuring the parameter sweep (432 combinations for one measure)
+- Pruning or structuring the parameter sweep (324 combinations for one measure)
 
 ## [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")
 
-- Phase 1 counties
 - LSOA 2011 vs 2021 for pre-2021 incidents
 - IRS: LSOA code version
 - IRS: meaning of `_d` in pump and vehicle counts

@@ -27,7 +27,7 @@ Observed (2026-11-30): the Phase 1 clip is 8351 x 8017 cells. Two Essex LSOAs (E
 
 England LSOA 2021 polygons, keyed on `LSOA21CD`. They are the reporting unit, not the classification unit: see [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5").
 
-[Which counties surrounding Greater London are in the Phase 1 extent?]{open by="James Millington"}
+[The Phase 1 extent is Greater London plus the fire and rescue service (FRS) areas that border it, rather than a list of counties.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-13 over="the Home Counties ring; the ring plus Sussex, Bedfordshire and Oxfordshire"} [JM](https://console.nimbalyst.com/app/cite/claude-code/67ca57ad-90f8-4cae-a987-d3875f477543/answer/toolu_01X8LYuqSgL1tA57JghrRwxw%7E2 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-13T12:05:05.009Z ctx='answering Which surrounding counties should the Phase 1 extent include around Greater…' quote='Fire and rescue service areas'") FRS areas match how incident data are held and one candidate cross-validation block unit. Which FRS areas border London, and the source of their boundaries, are still to confirm.
 
 [Should 2013-2021 fire incidents be harmonised to 2021 LSOAs through a lookup, or should classification also be run on 2011 LSOAs for those years?]{open by="James Millington"}
 
