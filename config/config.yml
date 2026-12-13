@@ -40,7 +40,7 @@ runs:
     lcm_year: 2022
     lcm_path: data/LCM2022-25m-London-RUI/LCM2022-25m-London-RUI.tif
     lcm_scheme: lcm2021_21class
-    zones_path: data/LSOA_2021/LSOA_2021_EW_BSC_V4-London-RUI.shp
+    zones_path: data/Boundaries/LSOA_2021/LSOA_2021_EW_BSC_V4-London-RUI.shp
     zone_id_field: LSOA21CD
     class_grouping: provisional_v0
 
@@ -148,11 +148,12 @@ neighbourhood:
   # Enclosure = share of a vegetation patch's perimeter (cell sides) on
   # settlement of at least this size. It is used only to identify interface
   # islands, and islands form within substantial settlements, not among small
-  # clusters of buildings, so sizes below 5 ha are not computed. Exists only
+  # clusters of buildings, so sizes below 5 ha are not computed. 25 ha was
+  # dropped 2026-12-13 (too large a minimum for islands). Exists only
   # to save run time: each extra size costs one enclosure layer per vegetation
   # composite (about 40 s each on the London clip). Removing this key would
   # mean computing enclosure for every min_settlement_ha value.
-  island_min_settlement_ha: [5, 25]
+  island_min_settlement_ha: [5]
   # Maximum interface island area in ha (25 km2), applied at the
   # classification step: larger enclosed patches are not islands. Also keeps
   # the countryside out, which under veg_all is one huge patch bordered only
