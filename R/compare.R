@@ -73,3 +73,41 @@ compare_tables <- function(new, ref) {
     max_abs_diff = if (length(diffs) > 0) max(diffs) else NA_real_
   )
 }
+
+# Count cells whose side of a distance threshold differs between two runs.
+#
+# Reach rules are hard thresholds (surface <= d), and many cells lie at
+# exactly a threshold (3 or 4 cell steps of 25 m are exactly 75 or 100 m),
+# so float rounding differences between machines (e.g. 9 mm, in-memory vs
+# chunked gridDist) could move a cell from in reach to out of reach. One row
+# per threshold:
+#   n_in_new, n_in_ref  cells with distance <= threshold in each run
+#   n_flip              cells within the threshold in one run but not the other
+#   n_at_ref            cells within `near` metres of the threshold in ref, i.e.
+#                       cells exposed to rounding
+#   max_abs_diff_near   largest difference among cells finite in both and at
+#                       most 1000 m in ref (the range reach rules use)
+# NA cells are left out; Inf (barrier, unreachable) is never within reach.
+# Reads one band into memory as vectors, like compare_band().
+threshold_flips <- function(new, ref, thresholds, near = 0.01) {
+  new <- terra::values(new, mat = FALSE)
+  ref <- terra::values(ref, mat = FALSE)
+  valid <- !is.na(new) & !is.na(ref)
+  close <- valid & is.finite(new) & is.finite(ref) & ref <= 1000
+  max_near <- if (any(close)) max(abs(new[close] - ref[close])) else NA_real_
+
+  thresholds |>
+    purrr::map(\(d) {
+      in_new <- new[valid] <= d
+      in_ref <- ref[valid] <= d
+      tibble::tibble(
+        threshold = d,
+        n_in_new = sum(in_new),
+        n_in_ref = sum(in_ref),
+        n_flip = sum(in_new != in_ref),
+        n_at_ref = sum(abs(ref[valid] - d) <= near),
+        max_abs_diff_near = max_near
+      )
+    }) |>
+    purrr::list_rbind()
+}

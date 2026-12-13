@@ -114,3 +114,30 @@ test_that("compare_tables reports a missing row as a shape difference", {
   expect_false(result$identical)
   expect_true(is.na(result$max_abs_diff))
 })
+
+# ---- threshold_flips --------------------------------------------------------
+
+test_that("threshold_flips counts cells that cross a threshold", {
+  ref <- make_distance_raster() # finite values 0, 25, 25, 50, 50, 75
+  new <- ref
+  new[9] <- 75.009 # 75 -> just over 75: out of reach at d = 75
+  new[6] <- 49.995 # 50 -> just under 50: still within 50 and 75
+
+  result <- threshold_flips(new, ref, thresholds = c(50, 75))
+
+  expect_equal(result$threshold, c(50, 75))
+  expect_equal(result$n_in_ref, c(5, 6))
+  expect_equal(result$n_in_new, c(5, 5))
+  expect_equal(result$n_flip, c(0, 1))
+  expect_equal(result$n_at_ref, c(2, 1))
+  expect_equal(unique(result$max_abs_diff_near), 0.009, tolerance = 1e-6)
+})
+
+test_that("threshold_flips ignores NA and never counts Inf as in reach", {
+  r <- make_distance_raster()
+  result <- threshold_flips(r, r, thresholds = 1e6)
+
+  # 8 valid cells (one NA); the two Inf cells are out of reach at any d.
+  expect_equal(result$n_in_ref, 6)
+  expect_equal(result$n_flip, 0)
+})
