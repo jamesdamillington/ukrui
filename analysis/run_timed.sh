@@ -15,6 +15,10 @@
 # Times are ISO 8601 with a UTC offset, so they line up with temperature
 # logs written in local time or UTC.
 # RUI_RUN and other environment variables pass through to tar_make().
+# TAR_PROJECT picks the targets store (see _targets.yaml). RUI_TARGETS, if
+# set, is a comma-separated list of targets to build (with whatever they
+# need), e.g. RUI_TARGETS=vegetation_surface_distance_file to time one stage
+# of a large run; unset builds everything.
 
 set -euo pipefail
 
@@ -51,7 +55,12 @@ start_epoch="$(date +%s)"
 
 # Keep going on failure so the failed run is still logged.
 set +e
-/usr/bin/time -v Rscript -e "targets::tar_make()" > "$run_log" 2>&1 &
+# tar_make(names = NULL) builds everything.
+names_arg="NULL"
+if [[ -n "${RUI_TARGETS:-}" ]]; then
+  names_arg="c($(sed 's/[^,][^,]*/"&"/g' <<< "${RUI_TARGETS}"))"
+fi
+/usr/bin/time -v Rscript -e "targets::tar_make(names = ${names_arg})" > "$run_log" 2>&1 &
 make_pid=$!
 # Thread sampler follows the run and its child processes, then stops itself.
 "$(dirname "$0")/sample_threads.sh" "$make_pid" "$threads_csv" 5 &
@@ -91,7 +100,7 @@ if [[ ! -f "$timings_csv" ]]; then
   echo "label,host,start,end,duration_s,exit_status,max_rss_gb,max_freq_ghz,governor,run_env,log,max_busy_threads,mean_busy_threads,cpus_used" \
     > "$timings_csv"
 fi
-echo "${label},${host},${start_iso},${end_iso},${duration_s},${status},${max_rss_gb:-NA},${max_freq_ghz},${governor},${RUI_RUN:-default},${run_log},${max_busy},${mean_busy},${cpus_used}" \
+echo "${label},${host},${start_iso},${end_iso},${duration_s},${status},${max_rss_gb:-NA},${max_freq_ghz},${governor},${RUI_RUN:-default}${TAR_PROJECT:+/${TAR_PROJECT}},${run_log},${max_busy},${mean_busy},${cpus_used}" \
   >> "$timings_csv"
 
 # Per-target times from targets' metadata: `time` is when a target finished,

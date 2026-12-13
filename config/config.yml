@@ -72,6 +72,30 @@ runs:
     # Named class grouping (class_groupings below).
     class_grouping: provisional_v0
 
+  england_rui_2022:
+    # England timing test (2026-12-13): the London SE run scaled to all of
+    # England, to measure run time and memory before Phase 2. Build it in
+    # its own store (TAR_PROJECT=england, see _targets.yaml) with
+    # RUI_RUN=england_rui_2022, so the London SE store is kept.
+    # LCM year, source raster and class scheme: as london_se_rui_2022.
+    lcm_year: 2022
+    lcm_path: data/LCM/LCM2022-25m-GB/data/gblcm2022_25m.tif
+    lcm_scheme: lcm2021_21class
+    # England extent: the union of all English fire and rescue service
+    # areas (ONS FRA December 2022, full resolution). The 5 km buffer
+    # keeps Welsh and Scottish land near the border, so patches and
+    # distances are not cut at the national boundary.
+    study_area_path: data/Boundaries/FRS/FRA_DEC_2022_England_BFC.shp
+    # Buffer in metres around the study area, as london_se_rui_2022.
+    study_area_buffer_m: 5000
+    # All England LSOA 2021 (BFC); every one lies in the study area.
+    zones_path: data/Boundaries/LSOA_2021/BFC_2021_LSOA_Boundary_England.shp
+    # Zone identifier in the source (CODE) and in outputs (LSOA21CD), and
+    # the class grouping: as london_se_rui_2022.
+    zone_id_field: CODE
+    zone_id_name: LSOA21CD
+    class_grouping: provisional_v0
+
 # Class groupings - PROVISIONAL (vegetation classes not yet decided).
 #
 # class_groups must partition the 21 LCM classes (each class in exactly one

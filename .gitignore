@@ -58,6 +58,7 @@ CLAUDE.md
 
 # targets pipeline store
 _targets/
+_targets_*/
 
 # pipeline outputs (regenerate with targets::tar_make())
 /outputs/
