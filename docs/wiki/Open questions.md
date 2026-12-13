@@ -17,6 +17,7 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Spotting distances and ember-producing classes from the literature
 - Spotting distance by vegetation subtype
 - Rule that picks out vegetation wedges (intermix)
+- Keeping major roads (e.g. the M25) out of settlement
 - LCM vector parcels through Environment Digimap; how parcel boundaries are made
 - Whether to test compute time on all of England first
 - Quantitative criteria for the FC sub-types (asked of Rob Gazzard)
