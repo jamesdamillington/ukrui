@@ -19,6 +19,7 @@ Edit this page to fit your team. It overrides the base guide Nimbalyst ships.
 - Anything a capable model already knows, or the code already says: APIs, schemas, file layouts, configuration values. Link to the code when a pointer helps.
 - Task lists, status updates, plans for single features and meeting notes. Those live in trackers and expire when the work ships.
 - Copies. If something is on one page, link to it.
+- Machine host names and access details. [The wiki will be public, so the workstation is called "the local workstation", never by its host name.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-13 over="naming the workstation"}
 
 ## How the pages fit together
 

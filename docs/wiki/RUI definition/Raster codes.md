@@ -48,7 +48,7 @@ The two internal rasters are where the codes change meaning:
 
 ## Worked example
 
-One row of six 25 m cells, run through the functions on 2026-12-02 (terra 1.9.50). Targets are the vegetation cell A; the barrier is the water cell C (the barrier mask also holds rock and sediment, 12 and 15-18).
+One row of six 25 m cells, run through the mask and distance functions on 2026-12-02 (terra 1.9.50) and rerun with the same results on 2026-12-13 (terra 1.9-60). One row is enough here because masks and distances work on any grid; the patch functions do not (enclosure uses `terra::focal()`, which rejects one-row rasters), so their tests use grids of at least two rows and columns. Targets are the vegetation cell A; the barrier is the water cell C (the barrier mask also holds rock and sediment, 12 and 15-18).
 
 | Cell | Land cover | Vegetation mask | Barrier mask |
 | --- | --- | --- | --- |

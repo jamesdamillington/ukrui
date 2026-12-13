@@ -1,6 +1,6 @@
 # Compare one pipeline run against a reference copy of the same run, e.g. the
-# London run on glandon against the laptop's 2026-12-08 run. Comparison
-# functions are in R/compare.R (tested in tests/testthat/test-compare.R).
+# London run on the local workstation against the laptop's 2026-12-08 run.
+# Comparison functions are in R/compare.R (tested in tests/testthat/test-compare.R).
 #
 # Run after targets::tar_make(), from the project root:
 #   Rscript analysis/compare_runs.R

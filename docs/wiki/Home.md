@@ -12,33 +12,36 @@ A record of methods decisions and open questions for a solo research project on 
 - [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"): outcomes, ignition pressure, cross-validation, independent checks
 - [Decisions](Decisions.md "id=01M8REABK3JVV79NDN2HS4V1FQ") and [Open questions](Open%20questions.md "id=01M8REABKRXRV97VXJ8YM4SJJE"): indexes of everything marked across the pages
 
-## Where things stand (2026-12-02)
+## Where things stand (2026-12-13)
 
-Phase 1 (Greater London and surrounding counties, LCM 2022) has a tested zone-composition stage. The neighbourhood stage was designed on 2026-12-01 (masks, surface-spread and spotting distances, focal vegetation share, patches, edge length, long-format zone summaries). Masks and the surface-spread and straight-line distances are built and tested in `R/neighbourhood.R` and wired into `_targets.R`; the first pipeline run on the London clip (2026-12-01) took 16.7 minutes and peaked at 13.9 GB of memory (details on [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). Its rasters were checked in QGIS on 2026-12-02 (reference fire sites, water barriers, NoData at the clip edge, masks); rock and sediment classes were made barriers to surface spread, and the wiring code was fixed so that the slow surface distances rerun only when their inputs change. A rerun with these changes (2026-12-02, 22 minutes, 13.9 GB peak) showed the one remaining problem, a 7.1 km route from Southend Pier through unmapped estuary (NoData), which is to be fixed by making NoData a barrier once the 5 km buffered clip exists. Next are patches, focal share, edge length and zone summaries one file at a time, for surface-spread-only definitions while ember questions are with colleagues. Terms are defined in `GLOSSARY.md`.
+Phase 1 (Greater London and surrounding counties, LCM 2022) has a tested zone-composition stage and the first half of the neighbourhood stage, all wired into `_targets.R` (169 tests passing). Built so far: masks, surface-spread and straight-line distances, settlement masks (1, 5 and 25 ha), and vegetation patches per composite with area, enclosure and class-group labels (2026-12-08). James checked the patch outputs in QGIS, and enclosure works well. The full London run on the laptop takes 34.5 minutes and peaks at 14.7 GB, the laptop's limit. The pipeline now also runs on a local workstation (64 GB). Its London run (2026-12-11/12) matches the laptop's outputs except for float rounding in surface distances (at most 0.009 m). Surface distances run six times faster there (2.8 minutes) but peak at 38.4 GB. Enclosure needed memory freed after each layer to fit (details on [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). The Southend Pier route through NoData is still waiting on the 5 km buffered clip.
+
+Next: finish the London benchmark with a check of the surface-distance differences, then an England timing test on the local workstation. A naive estimate is about 125 GB of memory, so England will probably need overlapping tiles. After that come focal share, edge length, zone summaries and the island and sub-type classification, one file at a time. These are surface-spread-only definitions while the ember questions are with colleagues. Terms are defined in `GLOSSARY.md`.
 
 ## Recent decisions
 
+- 2026-12-12: the local workstation's 3.0 GHz CPU cap lifted so single-threaded steps get full turbo ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-08: London benchmarked on the local workstation and compared with the laptop before England is run ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-08: enclosure is used only for interface islands, with settlements of at least 5 ha (5, 25 ha) counting as enclosing; islands are at most 2,500 ha ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-08: minimum settlement sizes 1, 5 and 25 ha (0 ha dropped); all area parameters in hectares ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-08: patches labelled with `landscapemetrics::get_patches()`, not `terra::patches()` ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-07: composites are `veg_seminatural`, `veg_improved_arable` and their union `veg_all`, replacing the nested scale ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-07: patches formed per composite; the 8 vegetation class groups are labels (shares), never separate patches ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-07: enclosure is the share of a patch's perimeter bordering settlement, leaving barrier and NoData sides out ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-02: NoData becomes a barrier to surface spread once the 5 km buffered clip exists ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-02: Phase 1 spotting is unweighted by fuel, independent of weather (summer drought assumed), with every built cell a receiver; surface-only definitions are developed while ember questions go to Tom Smith and Francesco Restuccia ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-02: rock and sediment classes (LCM 12, 15-18) are barriers to surface spread, like water ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-02: classes regrouped from LCM2022 definitions (acid grassland with bracken separate; heath and bog together); ember sets cross deciduous woodland with heath_bog ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-02: LCM built classes used as they are; OS data for vegetation inside 20/21 left to a later iteration ([Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"))
-- 2026-12-01: "vegetation" replaces "wildland"; composites are `veg_seminatural`, `veg_grassland`, `veg_all` ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-01: reach = surface spread around water or spotting from ember-producing vegetation ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-01: structures from OS Open UPRN, no AddressBase ([Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"))
-- 2026-12-01: primary outcome is a binary NFCC-qualifying wildfire per LSOA-year, secondary is appliance-hours ([Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"))
-- 2026-12-01: spatial block CV by county or FRS area, with multiple-testing correction ([Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"))
-- 2026-12-01: LCM 2022 throughout Phase 1, year-matched LCM in Phase 2 ([Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"))
 
 All [decisions](Decisions.md "id=01M8REABK3JVV79NDN2HS4V1FQ").
 
 ## Key open questions
 
-- Which LCM classes count as vegetation, and which grassland classes are fire-relevant
+- Which grassland classes are fire-relevant
+- Enclosure threshold for interface islands, and whether vegetation wedges into a settlement are intermix
+- How to run England within 64 GB (tiling)
 - Vegetation and urban share thresholds, and whether adjacency across zones counts
 - Whether NFCC resource criteria are an outcome filter or a tested parameter
 - How to harmonise 2013-2021 fires to LSOA 2021 boundaries
 - Geocoded incident data outside London likely needs a data-access agreement
-- Pruning the parameter sweep (432 combinations for one measure)
+- Pruning the parameter sweep (324 reach combinations)
 
 All [open questions](Open%20questions.md "id=01M8REABKRXRV97VXJ8YM4SJJE").

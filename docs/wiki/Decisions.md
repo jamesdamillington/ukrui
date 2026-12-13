@@ -8,7 +8,9 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
-- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), benchmark London on glandon and compare with the laptop before England
+- 2026-12-13, decided: [How we write this wiki](How%20we%20write%20this%20wiki.md "id=01M8RE7RQN61BKR3Y39DNB54YN"), the wiki is public: the workstation is "the local workstation", never its host name
+- 2026-12-12, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), the local workstation's 3.0 GHz CPU cap lifted for full single-core turbo
+- 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), benchmark London on the local workstation and compare with the laptop before England
 - 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure only for islands, settlements of at least 5 ha (5, 25 ha)
 - 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), interface islands at most 2,500 ha (25 km2)
 - 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), all area parameters in hectares
@@ -17,6 +19,11 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 - 2026-12-08, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure assumes vegetation, settlement and barrier are disjoint (revisit if gardens count as vegetation)
 - 2026-12-08, decided: [Raster codes](RUI%20definition/Raster%20codes.md "id=01M8VP0KN7G1MP3X4QRWRMEYCD"), patch layers: NA = not a patch cell
 - 2026-12-08, decided: [Raster codes](RUI%20definition/Raster%20codes.md "id=01M8VP0KN7G1MP3X4QRWRMEYCD"), patch area from nominal cell area (0.0625 ha)
+- 2026-12-07, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), composites are veg_seminatural, veg_improved_arable and their union veg_all (replacing the nested scale)
+- 2026-12-07, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), patches formed per composite; class groups are labels only
+- 2026-12-07, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), labels are shares of the 8 vegetation class groups
+- 2026-12-07, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure is the share of perimeter bordering settlement, barrier and NoData sides left out
+- 2026-12-07, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure counts only settlements of at least the minimum size
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), surface-distance overestimate (up to ~8%, gridDist paths) accepted as a limitation
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), distance layers: NA = NoData only; barrier and unreachable cells = Inf
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), reach = surface spread around water (d) or spotting from ember-producing vegetation (S)
@@ -28,7 +35,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation patch size never excludes vegetation; area and enclosure for sub-types
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), edge length from raster cell sides, calibrated once against vector parcels
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), long-format zone summaries with explicit zeros
-- 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), "vegetation" replaces "wildland"; composites renamed veg_seminatural, veg_grassland, veg_all
+- 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), "vegetation" replaces "wildland"; composites renamed veg_seminatural, veg_grassland, veg_all (replaced 2026-12-07)
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), urban edge is settlement against vegetation, per composite
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), minimum settlement size is a sweep parameter (0, 1, 5, 25 ha), not a mask filter
 - 2026-12-01, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), structures from OS Open UPRN; Census 2021 households for residential counts; no AddressBase

@@ -7,8 +7,8 @@
 #   time      ISO 8601 with UTC offset (matches run_timed.sh)
 #   pid, tid  process and thread ids
 #   comm      process name (R, Rscript, sh, ...)
-#   cpu       logical CPU the thread last ran on. On glandon CPUs 0-13 and
-#             28-41 are socket 0, 14-27 and 42-55 socket 1; n and n + 28
+#   cpu       logical CPU the thread last ran on. On the local workstation
+#             CPUs 0-13 and 28-41 are socket 0, 14-27 and 42-55 socket 1; n and n + 28
 #             are hyperthreads of one core.
 #   cpu_pct   CPU time used in the interval as % of one CPU (100 = one
 #             thread fully busy); NA the first time a thread is seen.
