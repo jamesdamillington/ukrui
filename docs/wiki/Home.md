@@ -16,10 +16,11 @@ A record of methods decisions and open questions for a solo research project on 
 
 Phase 1 (Greater London and surrounding counties, LCM 2022) has a tested zone-composition stage and the first half of the neighbourhood stage, all wired into `_targets.R` (169 tests passing). Built so far: masks, surface-spread and straight-line distances, settlement masks (1, 5 and 25 ha), and vegetation patches per composite with area, enclosure and class-group labels (2026-12-08). James checked the patch outputs in QGIS, and enclosure works well. The full London run on the laptop takes 34.5 minutes and peaks at 14.7 GB, the laptop's limit. The pipeline now also runs on a local workstation (64 GB). Its London run (2026-12-11/12) matches the laptop's outputs except for float rounding in surface distances (at most 0.009 m). Surface distances run six times faster there (2.8 minutes) but peak at 38.4 GB. Enclosure needed memory freed after each layer to fit (details on [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). The Southend Pier route through NoData is still waiting on the 5 km buffered clip.
 
-Next: finish the London benchmark with a check of the surface-distance differences, then an England timing test on the local workstation. A naive estimate is about 125 GB of memory, so England will probably need overlapping tiles. After that come focal share, edge length, zone summaries and the island and sub-type classification, one file at a time. These are surface-spread-only definitions while the ember questions are with colleagues. Terms are defined in `GLOSSARY.md`.
+Source data for the Phase 1 extent and for England are in place (2026-12-13): the GB LCM 2022 raster, FRS boundaries and BFC LSOA 2021 boundaries (see [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")); the current London clip does not yet match the Phase 1 extent. Next: finish the London benchmark with a check of the surface-distance differences, cut the Phase 1 and England clips (study area plus 5 km), then an England timing test on the local workstation. A naive estimate is about 125 GB of memory, so England will probably need overlapping tiles. After that come focal share, edge length, zone summaries and the island and sub-type classification, one file at a time. These are surface-spread-only definitions while the ember questions are with colleagues. Terms are defined in `GLOSSARY.md`.
 
 ## Recent decisions
 
+- 2026-12-13: zones use full-resolution (BFC) LSOA 2021 boundaries, not super-generalised BSC ([Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"))
 - 2026-12-13: interface islands use enclosure by 5 ha settlements only, swept at 0.7, 0.75 and 0.8; vegetation wedges connected to the countryside are intermix ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-13: Phase 1 extent is Greater London plus the bordering fire and rescue service areas ([Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")); the 5 km buffer is a polygon buffer of it ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-08: London benchmarked on the local workstation and compared with the laptop before England is run ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
@@ -29,7 +30,6 @@ Next: finish the London benchmark with a check of the surface-distance differenc
 - 2026-12-07: composites are `veg_seminatural`, `veg_improved_arable` and their union `veg_all`, replacing the nested scale ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-07: patches formed per composite; the 8 vegetation class groups are labels (shares), never separate patches ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-07: enclosure is the share of a patch's perimeter bordering settlement, leaving barrier and NoData sides out ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-02: NoData becomes a barrier to surface spread once the 5 km buffered clip exists ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 
 All [decisions](Decisions.md "id=01M8REABK3JVV79NDN2HS4V1FQ").
 

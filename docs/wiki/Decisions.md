@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-13, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), zones use BFC (full-resolution) LSOA 2021 boundaries, not BSC
 - 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure computed only for 5 ha settlements (25 ha dropped)
 - 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), island enclosure threshold swept at 0.7, 0.75 and 0.8
 - 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation wedges connected to the countryside are intermix
