@@ -21,6 +21,8 @@ Other LCM limits that bear on the vegetation classes (same documentation, Append
 
 [LCM 2022 is used for all Phase 1 incident years, as a known limitation; Phase 2 uses year-matched LCM (2007, 2015, 2019, 2022).]{decided by="James Millington" on=2026-12-01} This was an open question until 2026-12-01.
 
+The source is the UKCEH Land Cover Map 2022 25 m raster for Great Britain ([UKCEH EIDC](https://doi.org/10.5285/c9449bf5-b8f6-4a1c-b3eb-0d70575cba39 "cite"), added 2026-12-13), in `data/LCM/LCM2022-25m-GB/`: 28,000 x 52,000 cells on British National Grid with origin (0, 1,300,000), so any clip of it shares the London clip's cell grid. Study-area clips (London and South East, England) are to be cut from it rather than supplied separately.
+
 Observed (2026-11-30): the Phase 1 clip is 8351 x 8017 cells. Two Essex LSOAs (E01021609, E01021943) have about 4% NoData; it is a tidal channel strip and needs no action. NoData must be handled explicitly in pixel-level layers so such strips are not treated as non-built.
 
 ## LSOA 2021 boundaries

@@ -38,7 +38,7 @@ reference_sites:
 runs:
   london_rui_2022:
     lcm_year: 2022
-    lcm_path: data/LCM2022-25m-London-RUI/LCM2022-25m-London-RUI.tif
+    lcm_path: data/LCM/LCM2022-25m-London-RUI/LCM2022-25m-London-RUI.tif
     lcm_scheme: lcm2021_21class
     zones_path: data/Boundaries/LSOA_2021/LSOA_2021_EW_BSC_V4-London-RUI.shp
     zone_id_field: LSOA21CD
