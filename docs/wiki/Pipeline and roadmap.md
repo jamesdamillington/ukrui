@@ -161,7 +161,7 @@ The reason was more efficient execution, in speed and memory, so that England an
   - R ran out of 64 GB labelling patches on England. In Python, no England job has needed more than 13.2 GB, so England runs whole, with no tiling or edge-merging code (see England timing test below).
 - **Parallel sweeps:**
   - Each layer is one Snakemake job in its own process with a memory estimate, so independent layers run side by side within a memory limit (`--resources mem_mb`). Each composite, settlement size, radius and ember set is such a layer.
-  - Adding a sweep value adds independent jobs, not a longer serial run. On England, the 12 focal share jobs ran 4 or so at a time, about 30 s each.
+  - Adding a sweep value adds independent jobs, not a longer serial run. On England, the 12 focal share jobs ran 3 at a time within the 56 GB limit, about 30 s each.
   - The same jobs can go to an HPC cluster as job arrays if Phase 2 needs it.
   - R keeps the analysis, where its statistics packages are stronger (see [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40")).
 
