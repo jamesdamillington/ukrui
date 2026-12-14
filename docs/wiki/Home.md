@@ -43,6 +43,6 @@ All [decisions](Decisions.md "id=01M8REABK3JVV79NDN2HS4V1FQ").
 - Whether NFCC resource criteria are an outcome filter or a tested parameter
 - How to harmonise 2013-2021 fires to LSOA 2021 boundaries
 - Geocoded incident data outside London likely needs a data-access agreement
-- Pruning the parameter sweep (324 reach combinations)
+- Pruning the parameter sweep (432 reach combinations)
 
 All [open questions](Open%20questions.md "id=01M8REABKRXRV97VXJ8YM4SJJE").

@@ -19,7 +19,7 @@ The pipeline splits work in two:
 - **Slow, computed once per run.** These are the per-cell layers that need a whole-raster pass, such as distances, patches and enclosure. They are written to `data/derived/<run>/` and reused by every later step.
 - **Cheap, applied many times.** These are the candidate thresholds: reach distance d, enclosure threshold, large-patch size and maximum island size. They are not in the pipeline yet, because they apply at the classification step. Testing hundreds of definitions then compares stored layers with numbers and recomputes no layer.
 
-Minimum settlement size is the exception. Each candidate (1, 5 and 25 ha) gets its own settlement layer, because a later layer (enclosure) is built from it.
+Minimum settlement size is the exception. Each candidate (0.4, 1, 5 and 25 ha) gets its own settlement layer, because a later layer (enclosure) is built from it.
 
 Nothing is rebuilt on every run. Snakemake reruns a rule when its input files are newer than its outputs, or when its parameters (the slice of the config it uses) or its command change. It does not see edits inside `src/ukrui`, so after changing a step's code rerun it with `--forcerun <rule>`. R's targets then rebuild only what reads a changed file. (Until 2026-12-14 the raster stage ran in R targets, which tracked function code as well.)
 
@@ -90,7 +90,7 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | masks_ember | 4 ember sets | 5 s | quick |
 | surface_distance_vegetation | 3 composites | 33 s | slow |
 | straight_distance_ember | 4 ember sets | 33 s | slow |
-| settlement_masks | 1, 5, 25 ha | 5 s | quick |
+| settlement_masks | 0.4, 1, 5, 25 ha | 7 s | quick |
 | patch_ids_vegetation | 3 composites | 8 s with area | quick |
 | patch_area_vegetation | 3 composites | with ids | quick |
 | enclosure_vegetation | 3 composites at 5 ha | 8 s | quick |

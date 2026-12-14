@@ -14,6 +14,7 @@ from ukrui.patches import (
     patch_area_by_id,
     patch_class_shares,
     patch_ids,
+    settlement_layer_name,
     settlement_mask,
     settlement_masks,
     vegetation_enclosure,
@@ -132,6 +133,15 @@ def test_settlement_masks_gives_one_named_layer_per_minimum_size():
     # The 3-cell patch (0.1875 ha) is below 1 ha: no settlement cells.
     np.testing.assert_array_equal(settlements["settlement_1ha"], np.where(built == ND, ND, 0))
     np.testing.assert_array_equal(settlements["settlement_0ha"], built)
+
+
+
+def test_settlement_layer_name_keeps_decimal_sizes():
+    # 0.4 ha (LCM's 0.5 ha mapping unit less rasterisation slack) must name
+    # its layer as the Snakefile's min_ha wildcard writes it.
+    assert settlement_layer_name(0.4) == "settlement_0.4ha"
+    assert settlement_layer_name(5) == "settlement_5ha"
+    assert settlement_layer_name(5.0) == "settlement_5ha"
 
 
 # ---- vegetation_enclosure ------------------------------------------------------

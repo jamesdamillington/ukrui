@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), 0.4 ha added to minimum settlement sizes (LCM's 0.5 ha mapping unit; now 0.4, 1, 5, 25 ha)
 - 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), focal share of LCM Urban (class 20) built as an exploratory layer
 - 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), Schug's 15% urban-character rule deferred (needs building-level data)
 - 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), Schug's 0.5% building-presence rule not tested in this iteration (no building-level data)

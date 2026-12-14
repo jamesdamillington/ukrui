@@ -207,7 +207,12 @@ neighbourhood:
   # value; used by every measure that involves settlement (reach, urban edge,
   # enclosure). 0 ha (every built patch) dropped 2026-12-08: never a
   # meaningful minimum. 1 ha may suit isolated interface (scattered buildings).
-  min_settlement_ha: [1, 5, 25]
+  # 0.4 ha added 2026-12-14 for isolated interface: the 25 m LCM raster is
+  # rasterised land parcels with a 0.5 ha minimum mappable unit, so smaller
+  # built areas are absent; a 0.5 ha parcel rasterises to about 7-9 cells, so
+  # 0.4 ha (6.4 cells) keeps every mapped built parcel. Below 0.4 ha there is
+  # little but rasterisation slivers (London SE: 477 patches, 152 ha).
+  min_settlement_ha: [0.4, 1, 5, 25]
   # Minimum settlement sizes in ha for which vegetation enclosure is computed
   # (sweep; must be a subset of min_settlement_ha, checked by the pipeline).
   # Enclosure = share of a vegetation patch's perimeter (cell sides) on
