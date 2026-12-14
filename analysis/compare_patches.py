@@ -24,12 +24,7 @@ outputs/logs/compare_patches.csv (gitignored).
 """
 
 import argparse
-import csv
 import resource
-import socket
-import time
-import tracemalloc
-from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +32,7 @@ import pandas as pd
 import yaml
 
 from ukrui.io import check_same_grid, read_bands
+from ukrui.runlog import RunLog
 from ukrui.patches import (
     patch_area,
     patch_class_shares,
@@ -45,39 +41,6 @@ from ukrui.patches import (
     settlement_masks,
     vegetation_enclosure,
 )
-
-GB = 1024**3
-
-
-class Log:
-    """Collects (step, layer, measure, value) rows, prints and appends them."""
-
-    def __init__(self, path: Path, run: str):
-        self.path, self.run = path, run
-        self.stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        self.host = socket.gethostname()
-
-    def add(self, step, layer, measure, value):
-        print(f"{step:<12} {layer:<40} {measure:<18} {value}")
-        write_header = not self.path.exists()
-        with self.path.open("a", newline="") as f:
-            writer = csv.writer(f)
-            if write_header:
-                writer.writerow(["time", "host", "run", "step", "layer", "measure", "value"])
-            writer.writerow([self.stamp, self.host, self.run, step, layer, measure, value])
-
-    def timed(self, step, layer, func):
-        """Run func(), log its seconds and peak GB allocated, return its result."""
-        tracemalloc.start()
-        start = time.perf_counter()
-        result = func()
-        seconds = time.perf_counter() - start
-        _, peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
-        self.add(step, layer, "seconds", round(seconds, 2))
-        self.add(step, layer, "peak_gb", round(peak / GB, 2))
-        return result
-
 
 def max_diff(py, r):
     """(NaN cells match, maximum absolute difference where both are finite)."""
@@ -115,7 +78,7 @@ def main():
     compare = not args.no_compare and (nb_dir / "enclosure_vegetation.tif").exists()
     log_dir = Path(config["paths"]["output_dir"]) / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    log = Log(log_dir / "compare_patches.csv", args.run)
+    log = RunLog(log_dir / "compare_patches.csv", args.run)
 
     label_groups = {
         name: list(np.atleast_1d(codes))
