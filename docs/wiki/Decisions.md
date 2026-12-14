@@ -8,6 +8,8 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-14, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), rasters and polygons must be in a projected CRS in metres with square cells; no automatic reprojection
+- 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), Python clip keeps every cell the buffer touches, as terra::mask() does, for direct comparison with R
 - 2026-12-14, decided: [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), raster analysis moves to Python; R kept for analysing outputs (replaces the all-R stack)
 - 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), Phase 1 on London SE before tiling for England
 - 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), remaining neighbourhood layers before built-mask fixes (roads, NoData)
