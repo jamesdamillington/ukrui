@@ -11,8 +11,10 @@ surface_distance_vegetation.tif (uncapped) and straight_distance_ember.tif:
     cells that change sides of each reach threshold (reach_distance_m for
         surface, spotting_distance_m for straight), the check that matters
         for the sweep (as analysis/check_threshold_flips.R)
-R's terra::distance works in single precision, so straight distances may
-differ by about 1e-6 relative; surface distances should match exactly.
+Surface distances should match R exactly. Straight distances do not:
+terra::distance overestimates about 0.07% of cells by up to 6.8 m on
+London SE (2026-12-14; scipy's transform matched a brute-force check), so
+small differences and a few threshold flips are expected there.
 
 Run from the project root in the ukrui environment:
     python analysis/compare_distances.py london_se_rui_2022
@@ -62,7 +64,12 @@ def main():
     hood = config["neighbourhood"]
     cap = float(hood["max_surface_distance_m"])
     nb_dir = Path(config["paths"]["derived_dir"]) / args.run / "neighbourhood"
-    compare = not args.no_compare and (nb_dir / "straight_distance_ember.tif").exists()
+    # Each layer type is compared when its R file exists (the England run,
+    # for example, stopped after the surface distances).
+    r_surface_file = nb_dir / "surface_distance_vegetation.tif"
+    r_straight_file = nb_dir / "straight_distance_ember.tif"
+    compare_surface = not args.no_compare and r_surface_file.exists()
+    compare_straight = not args.no_compare and r_straight_file.exists()
     log = RunLog(Path(config["paths"]["output_dir"]) / "logs" / "compare_distances.csv", args.run)
 
     base, base_grid = read_bands(nb_dir / "masks_base.tif", ["barrier"])
@@ -72,20 +79,21 @@ def main():
     cell_size = grid.transform.a
     if cell_size != -grid.transform.e:
         raise ValueError("Distances assume square cells.")
-    print(f"{args.run}: {grid.width} x {grid.height} cells; cap {cap:g} m; compare with R: {compare}")
+    print(f"{args.run}: {grid.width} x {grid.height} cells; cap {cap:g} m; "
+          f"compare with R: surface {compare_surface}, straight {compare_straight}")
 
     for composite, mask in vegetation.items():
         surface = log.timed("surface", composite, lambda: surface_distance(mask, base["barrier"], cell_size, cap))
-        if compare:
-            r = read_bands(nb_dir / "surface_distance_vegetation.tif", [composite])[0][composite]
+        if compare_surface:
+            r = read_bands(r_surface_file, [composite])[0][composite]
             compare_layer(log, "surface", composite, surface, r, hood["reach_distance_m"], cap)
             del r
         del surface
 
     for ember_set, mask in ember.items():
         straight = log.timed("straight", ember_set, lambda: straight_distance(mask, cell_size))
-        if compare:
-            r = read_bands(nb_dir / "straight_distance_ember.tif", [ember_set])[0][ember_set]
+        if compare_straight:
+            r = read_bands(r_straight_file, [ember_set])[0][ember_set]
             compare_layer(log, "straight", ember_set, straight, r, hood["spotting_distance_m"])
             del r
         del straight
