@@ -90,6 +90,16 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--target", type=Path, required=True)
     sub.add_argument("--layer", required=True)
 
+    sub = step("focal-share", "share of one mask's set in a circular window around each cell")
+    sub.add_argument("--mask", type=Path, required=True)
+    sub.add_argument("--radius-m", type=float, required=True)
+    sub.add_argument("--layer", required=True)
+
+    sub = step("focal-valid-fraction", "valid fraction of a circular window around each cell")
+    sub.add_argument("--mask", type=Path, required=True, help="any mask from the LCM raster (all share its NoData)")
+    sub.add_argument("--radius-m", type=float, required=True)
+    sub.add_argument("--layer", required=True)
+
     sub = step("settlement", "settlement mask for one minimum size")
     sub.add_argument("--built", type=Path, required=True)
     sub.add_argument("--min-settlement-ha", type=float, required=True)
@@ -139,6 +149,10 @@ def main(argv: list[str] | None = None) -> Path:
                                               args.output, tags)
     if args.step == "straight-distance":
         return pipeline.straight_distance_step(args.target, args.layer, args.output, tags)
+    if args.step == "focal-share":
+        return pipeline.focal_share_step(args.mask, args.radius_m, args.layer, args.output, tags)
+    if args.step == "focal-valid-fraction":
+        return pipeline.focal_valid_fraction_step(args.mask, args.radius_m, args.layer, args.output, tags)
     if args.step == "settlement":
         return pipeline.settlement_step(args.built, args.min_settlement_ha, args.layer, args.output, tags)
     if args.step == "patches":
