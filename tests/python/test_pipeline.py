@@ -152,6 +152,26 @@ def test_focal_steps_equal_the_direct_calls(tmp_path, layers):
     assert array[0, 0] == pytest.approx(3 / 5)
 
 
+def test_edge_step_equals_the_direct_call(tmp_path, layers):
+    from ukrui.edges import urban_edge
+    from ukrui.pipeline import edge_step
+
+    _, paths = layers
+    built = read_one(paths["built"])[1]
+    settlement = settlement_step(paths["built"], 0, "settlement_0ha", tmp_path / "s.tif", TAGS)
+    _, area = vegetation_patches_step(paths["veg"], "veg", tmp_path / "ids.tif", tmp_path / "area.tif", TAGS)
+
+    sides, largest = edge_step(settlement, area, "veg__settlement_0ha", tmp_path / "sides.tif",
+                               tmp_path / "largest.tif", TAGS)
+
+    expected_sides, expected_largest = urban_edge(built, read_one(area)[1])
+    name, array, _ = read_one(sides)
+    assert name == "veg__settlement_0ha"
+    np.testing.assert_array_equal(array, expected_sides)
+    assert array[array != 255].sum() > 0  # the fixture has built cells beside vegetation
+    np.testing.assert_array_equal(read_one(largest)[1], expected_largest)
+
+
 def test_settlement_patch_enclosure_and_label_steps_equal_the_direct_calls(tmp_path, layers):
     lcm, paths = layers
     veg, built = read_one(paths["veg"])[1], read_one(paths["built"])[1]

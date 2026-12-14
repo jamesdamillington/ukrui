@@ -80,3 +80,23 @@ def test_focal_commands_write_share_and_valid_fraction(tmp_path):
     assert shares["urban__r25m"][1, 2] == pytest.approx(3 / 5)
     with rasterio.open(share) as src:
         assert src.tags()["RUN"] == "test_run"
+
+
+def test_edge_command_writes_sides_and_largest_patch(tmp_path):
+    lcm = write_lcm(tmp_path / "lcm.tif")
+    for name, codes in {"built": ["20", "21"], "veg": ["1", "4"]}.items():
+        main(["mask", "--lcm", str(lcm), "--codes", *codes, "--layer", name,
+              "--output", str(tmp_path / f"{name}.tif"), *TAGS])
+    main(["patches", "--mask", str(tmp_path / "veg.tif"), "--layer", "veg", "--output", str(tmp_path / "ids.tif"),
+          "--area-output", str(tmp_path / "area.tif"), *TAGS])
+
+    sides = main(["edge", "--settlement", str(tmp_path / "built.tif"), "--area", str(tmp_path / "area.tif"),
+                  "--layer", "veg__built", "--output", str(tmp_path / "sides.tif"),
+                  "--largest-output", str(tmp_path / "largest.tif"), *TAGS])
+
+    sides_bands, _ = read_bands(sides)
+    largest_bands, _ = read_bands(tmp_path / "largest.tif")
+    # Built cell (2, 2) (class 21) has woodland/grass (class 4) on its left.
+    assert sides_bands["veg__built"][2, 2] == 1
+    # The vegetation (classes 1 and 4) is one 8-cell patch: 0.5 ha.
+    assert largest_bands["veg__built"][2, 2] == pytest.approx(0.5)

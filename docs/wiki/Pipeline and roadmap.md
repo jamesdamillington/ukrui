@@ -56,7 +56,7 @@ flowchart TD
   LCM --> FS
   MB --> FV["focal_valid_fraction<br/>9 s"]
   FV --> CL
-  MV --> EL["edge length"]
+  PA --> EL["edge_sides, edge_largest_patch<br/>44 s"]
   SM --> EL
   MV --> VS["distance vegetation to settlement"]
   SM --> VS
@@ -76,7 +76,7 @@ flowchart TD
   classDef slow fill:#f6d5cf,stroke:#b03a2e
   classDef planned stroke-dasharray:5 5
   class SD,ST,SAB,ZC,FS slow
-  class EL,VS,CL,ZS,VA planned
+  class VS,CL,ZS,VA planned
 ```
 
 The 54-second study-area step dissolves the FRS areas and buffers the outline by 5 km, slow because the full-resolution coastline has many vertices. Each step reads its inputs from file, so a step can rebuild without the steps beside it.
@@ -100,6 +100,7 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | patch labels | table, not a raster | 10 s | quick |
 | focal_share | 3 composites and urban, at 100, 250, 500 m | 67 s | slow |
 | focal_valid_fraction | 100, 250, 500 m | 9 s | quick |
+| edge_sides, edge_largest_patch | 3 composites x 4 settlement sizes | 44 s | slow |
 
 The patch labels are written to `data/derived/<run>/vegetation_patch_labels.csv`, which R reads as the `vegetation_patch_labels` target. The straight-line ember distances are built but unused until spotting parameters are agreed. Focal share (2026-12-14) is the share of each vegetation composite, and of the masks in config `focal_extra_masks` (now LCM Urban, exploratory), among the valid cells of a circular window; `focal_valid_fraction` flags windows that are mostly NoData or beyond the raster edge. Each of its 12 jobs takes 4-7 s and up to 1.3 GB on London SE, so its memory estimate is set apart from the other layers'. On England (local workstation, 8 cores, 2026-12-14) the 22 new jobs (focal layers, the 0.4 ha settlement mask and the urban mask) took 2 min 36 s in all; focal share jobs took 23-39 s and peaked at 12.2-13.2 GB, within their 16.3 GB estimate, so focal share needs no tiling either.
 
@@ -140,6 +141,7 @@ Done:
 7. The England timing test, 2026-12-13/14 (below).
 8. The Python port and switch-over, 2026-12-14 (below).
 9. Focal share in the pipeline, 2026-12-14.
+10. Urban edge layers in the pipeline, 2026-12-14.
 
 ### Python port (2026-12-14)
 
@@ -184,7 +186,6 @@ The raster stage was ported from R to Python (decided 2026-12-14, see [Overview]
 Roughly in order. [The Phase 1 work on London SE comes before tiling for England, which waits until validation shows which layers are needed.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="building tiled England processing now; doing both together"} [JM](https://console.nimbalyst.com/app/cite/claude-code/aef7525a-c65a-4870-890c-c3086b7e33b3/answer/toolu_016Z7ZZNRRVpFaQ2YShH46sb%7E0 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-14T09:10:59.319Z ctx='answering The England test showed the pipeline does not fit without tiling %28surface…' quote='Phase 1 first %28Recommended%29'") [The remaining neighbourhood layers come before the fixes to the built mask (roads, NoData as a barrier).]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="the roads diagnostic first; NoData as a barrier first"} [JM](https://console.nimbalyst.com/app/cite/claude-code/aef7525a-c65a-4870-890c-c3086b7e33b3/answer/toolu_016Z7ZZNRRVpFaQ2YShH46sb%7E3 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-14T09:10:59.319Z ctx='answering Next Phase 1 task: the major-roads-as-settlement diagnostic %286b%29 is queued,…' quote='Remaining layers first'")
 
 1. **Remaining neighbourhood layers (Phase 1, London SE):**
-   - edge length
    - surface distance from vegetation to settlement: three more distance layers per composite, one per settlement size, so the run becomes slower again
 2. **NoData as a barrier.** The buffered clip now exists, so this can go ahead. It changes the base mask, so it reruns the distances.
 3. **Fixes that change the built mask, done together:** major roads classed as settlement, and perhaps a shape filter for ribbon development. Doing them before England avoids a second England rerun.

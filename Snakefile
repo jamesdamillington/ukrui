@@ -116,6 +116,9 @@ STACKS = {
     "enclosure_vegetation": [
         f"{composite}__{settlement_layer_name(ha)}" for composite in COMPOSITES for ha in ISLAND_SETTLEMENT_HA
     ],
+    # Urban edge: one layer per composite and settlement size (decided 2026-12-14).
+    "edge_sides": [f"{c}__{settlement_layer_name(ha)}" for c in COMPOSITES for ha in MIN_SETTLEMENT_HA],
+    "edge_largest_patch": [f"{c}__{settlement_layer_name(ha)}" for c in COMPOSITES for ha in MIN_SETTLEMENT_HA],
     "focal_share": [f"{mask}__{focal_radius_name(r)}" for mask in FOCAL_MASKS for r in FOCAL_RADII],
     "focal_valid_fraction": [focal_radius_name(r) for r in FOCAL_RADII],
 }
@@ -357,6 +360,24 @@ rule enclosure:
     shell:
         "{STEP} enclosure --ids {input.ids:q} --settlement {input.settlement:q} --barrier {input.barrier:q} "
         "--layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
+
+
+rule edge:
+    input:
+        settlement=layer("settlement_masks", "settlement_{min_ha}ha"),
+        area=layer("patch_area_vegetation", "{composite}"),
+    output:
+        sides=layer("edge_sides", "{composite}__settlement_{min_ha}ha"),
+        largest=layer("edge_largest_patch", "{composite}__settlement_{min_ha}ha"),
+    resources:
+        # Several float32 arrays at once, like focal share (London SE 1.3 GB).
+        mem_mb=FOCAL_MB,
+    benchmark:
+        benchmark("edge", "{composite}__settlement_{min_ha}ha")
+    shell:
+        "{STEP} edge --settlement {input.settlement:q} --area {input.area:q} "
+        "--layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output.sides:q} "
+        "--largest-output {output.largest:q} {TAG_ARGS}"
 
 
 rule labels:

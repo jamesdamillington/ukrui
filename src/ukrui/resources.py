@@ -30,7 +30,8 @@ def layer_mem_mb(cells: int) -> int:
 
 
 def focal_mem_mb(cells: int) -> int:
-    """Focal share and valid-fraction jobs: 1.5 GB plus 24 bytes per cell.
+    """Focal share, valid-fraction and urban edge jobs: 1.5 GB plus 24
+    bytes per cell (edge on London SE: up to 1.3 GB, as focal share).
     Each holds the mask, int32 row totals and window counts for the valid
     cells and the set, and the share in float64 then float32: about 21
     bytes per cell, more than layer_mem_mb() allows. Measured 2026-12-14:

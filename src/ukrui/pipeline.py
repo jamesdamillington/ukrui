@@ -17,6 +17,7 @@ import pandas as pd
 from ukrui import MASK_NODATA
 from ukrui.clip import LCM_BAND_NAMES, buffer_study_area, clip_raster, select_zones, study_area
 from ukrui.distances import straight_distance, surface_distance
+from ukrui.edges import urban_edge
 from ukrui.focal import focal_share, focal_valid_fraction, focal_window
 from ukrui.io import (
     check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
@@ -188,6 +189,23 @@ def enclosure_step(
     grid = check_same_grid(ids_grid, settlement_grid, barrier_grid)
     enclosure = vegetation_enclosure(ids, n, settlement, barrier)
     return write_bands(output, {layer: enclosure}, grid, "float32", None, tags=tags)
+
+
+def edge_step(
+    settlement_path: str | Path, area_path: str | Path, layer: str, sides_output: str | Path,
+    largest_output: str | Path, tags: dict,
+) -> tuple[Path, Path]:
+    """Urban edge of settlement of one minimum size against one vegetation
+    composite: vegetation-facing sides per settlement cell (uint8, 255
+    NoData) and the largest touching patch's area in ha (float32, NaN
+    where no vegetation side)."""
+    settlement, settlement_grid = _read_layer(settlement_path)
+    area, area_grid = _read_layer(area_path)
+    grid = check_same_grid(settlement_grid, area_grid)
+    sides, largest = urban_edge(settlement, area)
+    sides_path = write_bands(sides_output, {layer: sides}, grid, "uint8", MASK_NODATA, tags=tags)
+    largest_path = write_bands(largest_output, {layer: largest}, grid, "float32", None, tags=tags)
+    return sides_path, largest_path
 
 
 def labels_step(ids_path: str | Path, lcm_path: str | Path, class_groups: dict[str, list[int]],
