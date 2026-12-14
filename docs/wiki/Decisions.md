@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), focal share of LCM Urban (class 20) built as an exploratory layer
 - 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), Schug's 15% urban-character rule deferred (needs building-level data)
 - 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), Schug's 0.5% building-presence rule not tested in this iteration (no building-level data)
 - 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), confirm whether England needs tiling only after the remaining layers are built and tested
