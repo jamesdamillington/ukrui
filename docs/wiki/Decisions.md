@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-14, decided: [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), raster analysis moves to Python; R kept for analysing outputs (replaces the all-R stack)
 - 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), Phase 1 on London SE before tiling for England
 - 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), remaining neighbourhood layers before built-mask fixes (roads, NoData)
 - 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), terra temp-file fixes made now, ahead of tiling
@@ -49,7 +50,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), urban edge is settlement against vegetation, per composite
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), minimum settlement size is a sweep parameter (0, 1, 5, 25 ha), not a mask filter
 - 2026-12-01, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), structures from OS Open UPRN; Census 2021 households for residential counts; no AddressBase
-- 2026-12-01, decided: [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), R stack is terra, sf, exactextractr, dplyr and ggplot2
+- 2026-12-01, decided: [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), R stack is terra, sf, exactextractr, dplyr and ggplot2 (raster part replaced 2026-12-14)
 - 2026-12-01, decided: [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), LSOA 2021 zones; Phase 1 London and surrounding counties, Phase 2 England
 - 2026-12-01, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), LCM 2022 throughout Phase 1 (known limitation), year-matched LCM in Phase 2
 - 2026-12-01, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), primary outcome binary NFCC-qualifying wildfire per LSOA-year; secondary appliance-hours
