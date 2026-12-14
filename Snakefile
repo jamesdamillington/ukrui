@@ -24,7 +24,7 @@
 import sys
 from pathlib import Path
 
-from ukrui.config import load_run_config, run_class_sets
+from ukrui.config import LCM_CLASS_CODES, expand_composite_groups, load_run_config, run_class_sets
 from ukrui.outputs import git_commit, output_file
 from ukrui.patches import settlement_layer_name
 
@@ -41,6 +41,9 @@ STEP = f"{sys.executable} -m ukrui.cli"
 # Options every raster-writing step takes, for its provenance tags.
 TAG_ARGS = f"--run {RUN} --commit {COMMIT}"
 
+CLASS_CODES = LCM_CLASS_CODES[CFG["lcm_scheme"]]
+# run_class_sets() has already checked the class groups against the scheme.
+COMPOSITE_CODES = expand_composite_groups(CFG["composite_groups"], CFG["class_groups"])
 NB = CFG["neighbourhood"]
 COMPOSITES = list(SETS["vegetation"])
 EMBER_SETS = list(SETS["ember"])
@@ -81,6 +84,7 @@ STUDY_AREA = out(RUN_DIR, "study_area", ".gpkg")
 ZONES = out(RUN_DIR, "zones", ".gpkg")
 STACK = out(NB_DIR, "{file}", ".vrt")
 LABELS = out(NB_DIR, "vegetation_patch_labels", ".csv")
+COMPOSITION = out(Path(CFG["output_dir"]) / RUN, "zone_composition", ".csv")
 # Time and peak memory of each job, to set memory resources from.
 BENCHMARK = f"outputs/logs/benchmarks/{RUN}/{{rule}}/{{name}}.tsv"
 
@@ -108,6 +112,12 @@ rule all:
         ZONES,
         expand(STACK, file=STACKS),
         LABELS,
+        COMPOSITION,
+
+
+def codes_arg(groups):
+    """NAME=CODE,CODE ... for the groups options of ukrui.cli."""
+    return " ".join(f"{name}={','.join(map(str, codes))}" for name, codes in groups.items())
 
 
 rule study_area:
@@ -148,6 +158,24 @@ rule select_zones:
     shell:
         "{STEP} zones --zones {input.zones:q} --id-field {params.id_field} --id-name {params.id_name} "
         "--study-area {input.study_area:q} --output {output:q}"
+
+
+rule zone_composition:
+    input:
+        lcm=LCM,
+        zones=ZONES,
+    output:
+        COMPOSITION,
+    params:
+        id_field=CFG["zone_id_name"],
+        codes=" ".join(map(str, CLASS_CODES)),
+        groups=codes_arg(CFG["class_groups"]),
+        composites=codes_arg(COMPOSITE_CODES),
+    benchmark:
+        benchmark("zone_composition", "zones")
+    shell:
+        "{STEP} composition --lcm {input.lcm:q} --zones {input.zones:q} --id-field {params.id_field} "
+        "--codes {params.codes} --groups {params.groups} --composites {params.composites} --output {output:q}"
 
 
 rule mask:
@@ -234,7 +262,7 @@ rule labels:
     output:
         out(NB_DIR / "layers" / "vegetation_patch_labels", "{composite}", ".csv"),
     params:
-        groups=" ".join(f"{name}={','.join(map(str, codes))}" for name, codes in SETS["labels"].items()),
+        groups=codes_arg(SETS["labels"]),
     benchmark:
         benchmark("labels", "{composite}")
     shell:

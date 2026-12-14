@@ -28,7 +28,7 @@ def _layer(text: str) -> tuple[str, str]:
 
 
 def _group(text: str) -> tuple[str, list[int]]:
-    """NAME=CODE,CODE,..., as used by labels, e.g. heath_bog=9,10,11."""
+    """NAME=CODE,CODE,..., as used by labels and composition, e.g. heath_bog=9,10,11."""
     name, codes = _layer(text)
     try:
         return name, [int(code) for code in codes.split(",")]
@@ -71,6 +71,14 @@ def _parser() -> argparse.ArgumentParser:
     sub = step("stack", "stack single-layer files into a VRT")
     sub.add_argument("--layers", type=_layer, nargs="+", required=True, metavar="NAME=PATH")
     sub.add_argument("--style-reference", type=Path, required=True)
+
+    sub = step("composition", "zone composition table", tagged=False)
+    sub.add_argument("--lcm", type=Path, required=True)
+    sub.add_argument("--zones", type=Path, required=True)
+    sub.add_argument("--id-field", required=True)
+    sub.add_argument("--codes", type=int, nargs="+", required=True, help="every class code of the scheme")
+    sub.add_argument("--groups", type=_group, nargs="+", required=True, metavar="NAME=CODE,CODE")
+    sub.add_argument("--composites", type=_group, nargs="+", required=True, metavar="NAME=CODE,CODE")
 
     sub = step("surface-distance", "surface-spread distance to one mask, around barriers")
     sub.add_argument("--target", type=Path, required=True)
@@ -123,6 +131,9 @@ def main(argv: list[str] | None = None) -> Path:
         return pipeline.mask_step(args.lcm, args.codes, args.layer, args.output, tags)
     if args.step == "stack":
         return pipeline.stack_step(dict(args.layers), args.output, args.style_reference, tags)
+    if args.step == "composition":
+        return pipeline.composition_step(args.lcm, args.zones, args.id_field, args.codes, dict(args.groups),
+                                         dict(args.composites), args.output)
     if args.step == "surface-distance":
         return pipeline.surface_distance_step(args.target, args.barrier, args.max_distance_m, args.layer,
                                               args.output, tags)

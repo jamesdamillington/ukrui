@@ -21,6 +21,7 @@ from ukrui.io import (
     check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
 )
 from ukrui.masks import LCM_NODATA, class_mask
+from ukrui.zonal import zone_composition
 from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
 
 # Layer names in the study-area GeoPackage.
@@ -75,6 +76,20 @@ def stack_step(layers: dict[str, str | Path], output: str | Path, style_referenc
     path = write_stack_vrt(output, layers, tags=tags)
     copy_style(style_reference, path)
     return path
+
+
+def composition_step(
+    lcm_path: str | Path, zones_path: str | Path, id_field: str, class_codes: list[int],
+    class_groups: dict[str, list[int]], composite_groups: dict[str, list[int]], output: str | Path,
+) -> Path:
+    """Zone composition table (class fractions, areas, group and composite
+    sums, mean confidence), as R's zone_composition.csv."""
+    zones = gpd.read_file(zones_path, layer="zones")
+    table = zone_composition(lcm_path, zones, id_field, class_codes, class_groups, composite_groups)
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(output, index=False)
+    return output
 
 
 # ---- Neighbourhood layers ------------------------------------------------------

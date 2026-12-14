@@ -157,3 +157,21 @@ def test_settlement_patch_enclosure_and_label_steps_equal_the_direct_calls(tmp_p
     combined = pd.read_csv(combine_labels_step({"veg": labels, "veg2": labels}, tmp_path / "all.csv"))
     assert list(combined.columns) == ["composite", "patch_id", "woodland", "grass"]
     assert combined["composite"].tolist() == ["veg"] * n + ["veg2"] * n
+
+
+def test_composition_step_equals_the_direct_call(tmp_path):
+    from ukrui.pipeline import composition_step
+    from ukrui.zonal import zone_composition
+
+    lcm = write_lcm(tmp_path / "lcm.tif")
+    zones = frame((0, 0, 50, 100), (50, 0, 100, 100), LSOA21CD=["left", "right"])
+    zones_path = tmp_path / "zones_py.gpkg"
+    zones.to_file(zones_path, layer="zones")
+    codes = list(range(1, 22))
+    groups = {"veg": [1, 4], "built": [20, 21], "other": [c for c in codes if c not in (1, 4, 20, 21)]}
+    composites = {"cmp_veg": [1, 4]}
+
+    path = composition_step(lcm, zones_path, "LSOA21CD", codes, groups, composites, tmp_path / "out" / "zc.csv")
+
+    expected = zone_composition(lcm, gpd.read_file(zones_path, layer="zones"), "LSOA21CD", codes, groups, composites)
+    pd.testing.assert_frame_equal(pd.read_csv(path), expected, check_dtype=False)
