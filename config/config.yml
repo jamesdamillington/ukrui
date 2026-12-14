@@ -243,8 +243,19 @@ neighbourhood:
   # least the largest reach_distance_m. 2,500 m keeps Schug et al.'s 2.4 km
   # testable. Raising it lengthens run time and the tile overlap.
   max_surface_distance_m: 2500
-  # Radius in metres of circular windows for focal vegetation share (sweep).
+  # Radius in metres of circular windows for focal share (sweep): the share
+  # of a mask's cells among the valid cells of the window around each cell
+  # (NoData left out of the denominator, barrier cells kept in).
   focal_radius_m: [100, 250, 500]
+  # Masks whose focal share is built besides the vegetation composites
+  # (which always get one): class group or composite names. urban (LCM
+  # Urban, class 20: dense built land with little vegetation) is exploratory
+  # (decided 2026-12-14), to see whether its share separates interface
+  # islands and classic interface (dense housing) from intermix (houses in
+  # gardens, LCM Suburban). LCM-specific: land cover products without an
+  # urban/suburban split cannot supply it. Each name adds one mask and one
+  # focal layer per radius.
+  focal_extra_masks: [urban]
   # Vegetation patch area thresholds in ha (sweep), used at the summary step
   # to report vegetation area in large patches. Never used to drop vegetation.
   # Schug et al. use 5 km2 = 500 ha (US-derived). Was large_patch_km2

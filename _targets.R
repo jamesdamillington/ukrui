@@ -41,8 +41,11 @@ neighbourhood_stacks <- c(
   "masks_base", "masks_vegetation", "masks_ember",
   "surface_distance_vegetation", "straight_distance_ember",
   "settlement_masks", "patch_ids_vegetation", "patch_area_vegetation",
-  "enclosure_vegetation"
+  "enclosure_vegetation", "focal_share", "focal_valid_fraction"
 )
+# masks_focal_extra (masks used only for focal share, config
+# focal_extra_masks) is not tracked: it exists only if that list is set, and
+# its focal shares are in focal_share.
 
 list(
   # ---- Configuration ---------------------------------------------------------

@@ -37,8 +37,9 @@ import pyogrio
 from ukrui.io import read_grid
 from ukrui.config import LCM_CLASS_CODES, expand_composite_groups, load_run_config, run_class_sets
 from ukrui.outputs import git_commit, output_file
+from ukrui.focal import focal_radius_name
 from ukrui.patches import settlement_layer_name
-from ukrui.resources import clip_cells, composition_mem_mb, layer_mem_mb, study_area_mem_mb
+from ukrui.resources import clip_cells, composition_mem_mb, focal_mem_mb, layer_mem_mb, study_area_mem_mb
 
 CFG = load_run_config("config/config.yml", config.get("run"))
 RUN = CFG["run_name"]
@@ -62,6 +63,7 @@ CELLS = clip_cells(
     read_grid(CFG["lcm_path"]).cell_size,
 )
 LAYER_MB = layer_mem_mb(CELLS)
+FOCAL_MB = focal_mem_mb(CELLS)
 STUDY_AREA_MB = study_area_mem_mb(Path(CFG["study_area_path"]).stat().st_size)
 COMPOSITION_MB = composition_mem_mb(CELLS)
 # Zone selection reads the whole zones file (England LSOAs: 1.7 GB peak).
@@ -85,6 +87,18 @@ MASK_SETS = {
     "masks_base": {"built": SETS["built"], "barrier": SETS["barrier"]},
     "masks_vegetation": SETS["vegetation"],
     "masks_ember": SETS["ember"],
+    # Masks used only for focal share (config focal_extra_masks, e.g. urban).
+    "masks_focal_extra": SETS["focal_extra"],
+}
+# A file with no bands (no focal_extra_masks) is not built.
+MASK_SETS = {name: layers for name, layers in MASK_SETS.items() if layers}
+
+# Focal share: one layer per mask and radius. Vegetation composites reuse
+# their vegetation masks; the extra masks have their own mask file.
+FOCAL_RADII = NB["focal_radius_m"]
+FOCAL_MASKS = {
+    **{name: ("masks_vegetation", name) for name in COMPOSITES},
+    **{name: ("masks_focal_extra", name) for name in SETS["focal_extra"]},
 }
 
 # Every stacked file: R's file name -> its bands, in R's band order. Each
@@ -99,6 +113,8 @@ STACKS = {
     "enclosure_vegetation": [
         f"{composite}__{settlement_layer_name(ha)}" for composite in COMPOSITES for ha in ISLAND_SETTLEMENT_HA
     ],
+    "focal_share": [f"{mask}__{focal_radius_name(r)}" for mask in FOCAL_MASKS for r in FOCAL_RADII],
+    "focal_valid_fraction": [focal_radius_name(r) for r in FOCAL_RADII],
 }
 
 
@@ -132,6 +148,8 @@ wildcard_constraints:
     composite="|".join(COMPOSITES),
     ember_set="|".join(EMBER_SETS),
     min_ha=r"[0-9.]+",
+    focal_mask="|".join(FOCAL_MASKS),
+    radius=r"[0-9.]+",
 
 
 rule all:
@@ -276,6 +294,35 @@ rule settlement:
     shell:
         "{STEP} settlement --built {input:q} --min-settlement-ha {wildcards.min_ha} "
         "--layer settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
+
+
+rule focal_share:
+    input:
+        lambda wc: layer(*FOCAL_MASKS[wc.focal_mask]),
+    output:
+        layer("focal_share", "{focal_mask}__r{radius}m"),
+    resources:
+        mem_mb=FOCAL_MB,
+    benchmark:
+        benchmark("focal_share", "{focal_mask}__r{radius}m")
+    shell:
+        "{STEP} focal-share --mask {input:q} --radius-m {wildcards.radius} "
+        "--layer {wildcards.focal_mask}__r{wildcards.radius}m --output {output:q} {TAG_ARGS}"
+
+
+rule focal_valid_fraction:
+    input:
+        # Any mask will do: all share the LCM raster's NoData.
+        layer("masks_base", "built"),
+    output:
+        layer("focal_valid_fraction", "r{radius}m"),
+    resources:
+        mem_mb=FOCAL_MB,
+    benchmark:
+        benchmark("focal_valid_fraction", "r{radius}m")
+    shell:
+        "{STEP} focal-valid-fraction --mask {input:q} --radius-m {wildcards.radius} "
+        "--layer r{wildcards.radius}m --output {output:q} {TAG_ARGS}"
 
 
 rule vegetation_patches:

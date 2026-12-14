@@ -52,7 +52,10 @@ flowchart TD
   MB --> EN
   PI --> LB["patch labels (table)<br/>10 s"]
   LCM --> LB
-  MV --> FS["focal share"]
+  MV --> FS["focal_share<br/>67 s"]
+  LCM --> FS
+  MB --> FV["focal_valid_fraction<br/>9 s"]
+  FV --> CL
   MV --> EL["edge length"]
   SM --> EL
   MV --> VS["distance vegetation to settlement"]
@@ -72,8 +75,8 @@ flowchart TD
   FIRE["fire data<br/>IRS, LFB"] --> VA
   classDef slow fill:#f6d5cf,stroke:#b03a2e
   classDef planned stroke-dasharray:5 5
-  class SD,ST,SAB,ZC slow
-  class FS,EL,VS,CL,ZS,VA planned
+  class SD,ST,SAB,ZC,FS slow
+  class EL,VS,CL,ZS,VA planned
 ```
 
 The 54-second study-area step dissolves the FRS areas and buffers the outline by 5 km, slow because the full-resolution coastline has many vertices. Each step reads its inputs from file, so a step can rebuild without the steps beside it.
@@ -95,8 +98,10 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | patch_area_vegetation | 3 composites | with ids | quick |
 | enclosure_vegetation | 3 composites at 5 ha | 8 s | quick |
 | patch labels | table, not a raster | 10 s | quick |
+| focal_share | 3 composites and urban, at 100, 250, 500 m | 67 s | slow |
+| focal_valid_fraction | 100, 250, 500 m | 9 s | quick |
 
-The patch labels are written to `data/derived/<run>/vegetation_patch_labels.csv`, which R reads as the `vegetation_patch_labels` target. The straight-line ember distances are built but unused until spotting parameters are agreed.
+The patch labels are written to `data/derived/<run>/vegetation_patch_labels.csv`, which R reads as the `vegetation_patch_labels` target. The straight-line ember distances are built but unused until spotting parameters are agreed. Focal share (2026-12-14) is the share of each vegetation composite, and of the masks in config `focal_extra_masks` (now LCM Urban, exploratory), among the valid cells of a circular window; `focal_valid_fraction` flags windows that are mostly NoData or beyond the raster edge. Each of its 12 jobs takes 4-7 s and up to 1.3 GB on London SE, so its memory estimate is set apart from the other layers' and still to be checked on England.
 
 Memory matters more than time. The run peaked at 42.8 GB; since every per-layer loop frees each layer's intermediates and temp files (`R/terra_temp.R`, 2026-12-14, since removed), the same run peaks at 21.9 GB with identical outputs, in 13.5 minutes. One surface-distance layer alone needs about 60% of the workstation's 64 GB, because terra keeps it in memory when it can. On the laptop (15 GB) the same layers take about six times as long, because terra works in chunks from disk.
 
@@ -134,10 +139,11 @@ Done:
 6. The first Phase 1 run, checked in QGIS on 2026-12-13.
 7. The England timing test, 2026-12-13/14 (below).
 8. The Python port and switch-over, 2026-12-14 (below).
+9. Focal share in the pipeline, 2026-12-14.
 
 ### Python port (2026-12-14)
 
-The raster stage was ported from R to Python (decided 2026-12-14, see [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40")), one stage at a time. Each stage was checked against R's outputs on London SE before the R raster code was deleted. Focal share is ported and tested but not yet in the pipeline.
+The raster stage was ported from R to Python (decided 2026-12-14, see [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40")), one stage at a time. Each stage was checked against R's outputs on London SE before the R raster code was deleted. Focal share was added to the pipeline afterwards (2026-12-14).
 
 #### Pipeline runner
 
@@ -178,7 +184,6 @@ The raster stage was ported from R to Python (decided 2026-12-14, see [Overview]
 Roughly in order. [The Phase 1 work on London SE comes before tiling for England, which waits until validation shows which layers are needed.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="building tiled England processing now; doing both together"} [JM](https://console.nimbalyst.com/app/cite/claude-code/aef7525a-c65a-4870-890c-c3086b7e33b3/answer/toolu_016Z7ZZNRRVpFaQ2YShH46sb%7E0 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-14T09:10:59.319Z ctx='answering The England test showed the pipeline does not fit without tiling %28surface…' quote='Phase 1 first %28Recommended%29'") [The remaining neighbourhood layers come before the fixes to the built mask (roads, NoData as a barrier).]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="the roads diagnostic first; NoData as a barrier first"} [JM](https://console.nimbalyst.com/app/cite/claude-code/aef7525a-c65a-4870-890c-c3086b7e33b3/answer/toolu_016Z7ZZNRRVpFaQ2YShH46sb%7E3 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-14T09:10:59.319Z ctx='answering Next Phase 1 task: the major-roads-as-settlement diagnostic %286b%29 is queued,…' quote='Remaining layers first'")
 
 1. **Remaining neighbourhood layers (Phase 1, London SE):**
-   - focal share
    - edge length
    - surface distance from vegetation to settlement: three more distance layers per composite, one per settlement size, so the run becomes slower again
 2. **NoData as a barrier.** The buffered clip now exists, so this can go ahead. It changes the base mask, so it reruns the distances.

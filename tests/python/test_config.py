@@ -126,6 +126,16 @@ def test_neighbourhood_class_sets_resolves_config_names_to_class_codes():
     assert sets["ember"] == {"trees": [1], "trees_heath": [1, 9]}
     # Groups inside any vegetation composite; built and barrier groups are not.
     assert sets["labels"] == {"wood": [1], "heath": [9]}
+    assert sets["focal_extra"] == {}  # optional key, absent here
+
+
+def test_neighbourhood_class_sets_resolves_focal_extra_masks_from_groups_or_composites():
+    sets = neighbourhood_class_sets({**NEIGHBOURHOOD, "focal_extra_masks": ["urban", "built"]}, CLASS_GROUPS,
+                                    COMPOSITES)
+
+    assert sets["focal_extra"] == {"urban": [20], "built": [20]}
+    with pytest.raises(KeyError, match="town"):
+        neighbourhood_class_sets({**NEIGHBOURHOOD, "focal_extra_masks": ["town"]}, CLASS_GROUPS, COMPOSITES)
 
 
 def test_neighbourhood_class_sets_errors_on_unknown_names():
@@ -159,6 +169,7 @@ def test_the_project_config_resolves_to_the_8_label_groups():
 
     assert list(sets["vegetation"]) == ["veg_seminatural", "veg_improved_arable", "veg_all"]
     assert sets["barrier"] == [12, 13, 14, 15, 16, 17, 18]
+    assert sets["focal_extra"] == {"urban": [20]}
     assert sets["built"] == [20, 21]
     assert len(sets["labels"]) == 8
 

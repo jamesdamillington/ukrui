@@ -102,6 +102,11 @@ def neighbourhood_class_sets(
             barrier     class codes of all barrier groups combined
             vegetation  composite name -> codes, one per vegetation composite
             ember       ember set name -> codes
+            focal_extra name -> codes for each class group or composite in
+                        focal_extra_masks (optional key; e.g. urban), the
+                        masks whose focal share is built besides the
+                        vegetation composites. Composites are looked up
+                        first, then class groups.
             labels      the class groups that lie inside the vegetation
                         composites (the patch labels; 8 groups in
                         provisional_v0), found by codes: class groups
@@ -113,6 +118,11 @@ def neighbourhood_class_sets(
     if unknown:
         raise KeyError(f"Unknown composites in neighbourhood config: {unknown}")
 
+    focal_names = neighbourhood.get("focal_extra_masks", [])
+    unknown = [name for name in focal_names if name not in composite_groups and name not in class_groups]
+    if unknown:
+        raise KeyError(f"Unknown focal_extra_masks in neighbourhood config: {unknown}")
+
     vegetation = {name: composite_groups[name] for name in neighbourhood["vegetation_composites"]}
     vegetation_codes = {code for codes in vegetation.values() for code in codes}
     return {
@@ -120,6 +130,7 @@ def neighbourhood_class_sets(
         "barrier": expand_composite_groups({"barrier": neighbourhood["barrier_groups"]}, class_groups)["barrier"],
         "vegetation": vegetation,
         "ember": expand_composite_groups(neighbourhood["ember_sets"], class_groups),
+        "focal_extra": {name: composite_groups.get(name, class_groups.get(name)) for name in focal_names},
         "labels": {
             name: codes for name, codes in class_groups.items() if set(codes) <= vegetation_codes
         },

@@ -29,6 +29,16 @@ def layer_mem_mb(cells: int) -> int:
     return math.ceil(1500 + 16 * cells / 1e6)
 
 
+def focal_mem_mb(cells: int) -> int:
+    """Focal share and valid-fraction jobs: 1.5 GB plus 24 bytes per cell.
+    Each holds the mask, int32 row totals and window counts for the valid
+    cells and the set, and the share in float64 then float32: about 19
+    bytes per cell above the base on London SE (0.8-1.3 GB measured,
+    2026-12-14), more than layer_mem_mb() allows. PROVISIONAL: London SE
+    only; refit from the first England run."""
+    return math.ceil(1500 + 24 * cells / 1e6)
+
+
 def composition_mem_mb(cells: int) -> int:
     """Zone composition (exactextract reads the raster in blocks): 1 GB plus
     1.6 bytes per cell. Measured: London SE 0.6 GB, England 1.9 GB."""
