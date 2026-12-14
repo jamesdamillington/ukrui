@@ -10,6 +10,9 @@
 # layer is a single-band GeoTIFF under neighbourhood/layers/<file>/; a VRT
 # with R's file name stacks them with R's band names and style.
 #
+# Each rule runs its step in its own Python process (python -m ukrui.cli,
+# decided 2026-12-14), so memory is freed after each job.
+#
 # Reruns: Snakemake reruns a rule when its input files, params or rule code
 # change. Class codes and other settings are passed as params so a config
 # edit reruns only the layers it affects. Edits inside the ukrui package are
@@ -18,11 +21,11 @@
 # Outputs carry config python.output_suffix ("_py" while compared with R),
 # so they never overwrite R's files.
 
+import sys
 from pathlib import Path
 
-from ukrui import pipeline as steps
 from ukrui.config import load_run_config, run_class_sets
-from ukrui.outputs import git_commit, output_file, provenance_tags
+from ukrui.outputs import git_commit, output_file
 
 CFG = load_run_config("config/config.yml", config.get("run"))
 RUN = CFG["run_name"]
@@ -31,6 +34,11 @@ SETS = run_class_sets(CFG)
 RUN_DIR = Path(CFG["derived_dir"]) / RUN
 NB_DIR = RUN_DIR / "neighbourhood"
 COMMIT = git_commit(".")
+# The Python running Snakemake (the ukrui environment), so steps run in it
+# whether or not the environment is activated.
+STEP = f"{sys.executable} -m ukrui.cli"
+# Options every raster-writing step takes, for its provenance tags.
+TAG_ARGS = f"--run {RUN} --commit {COMMIT}"
 
 # Layers of each mask file, in R's band order: name -> class codes.
 MASK_SETS = {
@@ -43,11 +51,6 @@ MASK_SETS = {
 def out(folder, name, extension=".tif"):
     """Output path with the run's suffix, e.g. lcm_tiled_py.tif."""
     return str(output_file(folder, name, SUFFIX, extension))
-
-
-def tags():
-    """Provenance tags, timed when each file is written."""
-    return provenance_tags(RUN, COMMIT)
 
 
 LCM = out(RUN_DIR, "lcm_tiled")
@@ -74,8 +77,8 @@ rule study_area:
         STUDY_AREA,
     params:
         buffer_m=CFG["study_area_buffer_m"],
-    run:
-        steps.study_area_step(input[0], params.buffer_m, output[0])
+    shell:
+        "{STEP} study-area --boundaries {input:q} --buffer-m {params.buffer_m} --output {output:q}"
 
 
 rule clip_lcm:
@@ -84,9 +87,11 @@ rule clip_lcm:
         study_area=STUDY_AREA,
     output:
         LCM,
-    run:
-        steps.clip_step(input.lcm, input.study_area, output[0], tags(),
-                        style_reference=RUN_DIR / "lcm_tiled.tif")
+    params:
+        style=RUN_DIR / "lcm_tiled.tif",
+    shell:
+        "{STEP} clip --lcm {input.lcm:q} --study-area {input.study_area:q} "
+        "--style-reference {params.style:q} --output {output:q} {TAG_ARGS}"
 
 
 rule select_zones:
@@ -98,8 +103,9 @@ rule select_zones:
     params:
         id_field=CFG["zone_id_field"],
         id_name=CFG["zone_id_name"],
-    run:
-        steps.zones_step(input.zones, params.id_field, params.id_name, input.study_area, output[0])
+    shell:
+        "{STEP} zones --zones {input.zones:q} --id-field {params.id_field} --id-name {params.id_name} "
+        "--study-area {input.study_area:q} --output {output:q}"
 
 
 rule mask:
@@ -109,8 +115,9 @@ rule mask:
         MASK_LAYER,
     params:
         class_codes=lambda wc: MASK_SETS[wc.group][wc.layer],
-    run:
-        steps.mask_step(input[0], params.class_codes, wildcards.layer, output[0], tags())
+    shell:
+        "{STEP} mask --lcm {input:q} --codes {params.class_codes} --layer {wildcards.layer} "
+        "--output {output:q} {TAG_ARGS}"
 
 
 rule stack_masks:
@@ -118,6 +125,8 @@ rule stack_masks:
         lambda wc: [MASK_LAYER.format(group=wc.group, layer=layer) for layer in MASK_SETS[wc.group]],
     output:
         MASK_STACK,
-    run:
-        layers = dict(zip(MASK_SETS[wildcards.group], input))
-        steps.stack_step(layers, output[0], NB_DIR / f"{wildcards.group}.tif", tags())
+    params:
+        layers=lambda wc, input: " ".join(f"{name}={path}" for name, path in zip(MASK_SETS[wc.group], input)),
+        style=lambda wc: NB_DIR / f"{wc.group}.tif",
+    shell:
+        "{STEP} stack --layers {params.layers} --style-reference {params.style:q} --output {output:q} {TAG_ARGS}"
