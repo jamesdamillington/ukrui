@@ -64,3 +64,7 @@ test_that("class groupings in the project config are valid", {
       expect_no_error(expand_composite_groups(grouping$composite_groups, grouping$class_groups))
     })
 })
+
+test_that("class fraction names are zero-padded class codes", {
+  expect_equal(class_fraction_name(c(1, 21)), c("lcm_c01", "lcm_c21"))
+})

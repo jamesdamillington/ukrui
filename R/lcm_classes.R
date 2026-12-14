@@ -60,3 +60,9 @@ expand_composite_groups <- function(composite_groups, class_groups) {
         sort()
     })
 }
+
+# Column name for the fraction of an LCM class within a zone, e.g. "lcm_c01",
+# as in zone_composition.csv (written by the Python pipeline, ukrui.zonal).
+class_fraction_name <- function(class_code) {
+  sprintf("lcm_c%02d", as.integer(class_code))
+}

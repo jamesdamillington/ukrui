@@ -1,24 +1,27 @@
-"""Compare every Python pipeline output of a run with R's.
+"""Compare a trial run of the Python pipeline with the run's current outputs.
 
-Run after `snakemake` from the project root, where R's outputs for the run
-exist (London SE: the laptop has all but straight distances; the local
-workstation also has those and the patch labels reference):
+Used to check the Python port against R's outputs (2026-12-14; R's raster
+code is tagged r-raster-final), and now to check a code or config change:
+set config python.output_suffix to "_py", run snakemake (outputs then sit
+beside the current ones), then from the project root:
 
     python analysis/compare_outputs.py [--run london_se_rui_2022]
 
-Python files carry config python.output_suffix ("_py"); R's have the same
-name without it. Writes to <derived_dir>/<run>/comparison/:
+Trial files carry the suffix; the reference is the file of the same name
+without it (a .vrt, or a .tif as R wrote). Writes to
+<derived_dir>/<run>/comparison/:
     rasters.csv      one row per band: NaN/Inf counts and mismatches, max
                      difference, cells differing (patch ids: patch counts,
                      same cells, one-to-one)
     thresholds.csv   cells changing side of each reach (surface) or
                      spotting (straight) distance
     tables.csv       zone composition and patch labels, rows matched by key
-    diff_<file>__<band>.tif  for each band that differs: Python - R, NaN
-                     where they agree, 1e6 where NaN/Inf status differs.
+    diff_<file>__<band>.tif  for each band that differs: trial - reference,
+                     NaN where they agree, 1e6 where NaN/Inf status differs.
                      Open in QGIS beside the two layers.
-R's surface distances are uncapped, so R values beyond
-max_surface_distance_m count as Inf, as Python codes them.
+Reference surface distances beyond max_surface_distance_m count as Inf, as
+the pipeline codes them (R's were uncapped). Set output_suffix back to ""
+afterwards and delete the trial files.
 """
 
 import argparse
@@ -47,7 +50,7 @@ def main():
     cfg = load_run_config("config/config.yml", args.run)
     suffix = cfg["python"].get("output_suffix", "")
     if not suffix:
-        raise SystemExit("output_suffix is empty: Python and R outputs share names, nothing to compare.")
+        raise SystemExit("output_suffix is empty: set it (e.g. _py) for a trial run to compare with.")
     nb = cfg["neighbourhood"]
     run_dir = Path(cfg["derived_dir"]) / cfg["run_name"]
     nb_dir = run_dir / "neighbourhood"
@@ -55,21 +58,23 @@ def main():
     out_dir.mkdir(exist_ok=True)
     tags = provenance_tags(cfg["run_name"], git_commit("."))
 
-    # Python output -> R file with the same name.
+    # Trial output -> reference file with the same name, without the suffix.
     pairs = [(run_dir / f"lcm_tiled{suffix}.tif", run_dir / "lcm_tiled.tif")]
-    pairs += [(vrt, nb_dir / f"{vrt.name.removesuffix(suffix + '.vrt')}.tif")
-              for vrt in sorted(nb_dir.glob(f"*{suffix}.vrt"))]
+    for vrt in sorted(nb_dir.glob(f"*{suffix}.vrt")):
+        reference = nb_dir / vrt.name.removesuffix(suffix + ".vrt")
+        vrt_ref, tif_ref = reference.with_suffix(".vrt"), reference.with_suffix(".tif")
+        pairs.append((vrt, vrt_ref if vrt_ref.exists() else tif_ref))
 
     raster_rows, threshold_rows, id_maps = [], [], {}
     for new_path, ref_path in pairs:
         file = ref_path.stem
         if not ref_path.exists():
-            raster_rows.append({"file": file, "status": "no R file"})
-            print(f"{file}: no R file, skipped")
+            raster_rows.append({"file": file, "status": "no reference file"})
+            print(f"{file}: no reference file, skipped")
             continue
         if read_grid(new_path) != read_grid(ref_path) or band_names(new_path) != band_names(ref_path):
             raster_rows.append({"file": file, "status": "grid or bands differ"})
-            print(f"{file}: grid or band names differ from R")
+            print(f"{file}: grid or band names differ from the reference")
             continue
         surface = file.startswith("surface_distance")
         cap = nb["max_surface_distance_m"] if surface else None
@@ -106,9 +111,10 @@ def main():
         table_rows.append({"table": "zone_composition",
                            **compare_tables(pd.read_csv(new_zc), pd.read_csv(ref_zc), [zone_id])})
 
-    # R labels use R's patch ids; translate them to Python's via the id maps.
+    # Patch ids are arbitrary: translate the reference's to the trial's via
+    # the id maps.
     new_labels = nb_dir / f"vegetation_patch_labels{suffix}.csv"
-    ref_labels = run_dir / "reference" / "vegetation_patch_labels.csv"
+    ref_labels = nb_dir / "vegetation_patch_labels.csv"
     if new_labels.exists() and ref_labels.exists() and id_maps:
         ref = pd.read_csv(ref_labels)
         ref["patch_id"] = [id_maps[c].get(i) if c in id_maps else None for c, i in zip(ref["composite"], ref["patch_id"])]
@@ -116,7 +122,7 @@ def main():
                            **compare_tables(pd.read_csv(new_labels), ref, ["composite", "patch_id"])})
     else:
         table_rows.append({"table": "vegetation_patch_labels", "same_keys": None,
-                           "note": f"no R reference at {ref_labels} (analysis/export_patch_reference.R)"})
+                           "note": f"no reference at {ref_labels}"})
 
     pd.DataFrame(raster_rows).to_csv(out_dir / "rasters.csv", index=False)
     if threshold_rows:

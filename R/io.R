@@ -18,27 +18,6 @@ read_lcm <- function(path, band_names = c("class", "probability", "purity")) {
   lcm
 }
 
-# Read zone polygons (e.g. LSOAs), keeping only the identifier and geometry
-# so downstream code doesn't depend on source-specific attribute fields.
-# id_name renames the identifier, so outputs use one name whatever the
-# source calls it (e.g. CODE in the BFC LSOA file becomes LSOA21CD).
-read_zones <- function(path, id_field, id_name = id_field) {
-  zones <- sf::st_read(path, quiet = TRUE)
-
-  if (!id_field %in% names(zones)) {
-    stop("Field '", id_field, "' not found in ", path, ".")
-  }
-  if (anyNA(zones[[id_field]]) || anyDuplicated(zones[[id_field]])) {
-    stop("Zone id field '", id_field, "' has missing or duplicate values.")
-  }
-
-  zones <- dplyr::select(zones, !!id_name := dplyr::all_of(id_field))
-
-  # The London LSOA file has at least one invalid geometry, which can break
-  # zonal extraction. st_make_valid() leaves valid geometries unchanged.
-  sf::st_make_valid(zones)
-}
-
 # Read the settings for one run from the project config file.
 #
 # Returns a flat list: run_name, the run's own settings (lcm_year, lcm_path,

@@ -1,7 +1,7 @@
 # targets projects: one store per study extent, so building one run does
 # not invalidate another's outputs. Pick a project with the TAR_PROJECT
 # environment variable (default main), and the run with RUI_RUN, e.g.
-#   TAR_PROJECT=england RUI_RUN=england_rui_2022 analysis/run_timed.sh england
+#   TAR_PROJECT=england RUI_RUN=england_rui_2022 Rscript -e 'targets::tar_make()'
 main:
   store: _targets
 england:

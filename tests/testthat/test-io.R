@@ -14,13 +14,6 @@ write_test_lcm <- function(n_bands = 3) {
   path
 }
 
-# Write zones to a temporary GeoPackage. Returns the file path.
-write_test_zones <- function(zones) {
-  path <- tempfile(fileext = ".gpkg")
-  sf::st_write(zones, path, quiet = TRUE)
-  path
-}
-
 # ---- read_lcm ---------------------------------------------------------------
 
 test_that("read_lcm names the three LCM bands", {
@@ -40,67 +33,6 @@ test_that("read_lcm reads NoData (0) as NA", {
 
 test_that("read_lcm errors when band count does not match band names", {
   expect_error(read_lcm(write_test_lcm(n_bands = 2)), "Expected 3 bands")
-})
-
-# ---- read_zones -------------------------------------------------------------
-
-test_that("read_zones keeps only the id field and geometry", {
-  zones <- make_test_zones() |>
-    dplyr::mutate(other_field = "drop me")
-
-  result <- read_zones(write_test_zones(zones), id_field = "zone_id")
-
-  expect_s3_class(result, "sf")
-  expect_equal(setdiff(names(result), attr(result, "sf_column")), "zone_id")
-  expect_equal(result$zone_id, zones$zone_id)
-})
-
-test_that("read_zones renames the id field to id_name", {
-  zones <- make_test_zones()
-
-  result <- read_zones(write_test_zones(zones), id_field = "zone_id", id_name = "LSOA21CD")
-
-  expect_equal(setdiff(names(result), attr(result, "sf_column")), "LSOA21CD")
-  expect_equal(result$LSOA21CD, zones$zone_id)
-})
-
-test_that("read_zones errors on a missing id field", {
-  path <- write_test_zones(make_test_zones())
-  expect_error(read_zones(path, id_field = "LSOA21CD"), "not found")
-})
-
-test_that("read_zones errors on duplicate or missing ids", {
-  duplicated_ids <- make_test_zones() |>
-    dplyr::mutate(zone_id = c("a", "a", "b"))
-  missing_ids <- make_test_zones() |>
-    dplyr::mutate(zone_id = c("a", NA, "b"))
-
-  expect_error(
-    read_zones(write_test_zones(duplicated_ids), "zone_id"),
-    "missing or duplicate"
-  )
-  expect_error(
-    read_zones(write_test_zones(missing_ids), "zone_id"),
-    "missing or duplicate"
-  )
-})
-
-test_that("read_zones repairs invalid geometries", {
-  # A self-intersecting "bowtie" polygon is invalid.
-  bowtie <- c(0, 0, 100, 100, 100, 0, 0, 100, 0, 0) |>
-    matrix(ncol = 2, byrow = TRUE) |>
-    list() |>
-    sf::st_polygon()
-  zones <- sf::st_sf(
-    zone_id = "bowtie",
-    geometry = sf::st_sfc(bowtie, crs = 27700)
-  )
-  expect_false(sf::st_is_valid(zones))
-
-  result <- read_zones(write_test_zones(zones), "zone_id")
-
-  expect_true(all(sf::st_is_valid(result)))
-  expect_equal(nrow(result), 1)
 })
 
 # ---- read_run_config ----------------------------------------------------------
