@@ -128,6 +128,30 @@ def test_distance_steps_equal_the_direct_calls(tmp_path, layers):
     np.testing.assert_array_equal(array, straight_distance(built, 25))
 
 
+def test_focal_steps_equal_the_direct_calls(tmp_path, layers):
+    from ukrui.focal import focal_share, focal_valid_fraction, focal_window
+    from ukrui.pipeline import focal_share_step, focal_valid_fraction_step
+
+    _, paths = layers
+    veg = read_one(paths["veg"])[1]
+    # 25 m radius at 25 m cells: the centre cell and its 4 rook neighbours.
+    window = focal_window(25, 25)
+
+    share = focal_share_step(paths["veg"], 25, "veg__r25m", tmp_path / "f.tif", TAGS)
+    fraction = focal_valid_fraction_step(paths["veg"], 25, "r25m", tmp_path / "v.tif", TAGS)
+
+    name, array, _ = read_one(share)
+    assert name == "veg__r25m"
+    assert array.dtype == np.float32
+    np.testing.assert_array_equal(array, focal_share(veg, window))
+    assert np.isnan(array[2:, 3]).all()  # NoData cells (class 0)
+    name, array, _ = read_one(fraction)
+    assert name == "r25m"
+    np.testing.assert_array_equal(array, focal_valid_fraction(veg, window))
+    # Top-left corner: 2 of its 5 window cells lie beyond the raster edge.
+    assert array[0, 0] == pytest.approx(3 / 5)
+
+
 def test_settlement_patch_enclosure_and_label_steps_equal_the_direct_calls(tmp_path, layers):
     lcm, paths = layers
     veg, built = read_one(paths["veg"])[1], read_one(paths["built"])[1]

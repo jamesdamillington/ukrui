@@ -17,6 +17,7 @@ import pandas as pd
 from ukrui import MASK_NODATA
 from ukrui.clip import LCM_BAND_NAMES, buffer_study_area, clip_raster, select_zones, study_area
 from ukrui.distances import straight_distance, surface_distance
+from ukrui.focal import focal_share, focal_valid_fraction, focal_window
 from ukrui.io import (
     check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
 )
@@ -120,6 +121,31 @@ def straight_distance_step(target_path: str | Path, layer: str, output: str | Pa
     """Straight-line distance to one target mask (e.g. an ember set)."""
     target, grid = _read_layer(target_path)
     return write_bands(output, {layer: straight_distance(target, grid.cell_size)}, grid, "float32", None, tags=tags)
+
+
+def focal_share_step(mask_path: str | Path, radius_m: float, layer: str, output: str | Path, tags: dict) -> Path:
+    """Share of one mask's set (e.g. a vegetation composite, or LCM Urban)
+    among the valid cells of a circular window of radius_m around each cell:
+    float32, NaN on NoData cells. NoData is left out of the denominator,
+    barrier cells kept in (decided 2026-12-01).
+
+    Each job counts its window's valid cells again rather than sharing them
+    across masks (as focal_shares() does in one process): a few seconds per
+    layer, in exchange for one job per mask and radius running in parallel."""
+    mask, grid = _read_layer(mask_path)
+    share = focal_share(mask, focal_window(radius_m, grid.cell_size))
+    return write_bands(output, {layer: share}, grid, "float32", None, tags=tags)
+
+
+def focal_valid_fraction_step(mask_path: str | Path, radius_m: float, layer: str, output: str | Path,
+                              tags: dict) -> Path:
+    """Fraction of the radius_m window that is valid (not NoData, not
+    beyond the raster edge), for flagging cells whose focal share rests on
+    few cells. The same for every mask from one LCM raster, so it is built
+    once per radius, from any one mask. float32, NaN on NoData cells."""
+    mask, grid = _read_layer(mask_path)
+    fraction = focal_valid_fraction(mask, focal_window(radius_m, grid.cell_size))
+    return write_bands(output, {layer: fraction}, grid, "float32", None, tags=tags)
 
 
 def settlement_step(built_path: str | Path, min_settlement_ha: float, layer: str, output: str | Path,
