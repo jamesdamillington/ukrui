@@ -148,6 +148,23 @@ Done:
 
 The raster stage was ported from R to Python (decided 2026-12-14, see [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40")), one stage at a time. Each stage was checked against R's outputs on London SE before the R raster code was deleted. Focal share was added to the pipeline afterwards (2026-12-14).
 
+#### Why port
+
+The reason was more efficient execution, in speed and memory, so that England and the parameter sweeps run on the machines the project has:
+
+- **Speed:**
+  - London SE takes about 2 minutes in Python, against 12.5 minutes in R on the same workstation.
+  - England takes about 12 minutes. R spent 4 h 26 min on the surface distances alone and never finished.
+  - numba compiles the custom cell loops (capped surface distance, enclosure, focal counts) to multi-threaded machine code.
+- **Memory, so no tiling for England:**
+  - numpy holds masks at 1 byte per cell and patch ids at 4, where terra held everything as 8-byte values and copied rasters on each operation.
+  - R ran out of 64 GB labelling patches on England. In Python, no England job has needed more than 13.2 GB, so England runs whole, with no tiling or edge-merging code (see England timing test below).
+- **Parallel sweeps:**
+  - Each layer is one Snakemake job in its own process with a memory estimate, so independent layers run side by side within a memory limit (`--resources mem_mb`). Each composite, settlement size, radius and ember set is such a layer.
+  - Adding a sweep value adds independent jobs, not a longer serial run. On England, the 12 focal share jobs ran 4 or so at a time, about 30 s each.
+  - The same jobs can go to an HPC cluster as job arrays if Phase 2 needs it.
+  - R keeps the analysis, where its statistics packages are stronger (see [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40")).
+
 #### Pipeline runner
 
 - [The runner uses Snakemake, with one rule per layer (e.g. per vegetation composite) so independent layers can run in parallel within the memory limit.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="a plain Python script that skips steps whose outputs are newer than their inputs; one rule per stage"} (James Millington, in a Claude Code session, 2026-12-14.) Snakemake reruns a rule when its inputs or parameters change, and has cluster profiles for HPC job arrays.
