@@ -27,6 +27,15 @@ def _layer(text: str) -> tuple[str, str]:
     return name, path
 
 
+def _group(text: str) -> tuple[str, list[int]]:
+    """NAME=CODE,CODE,..., as used by labels, e.g. heath_bog=9,10,11."""
+    name, codes = _layer(text)
+    try:
+        return name, [int(code) for code in codes.split(",")]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected NAME=CODE,CODE,..., got {text!r}") from None
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m ukrui.cli", description="Run one pipeline step.")
     steps = parser.add_subparsers(dest="step", required=True)
@@ -62,6 +71,40 @@ def _parser() -> argparse.ArgumentParser:
     sub = step("stack", "stack single-layer files into a VRT")
     sub.add_argument("--layers", type=_layer, nargs="+", required=True, metavar="NAME=PATH")
     sub.add_argument("--style-reference", type=Path, required=True)
+
+    sub = step("surface-distance", "surface-spread distance to one mask, around barriers")
+    sub.add_argument("--target", type=Path, required=True)
+    sub.add_argument("--barrier", type=Path, required=True)
+    sub.add_argument("--max-distance-m", type=float, required=True)
+    sub.add_argument("--layer", required=True)
+
+    sub = step("straight-distance", "straight-line distance to one mask")
+    sub.add_argument("--target", type=Path, required=True)
+    sub.add_argument("--layer", required=True)
+
+    sub = step("settlement", "settlement mask for one minimum size")
+    sub.add_argument("--built", type=Path, required=True)
+    sub.add_argument("--min-settlement-ha", type=float, required=True)
+    sub.add_argument("--layer", required=True)
+
+    sub = step("patches", "patch ids and area for one vegetation composite (--output is the ids file)")
+    sub.add_argument("--mask", type=Path, required=True)
+    sub.add_argument("--area-output", type=Path, required=True)
+    sub.add_argument("--layer", required=True)
+
+    sub = step("enclosure", "enclosure of vegetation patches by settlement")
+    sub.add_argument("--ids", type=Path, required=True)
+    sub.add_argument("--settlement", type=Path, required=True)
+    sub.add_argument("--barrier", type=Path, required=True)
+    sub.add_argument("--layer", required=True)
+
+    sub = step("labels", "class-group shares of each patch", tagged=False)
+    sub.add_argument("--ids", type=Path, required=True)
+    sub.add_argument("--lcm", type=Path, required=True)
+    sub.add_argument("--groups", type=_group, nargs="+", required=True, metavar="NAME=CODE,CODE")
+
+    sub = step("combine-labels", "one labels table for all composites", tagged=False)
+    sub.add_argument("--labels", type=_layer, nargs="+", required=True, metavar="NAME=PATH")
     return parser
 
 
@@ -80,6 +123,21 @@ def main(argv: list[str] | None = None) -> Path:
         return pipeline.mask_step(args.lcm, args.codes, args.layer, args.output, tags)
     if args.step == "stack":
         return pipeline.stack_step(dict(args.layers), args.output, args.style_reference, tags)
+    if args.step == "surface-distance":
+        return pipeline.surface_distance_step(args.target, args.barrier, args.max_distance_m, args.layer,
+                                              args.output, tags)
+    if args.step == "straight-distance":
+        return pipeline.straight_distance_step(args.target, args.layer, args.output, tags)
+    if args.step == "settlement":
+        return pipeline.settlement_step(args.built, args.min_settlement_ha, args.layer, args.output, tags)
+    if args.step == "patches":
+        return pipeline.vegetation_patches_step(args.mask, args.layer, args.output, args.area_output, tags)[0]
+    if args.step == "enclosure":
+        return pipeline.enclosure_step(args.ids, args.settlement, args.barrier, args.layer, args.output, tags)
+    if args.step == "labels":
+        return pipeline.labels_step(args.ids, args.lcm, dict(args.groups), args.output)
+    if args.step == "combine-labels":
+        return pipeline.combine_labels_step(dict(args.labels), args.output)
     raise AssertionError(f"unhandled step {args.step}")  # argparse rejects unknown steps first
 
 

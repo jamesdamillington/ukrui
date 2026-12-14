@@ -39,3 +39,19 @@ def test_raster_steps_need_provenance_and_stack_needs_name_path_pairs(tmp_path, 
     with pytest.raises(SystemExit):
         main(["stack", "--layers", "no_equals_sign", "--style-reference", "x.tif", "--output", "s.vrt", *TAGS])
     assert "NAME=PATH" in capsys.readouterr().err
+
+
+def test_labels_command_parses_groups_of_class_codes(tmp_path, capsys):
+    lcm = write_lcm(tmp_path / "lcm.tif")
+    ids = tmp_path / "ids.tif"
+    main(["mask", "--lcm", str(lcm), "--codes", "1", "4", "--layer", "veg", "--output", str(tmp_path / "veg.tif"), *TAGS])
+    main(["patches", "--mask", str(tmp_path / "veg.tif"), "--layer", "veg", "--output", str(ids),
+          "--area-output", str(tmp_path / "area.tif"), *TAGS])
+
+    labels = main(["labels", "--ids", str(ids), "--lcm", str(lcm), "--groups", "wood=1", "grass=4,5",
+                   "--output", str(tmp_path / "labels.csv")])
+
+    assert labels.read_text().splitlines()[0] == "patch_id,wood,grass"
+    with pytest.raises(SystemExit):
+        main(["labels", "--ids", str(ids), "--lcm", str(lcm), "--groups", "wood=a,b", "--output", "x.csv"])
+    assert "NAME=CODE,CODE" in capsys.readouterr().err

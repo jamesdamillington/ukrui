@@ -11,11 +11,17 @@ output depends on and rerun only what a config change affects.
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
+import pandas as pd
 
 from ukrui import MASK_NODATA
 from ukrui.clip import LCM_BAND_NAMES, buffer_study_area, clip_raster, select_zones, study_area
-from ukrui.io import copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers
+from ukrui.distances import straight_distance, surface_distance
+from ukrui.io import (
+    check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
+)
 from ukrui.masks import LCM_NODATA, class_mask
+from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
 
 # Layer names in the study-area GeoPackage.
 STUDY_AREA_LAYER = "study_area"
@@ -69,3 +75,101 @@ def stack_step(layers: dict[str, str | Path], output: str | Path, style_referenc
     path = write_stack_vrt(output, layers, tags=tags)
     copy_style(style_reference, path)
     return path
+
+
+# ---- Neighbourhood layers ------------------------------------------------------
+# Each reads single-band layer files written by earlier steps.
+
+
+def _read_layer(path: str | Path):
+    """The one band of a single-layer file, and its grid."""
+    bands, grid = read_bands(path)
+    if len(bands) != 1:
+        raise ValueError(f"{path} has {len(bands)} bands; expected one layer.")
+    return next(iter(bands.values())), grid
+
+
+def surface_distance_step(
+    target_path: str | Path, barrier_path: str | Path, max_distance_m: float, layer: str, output: str | Path,
+    tags: dict,
+) -> Path:
+    """Surface-spread distance to one target mask (e.g. a vegetation
+    composite) around barriers, capped at max_distance_m."""
+    target, target_grid = _read_layer(target_path)
+    barrier, barrier_grid = _read_layer(barrier_path)
+    grid = check_same_grid(target_grid, barrier_grid)
+    distance = surface_distance(target, barrier, grid.cell_size, max_distance_m)
+    return write_bands(output, {layer: distance}, grid, "float32", None, tags=tags)
+
+
+def straight_distance_step(target_path: str | Path, layer: str, output: str | Path, tags: dict) -> Path:
+    """Straight-line distance to one target mask (e.g. an ember set)."""
+    target, grid = _read_layer(target_path)
+    return write_bands(output, {layer: straight_distance(target, grid.cell_size)}, grid, "float32", None, tags=tags)
+
+
+def settlement_step(built_path: str | Path, min_settlement_ha: float, layer: str, output: str | Path,
+                    tags: dict) -> Path:
+    """Settlement mask for one minimum size. Each size relabels the built
+    patches (a few seconds even for England), so sizes run in parallel."""
+    built, grid = _read_layer(built_path)
+    settlement = settlement_mask(built, min_settlement_ha, grid.cell_area_ha)
+    return write_bands(output, {layer: settlement}, grid, "uint8", MASK_NODATA, tags=tags)
+
+
+def vegetation_patches_step(
+    mask_path: str | Path, layer: str, ids_output: str | Path, area_output: str | Path, tags: dict
+) -> tuple[Path, Path]:
+    """Patch ids (uint32, 0 = not a patch) and patch area in ha (float32,
+    NaN off patches) for one vegetation composite. Ids are 1..n in
+    labelling order, so later steps recover n as the largest id."""
+    mask, grid = _read_layer(mask_path)
+    ids, n = patch_ids(mask)
+    ids_path = write_bands(ids_output, {layer: ids}, grid, "uint32", 0, tags=tags)
+    area_path = write_bands(area_output, {layer: patch_area(ids, n, grid.cell_area_ha)}, grid, "float32", None,
+                            tags=tags)
+    return ids_path, area_path
+
+
+def _read_patch_ids(path: str | Path):
+    ids, grid = _read_layer(path)
+    ids = ids.astype(np.int32, copy=False)  # the patch functions take int32 ids
+    return ids, int(ids.max()), grid
+
+
+def enclosure_step(
+    ids_path: str | Path, settlement_path: str | Path, barrier_path: str | Path, layer: str,
+    output: str | Path, tags: dict,
+) -> Path:
+    """Enclosure of each vegetation patch by settlement of one minimum size."""
+    ids, n, ids_grid = _read_patch_ids(ids_path)
+    settlement, settlement_grid = _read_layer(settlement_path)
+    barrier, barrier_grid = _read_layer(barrier_path)
+    grid = check_same_grid(ids_grid, settlement_grid, barrier_grid)
+    enclosure = vegetation_enclosure(ids, n, settlement, barrier)
+    return write_bands(output, {layer: enclosure}, grid, "float32", None, tags=tags)
+
+
+def labels_step(ids_path: str | Path, lcm_path: str | Path, class_groups: dict[str, list[int]],
+                output: str | Path) -> Path:
+    """Class-group shares of each patch of one composite (the patch labels),
+    as a CSV with patch_id and one column per group."""
+    ids, n, ids_grid = _read_patch_ids(ids_path)
+    lcm, lcm_grid = read_bands(lcm_path, ["class"])
+    check_same_grid(ids_grid, lcm_grid)
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    patch_class_shares(ids, n, lcm["class"], class_groups).to_csv(output, index=False)
+    return output
+
+
+def combine_labels_step(labels: dict[str, str | Path], output: str | Path) -> Path:
+    """One labels table for all composites, with a composite column first,
+    as R's vegetation_patch_labels."""
+    table = pd.concat(
+        [pd.read_csv(path).assign(composite=name) for name, path in labels.items()], ignore_index=True
+    )
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    table[["composite", *table.columns.drop("composite")]].to_csv(output, index=False)
+    return output

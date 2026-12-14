@@ -26,6 +26,7 @@ from pathlib import Path
 
 from ukrui.config import load_run_config, run_class_sets
 from ukrui.outputs import git_commit, output_file
+from ukrui.patches import settlement_layer_name
 
 CFG = load_run_config("config/config.yml", config.get("run"))
 RUN = CFG["run_name"]
@@ -40,11 +41,33 @@ STEP = f"{sys.executable} -m ukrui.cli"
 # Options every raster-writing step takes, for its provenance tags.
 TAG_ARGS = f"--run {RUN} --commit {COMMIT}"
 
+NB = CFG["neighbourhood"]
+COMPOSITES = list(SETS["vegetation"])
+EMBER_SETS = list(SETS["ember"])
+MIN_SETTLEMENT_HA = NB["min_settlement_ha"]
+ISLAND_SETTLEMENT_HA = NB["island_min_settlement_ha"]
+if not set(ISLAND_SETTLEMENT_HA) <= set(MIN_SETTLEMENT_HA):
+    raise ValueError("island_min_settlement_ha must be a subset of min_settlement_ha.")
+
 # Layers of each mask file, in R's band order: name -> class codes.
 MASK_SETS = {
     "masks_base": {"built": SETS["built"], "barrier": SETS["barrier"]},
     "masks_vegetation": SETS["vegetation"],
     "masks_ember": SETS["ember"],
+}
+
+# Every stacked file: R's file name -> its bands, in R's band order. Each
+# band is a single-layer file written by one rule (LAYER below).
+STACKS = {
+    **{name: list(layers) for name, layers in MASK_SETS.items()},
+    "surface_distance_vegetation": COMPOSITES,
+    "straight_distance_ember": EMBER_SETS,
+    "settlement_masks": [settlement_layer_name(ha) for ha in MIN_SETTLEMENT_HA],
+    "patch_ids_vegetation": COMPOSITES,
+    "patch_area_vegetation": COMPOSITES,
+    "enclosure_vegetation": [
+        f"{composite}__{settlement_layer_name(ha)}" for composite in COMPOSITES for ha in ISLAND_SETTLEMENT_HA
+    ],
 }
 
 
@@ -56,18 +79,35 @@ def out(folder, name, extension=".tif"):
 LCM = out(RUN_DIR, "lcm_tiled")
 STUDY_AREA = out(RUN_DIR, "study_area", ".gpkg")
 ZONES = out(RUN_DIR, "zones", ".gpkg")
-MASK_LAYER = out(NB_DIR / "layers" / "{group}", "{layer}")
-MASK_STACK = out(NB_DIR, "{group}", ".vrt")
+STACK = out(NB_DIR, "{file}", ".vrt")
+LABELS = out(NB_DIR, "vegetation_patch_labels", ".csv")
+# Time and peak memory of each job, to set memory resources from.
+BENCHMARK = f"outputs/logs/benchmarks/{RUN}/{{rule}}/{{name}}.tsv"
+
+
+def layer(file, band):
+    """Single-layer file of one band of a stacked file."""
+    return out(NB_DIR / "layers" / file, band)
+
+
+def benchmark(rule, name):
+    return BENCHMARK.format(rule=rule, name=name)
+
 
 wildcard_constraints:
+    file="|".join(STACKS),
     group="|".join(MASK_SETS),
+    composite="|".join(COMPOSITES),
+    ember_set="|".join(EMBER_SETS),
+    min_ha=r"[0-9.]+",
 
 
 rule all:
     input:
         LCM,
         ZONES,
-        expand(MASK_STACK, group=MASK_SETS),
+        expand(STACK, file=STACKS),
+        LABELS,
 
 
 rule study_area:
@@ -89,6 +129,8 @@ rule clip_lcm:
         LCM,
     params:
         style=RUN_DIR / "lcm_tiled.tif",
+    benchmark:
+        benchmark("clip_lcm", "lcm")
     shell:
         "{STEP} clip --lcm {input.lcm:q} --study-area {input.study_area:q} "
         "--style-reference {params.style:q} --output {output:q} {TAG_ARGS}"
@@ -112,21 +154,111 @@ rule mask:
     input:
         LCM,
     output:
-        MASK_LAYER,
+        layer("{group}", "{band}"),
     params:
-        class_codes=lambda wc: MASK_SETS[wc.group][wc.layer],
+        class_codes=lambda wc: MASK_SETS[wc.group][wc.band],
     shell:
-        "{STEP} mask --lcm {input:q} --codes {params.class_codes} --layer {wildcards.layer} "
+        "{STEP} mask --lcm {input:q} --codes {params.class_codes} --layer {wildcards.band} "
         "--output {output:q} {TAG_ARGS}"
 
 
-rule stack_masks:
+rule surface_distance:
     input:
-        lambda wc: [MASK_LAYER.format(group=wc.group, layer=layer) for layer in MASK_SETS[wc.group]],
+        target=layer("masks_vegetation", "{composite}"),
+        barrier=layer("masks_base", "barrier"),
     output:
-        MASK_STACK,
+        layer("surface_distance_vegetation", "{composite}"),
     params:
-        layers=lambda wc, input: " ".join(f"{name}={path}" for name, path in zip(MASK_SETS[wc.group], input)),
-        style=lambda wc: NB_DIR / f"{wc.group}.tif",
+        max_distance_m=NB["max_surface_distance_m"],
+    benchmark:
+        benchmark("surface_distance", "{composite}")
+    shell:
+        "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
+        "--max-distance-m {params.max_distance_m} --layer {wildcards.composite} --output {output:q} {TAG_ARGS}"
+
+
+rule straight_distance:
+    input:
+        layer("masks_ember", "{ember_set}"),
+    output:
+        layer("straight_distance_ember", "{ember_set}"),
+    benchmark:
+        benchmark("straight_distance", "{ember_set}")
+    shell:
+        "{STEP} straight-distance --target {input:q} --layer {wildcards.ember_set} --output {output:q} {TAG_ARGS}"
+
+
+rule settlement:
+    input:
+        layer("masks_base", "built"),
+    output:
+        layer("settlement_masks", "settlement_{min_ha}ha"),
+    benchmark:
+        benchmark("settlement", "{min_ha}ha")
+    shell:
+        "{STEP} settlement --built {input:q} --min-settlement-ha {wildcards.min_ha} "
+        "--layer settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
+
+
+rule vegetation_patches:
+    input:
+        layer("masks_vegetation", "{composite}"),
+    output:
+        ids=layer("patch_ids_vegetation", "{composite}"),
+        area=layer("patch_area_vegetation", "{composite}"),
+    benchmark:
+        benchmark("vegetation_patches", "{composite}")
+    shell:
+        "{STEP} patches --mask {input:q} --layer {wildcards.composite} --output {output.ids:q} "
+        "--area-output {output.area:q} {TAG_ARGS}"
+
+
+rule enclosure:
+    input:
+        ids=layer("patch_ids_vegetation", "{composite}"),
+        settlement=layer("settlement_masks", "settlement_{min_ha}ha"),
+        barrier=layer("masks_base", "barrier"),
+    output:
+        layer("enclosure_vegetation", "{composite}__settlement_{min_ha}ha"),
+    benchmark:
+        benchmark("enclosure", "{composite}__settlement_{min_ha}ha")
+    shell:
+        "{STEP} enclosure --ids {input.ids:q} --settlement {input.settlement:q} --barrier {input.barrier:q} "
+        "--layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
+
+
+rule labels:
+    input:
+        ids=layer("patch_ids_vegetation", "{composite}"),
+        lcm=LCM,
+    output:
+        out(NB_DIR / "layers" / "vegetation_patch_labels", "{composite}", ".csv"),
+    params:
+        groups=" ".join(f"{name}={','.join(map(str, codes))}" for name, codes in SETS["labels"].items()),
+    benchmark:
+        benchmark("labels", "{composite}")
+    shell:
+        "{STEP} labels --ids {input.ids:q} --lcm {input.lcm:q} --groups {params.groups} --output {output:q}"
+
+
+rule combine_labels:
+    input:
+        expand(out(NB_DIR / "layers" / "vegetation_patch_labels", "{composite}", ".csv"), composite=COMPOSITES),
+    output:
+        LABELS,
+    params:
+        labels=lambda wc, input: " ".join(f"{name}={path}" for name, path in zip(COMPOSITES, input)),
+    shell:
+        "{STEP} combine-labels --labels {params.labels} --output {output:q}"
+
+
+rule stack:
+    input:
+        lambda wc: [layer(wc.file, band) for band in STACKS[wc.file]],
+    output:
+        STACK,
+    params:
+        layers=lambda wc, input: " ".join(f"{band}={path}" for band, path in zip(STACKS[wc.file], input)),
+        style=lambda wc: NB_DIR / f"{wc.file}.tif",
     shell:
         "{STEP} stack --layers {params.layers} --style-reference {params.style:q} --output {output:q} {TAG_ARGS}"

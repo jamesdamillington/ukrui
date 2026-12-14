@@ -2,6 +2,7 @@
 Grids are 4 x 4 cells of 25 m on British National Grid, x and y 0-100."""
 
 import geopandas as gpd
+import pytest
 import numpy as np
 import rasterio
 from affine import Affine
@@ -73,3 +74,86 @@ def test_mask_steps_stack_into_a_styled_vrt(tmp_path):
     np.testing.assert_array_equal(bands["built"], [[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 255], [0, 0, 1, 255]])
     np.testing.assert_array_equal(bands["arable"][2:], [[1, 1, 0, 255], [1, 1, 0, 255]])
     assert (tmp_path / "masks_base_py.qml").exists()
+
+
+# ---- Neighbourhood steps ---------------------------------------------------------
+# Steps only read, call one function and write, so these check the wiring:
+# band names, file types and NoData, and that results equal the direct call.
+
+import pandas as pd
+
+from ukrui.distances import straight_distance, surface_distance
+from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
+from ukrui.pipeline import (
+    combine_labels_step, enclosure_step, labels_step, settlement_step, straight_distance_step,
+    surface_distance_step, vegetation_patches_step,
+)
+
+
+@pytest.fixture
+def layers(tmp_path):
+    """Built, barrier and vegetation (classes 1 and 4) masks from CLASSES,
+    with class 4 replaced by water (14) in one cell to give a barrier."""
+    classes = CLASSES.copy()
+    classes[3, 0] = 14
+    lcm = write_bands(tmp_path / "lcm.tif", {"class": classes, "probability": classes, "purity": classes},
+                      GRID, "uint8", 0)
+    paths = {
+        name: mask_step(lcm, codes, name, tmp_path / "layers" / f"{name}.tif", TAGS)
+        for name, codes in {"built": [20, 21], "barrier": [14], "veg": [1, 4]}.items()
+    }
+    return lcm, paths
+
+
+def read_one(path):
+    bands, grid = read_bands(path)
+    (name, array), = bands.items()
+    return name, array, grid
+
+
+def test_distance_steps_equal_the_direct_calls(tmp_path, layers):
+    _, paths = layers
+    veg, built = read_one(paths["veg"])[1], read_one(paths["built"])[1]
+    barrier = read_one(paths["barrier"])[1]
+
+    surface = surface_distance_step(paths["veg"], paths["barrier"], 60, "veg", tmp_path / "s.tif", TAGS)
+    straight = straight_distance_step(paths["built"], "built", tmp_path / "d.tif", TAGS)
+
+    name, array, _ = read_one(surface)
+    assert name == "veg"
+    np.testing.assert_array_equal(array, surface_distance(veg, barrier, 25, 60))
+    assert np.isinf(array).any()  # beyond the 60 m cap
+    name, array, _ = read_one(straight)
+    assert name == "built"
+    np.testing.assert_array_equal(array, straight_distance(built, 25))
+
+
+def test_settlement_patch_enclosure_and_label_steps_equal_the_direct_calls(tmp_path, layers):
+    lcm, paths = layers
+    veg, built = read_one(paths["veg"])[1], read_one(paths["built"])[1]
+    barrier = read_one(paths["barrier"])[1]
+    classes = read_bands(lcm, ["class"])[0]["class"]
+
+    settlement = settlement_step(paths["built"], 0.3, "settlement_0.3ha", tmp_path / "set.tif", TAGS)
+    ids_path, area_path = vegetation_patches_step(paths["veg"], "veg", tmp_path / "ids.tif", tmp_path / "area.tif", TAGS)
+    enclosure = enclosure_step(ids_path, settlement, paths["barrier"], "veg__settlement_0.3ha", tmp_path / "e.tif", TAGS)
+    groups = {"woodland": [1], "grass": [4]}
+    labels = labels_step(ids_path, lcm, groups, tmp_path / "labels" / "veg.csv")
+
+    expected_settlement = settlement_mask(built, 0.3, GRID.cell_area_ha)
+    ids, n = patch_ids(veg)
+    np.testing.assert_array_equal(read_one(settlement)[1], expected_settlement)
+    name, written_ids, _ = read_one(ids_path)
+    assert name == "veg" and written_ids.dtype == np.uint32
+    np.testing.assert_array_equal(written_ids, ids)
+    with rasterio.open(ids_path) as src:
+        assert src.nodata == 0
+    np.testing.assert_array_equal(read_one(area_path)[1], patch_area(ids, n, GRID.cell_area_ha))
+    name, array, _ = read_one(enclosure)
+    assert name == "veg__settlement_0.3ha"
+    np.testing.assert_array_equal(array, vegetation_enclosure(ids, n, expected_settlement, barrier))
+    pd.testing.assert_frame_equal(pd.read_csv(labels), patch_class_shares(ids, n, classes, groups), check_dtype=False)
+
+    combined = pd.read_csv(combine_labels_step({"veg": labels, "veg2": labels}, tmp_path / "all.csv"))
+    assert list(combined.columns) == ["composite", "patch_id", "woodland", "grass"]
+    assert combined["composite"].tolist() == ["veg"] * n + ["veg2"] * n
