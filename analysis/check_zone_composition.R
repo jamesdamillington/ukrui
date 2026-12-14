@@ -12,7 +12,7 @@ targets::tar_source("R") # for lcm_class_table() and class_fraction_name()
 
 composition <- targets::tar_read(zone_composition)
 run_config <- targets::tar_read(run_config)
-id_field <- run_config$zone_id_field
+id_field <- targets::tar_read(zone_id_field) # output name (LSOA21CD), not the source field
 
 class_table <- lcm_class_table(run_config$lcm_scheme) |>
   mutate(column = class_fraction_name(class_code))

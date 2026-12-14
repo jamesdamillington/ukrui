@@ -26,7 +26,7 @@ composition <- targets::tar_read(zone_composition)
 zones <- targets::tar_read(zones)
 run_config <- targets::tar_read(run_config)
 lcm_file <- targets::tar_read(lcm_file)
-id_field <- run_config$zone_id_field
+id_field <- targets::tar_read(zone_id_field) # output name (LSOA21CD), not the source field
 
 lcm_class <- read_lcm(lcm_file)[["class"]]
 
