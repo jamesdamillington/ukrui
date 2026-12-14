@@ -6,14 +6,17 @@
 # Update after editing this file:
 #   mamba env update -f environment.yml --prune
 #
-# conda-forge only: its GDAL, PROJ and rasterio builds are made together, so
-# mixing in the defaults channel risks mismatched C libraries.
+# conda-forge first: its GDAL, PROJ and rasterio builds are made together, so
+# mixing in the defaults channel risks mismatched C libraries. bioconda is
+# added after it only for Snakemake (pure Python, not on conda-forge), as
+# Snakemake's own install instructions do.
 # Versions are lower bounds only for now; once the stack settles, an exact
 # lock (e.g. conda-lock) keeps the laptop, the workstation and any HPC in
 # step, as renv does for R.
 name: ukrui
 channels:
   - conda-forge
+  - bioconda
 dependencies:
   # 3.13: supported by every package below. Newer versions may lag in numba.
   - python=3.13
@@ -37,6 +40,9 @@ dependencies:
   # Benchmarks and comparison with the R outputs
   - scikit-image>=0.24
   - psutil>=6.0          # peak memory in benchmarks
+  # Pipeline runner (decided 2026-12-14): reruns a rule when its inputs,
+  # code or parameters change; executor plugins add HPC (SLURM) later.
+  - snakemake-minimal>=9
   # Testing
   - pytest>=8.3
   # Positron / notebooks
