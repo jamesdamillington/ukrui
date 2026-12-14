@@ -4,7 +4,8 @@ order: 3000
 status: current
 summary: Input datasets, choices made about each, and known unknowns.
 paths:
-  - R/io.R
+  - src/ukrui/io.py
+  - src/ukrui/clip.py
   - config/**
 ---
 The inputs to the pipeline, the choices made about each, and what is still unknown. File paths, run settings and class groupings are in `config/config.yml` and are not repeated here.
@@ -21,7 +22,7 @@ Other LCM limits that bear on the vegetation classes (same documentation, Append
 
 [LCM 2022 is used for all Phase 1 incident years, as a known limitation; Phase 2 uses year-matched LCM (2007, 2015, 2019, 2022).]{decided by="James Millington" on=2026-12-01} This was an open question until 2026-12-01.
 
-The source is the UKCEH Land Cover Map 2022 25 m raster for Great Britain ([UKCEH EIDC](https://doi.org/10.5285/c9449bf5-b8f6-4a1c-b3eb-0d70575cba39 "cite"), added 2026-12-13), in `data/LCM/LCM2022-25m-GB/`: 28,000 x 52,000 cells on British National Grid with origin (0, 1,300,000), so any clip of it shares the London clip's cell grid. Study-area clips (London and South East, England) are cut from it by the pipeline (`R/clip.R`) rather than supplied separately. The file has no band names; the pipeline names its bands class, probability and purity. [Every raster, study area and zone layer must be in a projected CRS in metres with square, north-up cells, and the code stops otherwise rather than reprojecting.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="checking only that inputs share a CRS; reprojecting automatically"} (James Millington, in a Claude Code session, 2026-12-14.) Distances, buffers, focal radii and areas are all computed in metres from coordinates and cell sizes, so land cover from another source in degrees or feet would otherwise give wrong numbers without an error. Reprojecting a class raster involves choices (resampling method, grid alignment), so it is left to whoever adds a new source. The checks are in `src/ukrui/io.py` (`check_metric_crs()`, and `Grid`, which checks itself when created).
+The source is the UKCEH Land Cover Map 2022 25 m raster for Great Britain ([UKCEH EIDC](https://doi.org/10.5285/c9449bf5-b8f6-4a1c-b3eb-0d70575cba39 "cite"), added 2026-12-13), in `data/LCM/LCM2022-25m-GB/`: 28,000 x 52,000 cells on British National Grid with origin (0, 1,300,000), so any clip of it shares the London clip's cell grid. Study-area clips (London and South East, England) are cut from it by the pipeline (`src/ukrui/clip.py`; in R until 2026-12-14) rather than supplied separately. The file has no band names; the pipeline names its bands class, probability and purity. [Every raster, study area and zone layer must be in a projected CRS in metres with square, north-up cells, and the code stops otherwise rather than reprojecting.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="checking only that inputs share a CRS; reprojecting automatically"} (James Millington, in a Claude Code session, 2026-12-14.) Distances, buffers, focal radii and areas are all computed in metres from coordinates and cell sizes, so land cover from another source in degrees or feet would otherwise give wrong numbers without an error. Reprojecting a class raster involves choices (resampling method, grid alignment), so it is left to whoever adds a new source. The checks are in `src/ukrui/io.py` (`check_metric_crs()`, and `Grid`, which checks itself when created).
 
 Observed (2026-11-30): the former London clip (`london_rui_2022`) is 8351 x 8017 cells. Two Essex LSOAs (E01021609, E01021943) have about 4% NoData; it is a tidal channel strip and needs no action. NoData must be handled explicitly in pixel-level layers so such strips are not treated as non-built.
 

@@ -5,6 +5,7 @@ status: current
 summary: The 21 LCM classes with their provisional group and vegetation composite.
 paths:
   - R/lcm_classes.R
+  - src/ukrui/config.py
   - config/**
 ---
 A quick reference to the 21 UKCEH LCM classes (scheme `lcm2021_21class`, LCM 2017 onwards), with the class group each sits in and the vegetation composites that include it. Groups and composites follow the provisional grouping `provisional_v0` in `config/config.yml`; class names come from `lcm_class_table()` in `R/lcm_classes.R`. Both are provisional, since the vegetation classes are not decided (see [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). Update this table when the grouping changes.
