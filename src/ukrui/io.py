@@ -213,3 +213,72 @@ def read_zones(path: str | Path, id_field: str, id_name: str | None = None):
     id_name = id_name or id_field
     zones = zones[[id_field, "geometry"]].rename(columns={id_field: id_name})
     return zones.set_geometry(zones.geometry.make_valid())
+
+
+# GDAL names of the numpy data types the pipeline writes.
+_GDAL_TYPES = {"uint8": "Byte", "uint16": "UInt16", "int16": "Int16", "uint32": "UInt32",
+               "int32": "Int32", "float32": "Float32", "float64": "Float64"}
+
+
+def write_stack_vrt(path: str | Path, layers: dict[str, str | Path], tags: dict[str, str] | None = None) -> Path:
+    """Stack single-band rasters into one multi-band VRT, without copying cells.
+
+    The pipeline writes each layer to its own file (one Snakemake rule per
+    layer); the VRT gives the stack R's file name and band names, so QGIS,
+    the comparison with R and R itself open it like R's multi-band GeoTIFF.
+    Sources are referenced relative to the VRT, so the folder can be moved.
+
+    Args:
+        path: the .vrt to write.
+        layers: band name -> single-band file, in band order. All must share
+            grid, data type and NoData value.
+        tags: file-level metadata, as in write_bands().
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    grids, kinds = [], set()
+    for name, source in layers.items():
+        with rasterio.open(source) as src:
+            if src.count != 1:
+                raise ValueError(f"{source} has {src.count} bands; stack single-band files only.")
+            grids.append(Grid(src.width, src.height, src.transform, src.crs))
+            kinds.add((src.dtypes[0], src.nodata))
+    grid = check_same_grid(*grids)
+    if len(kinds) != 1:
+        raise ValueError(f"Layers differ in data type or NoData value: {sorted(kinds, key=str)}")
+    dtype, nodata = kinds.pop()
+
+    def escape(text):
+        return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+    lines = [f'<VRTDataset rasterXSize="{grid.width}" rasterYSize="{grid.height}">',
+             f"  <SRS>{escape(grid.crs.to_wkt())}</SRS>",
+             f"  <GeoTransform>{', '.join(repr(v) for v in grid.transform.to_gdal())}</GeoTransform>"]
+    if tags:
+        lines += ["  <Metadata>"] + [f'    <MDI key="{escape(k)}">{escape(v)}</MDI>' for k, v in tags.items()]
+        lines += ["  </Metadata>"]
+    for index, (name, source) in enumerate(layers.items(), start=1):
+        relative = Path(source).resolve().relative_to(path.parent.resolve(), walk_up=True)
+        lines += [f'  <VRTRasterBand dataType="{_GDAL_TYPES[dtype]}" band="{index}">',
+                  f"    <Description>{escape(name)}</Description>"]
+        if nodata is not None:
+            lines.append(f"    <NoDataValue>{nodata!r}</NoDataValue>")
+        lines += ["    <SimpleSource>",
+                  f'      <SourceFilename relativeToVRT="1">{escape(relative.as_posix())}</SourceFilename>',
+                  "      <SourceBand>1</SourceBand>",
+                  "    </SimpleSource>",
+                  "  </VRTRasterBand>"]
+    lines.append("</VRTDataset>")
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def write_vector_layers(path: str | Path, layers: dict) -> Path:
+    """Write GeoDataFrames as named layers of one GeoPackage, replacing the
+    file, e.g. the study area and its buffer."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    for name, frame in layers.items():
+        frame.to_file(path, layer=name, driver="GPKG")
+    return path

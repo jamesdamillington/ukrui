@@ -71,3 +71,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 *.egg-info/
+
+# Snakemake run metadata and logs
+.snakemake/

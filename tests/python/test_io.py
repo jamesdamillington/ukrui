@@ -7,7 +7,9 @@ import rasterio
 from affine import Affine
 from rasterio.crs import CRS
 
-from ukrui.io import Grid, check_metric_crs, check_same_grid, copy_style, read_bands, read_grid, write_bands
+from ukrui.io import (
+    Grid, check_metric_crs, check_same_grid, copy_style, read_bands, read_grid, write_bands, write_stack_vrt,
+)
 
 
 def bng_grid(width=3, height=2, x0=500_000, y0=200_000):
@@ -130,3 +132,47 @@ def test_copy_style_gives_the_target_the_reference_style_once(tmp_path):
 def test_copy_style_returns_none_without_a_reference_style(tmp_path):
     assert copy_style(tmp_path / "a.tif", tmp_path / "a_py.tif") is None
     assert not (tmp_path / "a_py.qml").exists()
+
+
+def test_write_stack_vrt_stacks_named_layers_without_copying(tmp_path):
+    a = np.array([[1, 0, 255], [0, 1, 1]], dtype=np.uint8)
+    b = np.array([[0, 1, 255], [1, 0, 0]], dtype=np.uint8)
+    layers = {
+        "veg_all": write_bands(tmp_path / "layers" / "veg_all.tif", {"veg_all": a}, bng_grid(), "uint8", 255),
+        "veg_semi": write_bands(tmp_path / "layers" / "veg_semi.tif", {"veg_semi": b}, bng_grid(), "uint8", 255),
+    }
+
+    path = write_stack_vrt(tmp_path / "masks.vrt", layers, tags={"PRODUCER": "ukrui python"})
+    bands, grid = read_bands(path)
+
+    assert list(bands) == ["veg_all", "veg_semi"]
+    np.testing.assert_array_equal(bands["veg_all"], a)
+    np.testing.assert_array_equal(bands["veg_semi"], b)
+    assert grid == bng_grid()
+    with rasterio.open(path) as src:
+        assert src.nodata == 255
+        assert src.tags()["PRODUCER"] == "ukrui python"
+
+
+def test_write_stack_vrt_keeps_working_when_its_folder_moves(tmp_path):
+    layer = write_bands(tmp_path / "run" / "layers" / "x.tif", {"x": np.ones((2, 3), np.uint8)}, bng_grid(), "uint8", 255)
+    write_stack_vrt(tmp_path / "run" / "stack.vrt", {"x": layer})
+
+    (tmp_path / "run").rename(tmp_path / "moved")
+
+    assert read_bands(tmp_path / "moved" / "stack.vrt")[0]["x"].sum() == 6
+
+
+def test_write_stack_vrt_refuses_layers_that_do_not_match(tmp_path):
+    mask = write_bands(tmp_path / "m.tif", {"m": np.ones((2, 3), np.uint8)}, bng_grid(), "uint8", 255)
+    ids = write_bands(tmp_path / "i.tif", {"i": np.ones((2, 3), np.uint32)}, bng_grid(), "uint32", 0)
+    shifted = write_bands(tmp_path / "s.tif", {"s": np.ones((2, 3), np.uint8)}, bng_grid(x0=500_025), "uint8", 255)
+    two = write_bands(tmp_path / "two.tif", {"a": np.ones((2, 3), np.uint8), "b": np.ones((2, 3), np.uint8)},
+                      bng_grid(), "uint8", 255)
+
+    with pytest.raises(ValueError, match="data type or NoData"):
+        write_stack_vrt(tmp_path / "x.vrt", {"m": mask, "i": ids})
+    with pytest.raises(ValueError, match="different grids"):
+        write_stack_vrt(tmp_path / "x.vrt", {"m": mask, "s": shifted})
+    with pytest.raises(ValueError, match="single-band"):
+        write_stack_vrt(tmp_path / "x.vrt", {"two": two})
