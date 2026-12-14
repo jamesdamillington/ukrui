@@ -171,9 +171,9 @@ def copy_style(reference: str | Path, target: str | Path) -> Path | None:
     """Copy the QGIS style beside a reference raster to sit beside target.
 
     QGIS applies a .qml with the same name as a raster when it loads it, so
-    giving a Python output R's style (masks_base.qml -> masks_base_py.qml)
-    opens both with the same colours. An existing target style is kept, as
-    it may have been edited in QGIS.
+    copying a style (qgis/masks_base.qml -> <run>/masks_base.qml) opens the
+    output styled. An existing target style is kept, as it may have been
+    edited in QGIS.
 
     Returns:
         The target style path, or None if the reference has no style.

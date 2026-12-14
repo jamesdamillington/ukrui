@@ -25,8 +25,9 @@
 # edit reruns only the layers it affects. Edits inside the ukrui package are
 # not detected: rerun the affected rules with --forcerun <rule>.
 #
-# Outputs carry config python.output_suffix ("_py" while compared with R),
-# so they never overwrite R's files.
+# Outputs carry config python.output_suffix (empty since the port was
+# accepted; "_py" kept a trial run's outputs apart from R's). QGIS styles
+# come from python.style_dir (qgis/<file name>.qml).
 
 import sys
 from pathlib import Path
@@ -46,6 +47,7 @@ SETS = run_class_sets(CFG)
 RUN_DIR = Path(CFG["derived_dir"]) / RUN
 NB_DIR = RUN_DIR / "neighbourhood"
 COMMIT = git_commit(".")
+STYLE_DIR = Path(CFG["python"].get("style_dir", "qgis"))
 # The Python running Snakemake (the ukrui environment), so steps run in it
 # whether or not the environment is activated.
 STEP = f"{sys.executable} -m ukrui.cli"
@@ -168,7 +170,7 @@ rule clip_lcm:
     output:
         LCM,
     params:
-        style=RUN_DIR / "lcm_tiled.tif",
+        style=STYLE_DIR / "lcm_tiled.tif",
     resources:
         mem_mb=LAYER_MB,
     benchmark:
@@ -343,7 +345,7 @@ rule stack:
         STACK,
     params:
         layers=lambda wc, input: " ".join(f"{band}={path}" for band, path in zip(STACKS[wc.file], input)),
-        style=lambda wc: NB_DIR / f"{wc.file}.tif",
+        style=lambda wc: STYLE_DIR / f"{wc.file}.tif",
     resources:
         mem_mb=SMALL_MB,
     shell:

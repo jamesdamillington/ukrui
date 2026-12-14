@@ -42,8 +42,8 @@ def clip_step(
     style_reference: str | Path | None = None,
 ) -> Path:
     """Clip the source LCM (bands class, probability, purity) to the
-    buffered study area, with the style of style_reference (R's clip) if
-    given and styled."""
+    buffered study area, styled from style_reference (its .qml) if given
+    and present."""
     buffered = gpd.read_file(study_area_path, layer=BUFFERED_LAYER)
     bands, grid = clip_raster(lcm_path, buffered, band_names=LCM_BAND_NAMES)
     path = write_bands(output, bands, grid, "uint8", LCM_NODATA, tags=tags)
@@ -70,9 +70,8 @@ def mask_step(lcm_path: str | Path, class_codes: list[int], layer: str, output: 
 
 
 def stack_step(layers: dict[str, str | Path], output: str | Path, style_reference: str | Path, tags: dict) -> Path:
-    """Stack single-layer files into a VRT under R's file name, and give it
-    the style of R's file (style_reference, e.g. masks_vegetation.tif) if
-    there is one."""
+    """Stack single-layer files into a VRT under R's file name, styled from
+    style_reference (qgis/masks_vegetation.tif -> its .qml) if there is one."""
     path = write_stack_vrt(output, layers, tags=tags)
     copy_style(style_reference, path)
     return path

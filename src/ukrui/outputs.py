@@ -1,9 +1,9 @@
 """Output file names and provenance tags for the Python pipeline.
 
-While Python outputs are checked against R's, each file name carries a
-suffix (config python.output_suffix, "_py") so it sits beside R's file
-without overwriting it, and each GeoTIFF records who made it, from which
-commit and for which run (decided 2026-12-14).
+File names may carry a suffix (config python.output_suffix: "_py" while
+Python outputs were checked against R's, empty since), and each GeoTIFF
+records who made it, from which commit and for which run (decided
+2026-12-14).
 """
 
 import subprocess

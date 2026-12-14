@@ -13,11 +13,16 @@ paths:
 
 # Python raster pipeline (Snakefile) settings. R does not read this section.
 python:
-  # Added to every Python output file name (masks_base_py.tif). "_py" while
-  # Python outputs are checked against R's, so they sit beside R's files
-  # without overwriting them; set to "" once the port is signed off, so
-  # Python writes the names R's analysis reads (decided 2026-12-14).
-  output_suffix: _py
+  # Added to every output file name (masks_base_py.tif). Was "_py" while
+  # Python outputs were checked against R's, so they sat beside R's files;
+  # empty since the port was accepted (2026-12-14): Python is the only
+  # producer and writes the names R's analysis reads. Set it again to keep
+  # a trial run's outputs apart.
+  output_suffix: ""
+  # Folder of QGIS styles (<file name>.qml, e.g. masks_base.qml), copied
+  # beside each output so QGIS opens it styled. Gitignored, so it may be
+  # missing on a machine; outputs are then simply unstyled.
+  style_dir: qgis
 
 # Known fire sites, used for visual checks of candidate vegetation definitions
 # (analysis/map_composites.R). Not a validation dataset: approximate
