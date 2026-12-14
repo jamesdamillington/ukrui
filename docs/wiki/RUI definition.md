@@ -21,6 +21,40 @@ How the rural-urban interface (RUI) is turned into reproducible rules from LCM (
 
 No quantitative criteria exist for these sub-types. [What quantitative criteria, if any, does the Forestry Commission intend for each sub-type?]{open by="James Millington"} Clarification has been sought from Rob Gazzard.
 
+## Schug et al. 2023 and how we test it
+
+Schug et al. map the global WUI at 10 m from ESA WorldCover land cover and GHS-BUILT-S building area, following the US Federal Register definition as operationalised by Radeloff ([Schug et al. 2023, Methods](https://doi.org/10.1038/s41586-023-06320-0 "cite"), read 2026-12-14; PDF in `docs/pdfs/`). They distinguish two types, where we have four:
+
+- **Intermix:** buildings present and wildland vegetation at least 50% of a circular window of radius 500 m.
+- **Interface:** buildings present, under 50% wildland vegetation in that window, but within 2.4 km of a large wildland patch: at least 5 km2 where wildland vegetation exceeds 75%. The 2.4 km (1.5 miles) comes from the Federal Register and stands for ember travel. The minimum patch size keeps small urban parks out.
+- **Buildings present:** the US rule is more than 6.17 buildings per km2. Working from building area rather than counts, Schug et al. instead require building area above 0.5% of the 500 m window. Above 15% the area has an urban character and cannot be intermix, because urban vegetation is managed differently and fire control is stronger.
+- **Wildland vegetation:** tree cover, shrubland, grassland, herbaceous wetland, mangroves, moss and lichen. Cropland is not wildland. Interface is mapped twice, with grassland counted as wildland and without, and each WUI pixel is labelled as dominated by forest, shrub and wetland or by grassland.
+- **Other rules:** water is masked out of the WUI, and building density is set to zero on slopes over 25 degrees and on water present for over 20% of the year, to remove false building detections.
+
+On sensitivity, they cite US tests in which radii below 500 m made maps highly sensitive to errors in the building data, while larger radii changed WUI area little. In Europe, limiting interface to 600 m of a large patch rather than 2,400 m gave 25% less WUI area, but the two maps were highly correlated (R = 0.94).
+
+How each criterion maps to this project's layers and sweep:
+
+| Schug criterion | Schug value | Our layer | Our candidates |
+| --- | --- | --- | --- |
+| Window radius | 500 m | focal share | 100, 250, 500 m |
+| Intermix share | 50% or more | focal share | not yet set |
+| Large patch | 5 km2, over 75% | patch area | 50, 100, 500 ha |
+| Reach to patch | 2.4 km | surface distance | d = 75-125 m |
+| Ember reach | (in the 2.4 km) | straight distance | S, provisional |
+| Buildings | over 0.5% of window | settlement masks | 1, 5, 25 ha |
+| Wildland | no cropland | composites | three |
+
+The main departures, and why:
+
+- **Reach is short and surface-based.** Our classic interface uses surface reach d of 75 to 125 m around barriers, after Ordnance Survey's 100 m urban-edge buffer, with ember spotting S as a separate, still provisional rule. Schug's 2.4 km is a single ember distance from US practice; the three reference fires checked so far (Wanstead Flats, Dagenham, Wennington) burned mostly improved grassland beside built land.
+- **Large patches are contiguous composite patches**, not areas of high vegetation share. A Schug large patch can include gaps of up to 25% non-wildland; ours is the connected cells of one composite. Patch size is swept well below 5 km2 because UK vegetation is fragmented.
+- **Cropland and improved grassland are tested, not excluded.** Schug et al. exclude cropland and test grassland both ways. Here `veg_improved_arable` and `veg_all` include them, because the burned ground at the reference sites is mostly improved grassland (class 4); `veg_seminatural` is closest to Schug's wildland.
+- **Buildings come from LCM built land** (with OS Open UPRN to follow), not a building-area share. Settlements are contiguous built patches above a minimum size, so there is no focal building-density layer yet.
+- **Two sub-types Schug does not have.** Interface islands (from enclosure) and isolated interface come from the FC typology, not from Schug.
+
+The focal-share layers (radii 100, 250 and 500 m per vegetation composite, with each window's valid fraction) are the Schug intermix test run per cell. The planned use is that settlement cells or addresses whose window share passes a threshold are candidates for intermix; the threshold candidates are not chosen yet. The open question on minimum vegetation share (10%, 25%, 50%, under Parameter space) was framed for whole zones; per cell, Schug's 50% is the reference value. [Should we add a focal built-share layer, to test Schug's 0.5% building presence and 15% urban-character cut-off alongside the settlement-size rule?]{open by="James Millington" email=james.millington@kcl.ac.uk} `focal_shares()` works on any mask, so it would be one more target.
+
 ## Unit of classification and order of work
 
 [Classify at pixel or edge level from LCM, then aggregate to LSOA 2021 as the reporting unit (edge length, area within d of the edge, address counts by sub-type).]{decided by="James Millington" over="classifying whole LSOAs from their composition"} The 2022 site checks support this: the three fire sites sit in LSOAs in the bottom 10% for built share and straddle LSOA boundaries, so LSOA composition misses the urban edge.
