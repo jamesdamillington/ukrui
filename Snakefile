@@ -32,6 +32,9 @@
 import sys
 from pathlib import Path
 
+# ukrui first: importing it sets PROJ_DATA if unset, which GDAL (pyogrio) reads
+# when first loaded (see ukrui/__init__.py).
+import ukrui  # noqa: F401
 import pyogrio
 
 from ukrui.io import read_grid
