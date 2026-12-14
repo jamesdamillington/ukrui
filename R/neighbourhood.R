@@ -91,6 +91,59 @@ finish_distance <- function(distance, valid, name) {
   distance
 }
 
+# Circular focal window of the given radius (m), as a 1/0 weight matrix: 1 for
+# cells whose centre lies within radius_m of the window's centre cell.
+# terra::focalMat() returns weights that sum to 1; recoding them to 1/0 makes
+# focal sums count cells.
+focal_window <- function(raster, radius_m) {
+  weights <- terra::focalMat(raster, radius_m, type = "circle")
+  (weights > 0) * 1
+}
+
+# Number of valid (non-NoData) cells in each cell's window. Cells beyond the
+# raster edge count as NoData (fillvalue = 0), consistent with NoData inside
+# the raster. Not masked: the count is defined on NoData centre cells too.
+focal_valid_count <- function(mask, window) {
+  is_valid <- terra::as.int(!is.na(mask))
+  terra::focal(is_valid, w = window, fun = "sum", fillvalue = 0)
+}
+
+# Share of a set (e.g. a vegetation composite) among the valid cells of a
+# circular window around each cell.
+#
+# NoData is left out of the denominator, but water and other barrier cells
+# stay in it (decided 2026-12-01; see docs/wiki/RUI definition.md): a window
+# half over the sea at the clip edge is judged on its land, while a lake
+# beside a town still dilutes that town's vegetation share. Cells beyond the
+# raster edge are treated as NoData.
+#
+# valid_count is focal_valid_count(mask, window); pass it in so that several
+# masks with the same NoData (all from one LCM raster) share one count.
+#
+# Returns the share (0-1) on valid cells, NA on NoData cells.
+focal_share <- function(mask, window, valid_count = focal_valid_count(mask, window),
+                        name = "focal_share") {
+  in_set <- terra::ifel(is.na(mask), 0, mask)
+  in_set_count <- terra::focal(in_set, w = window, fun = "sum", fillvalue = 0)
+  # A valid centre cell is in its own window, so valid_count >= 1 there and
+  # the division is safe on every cell that survives the mask.
+  share <- (in_set_count / valid_count) |>
+    terra::mask(mask)
+  names(share) <- name
+  share
+}
+
+# Fraction of each cell's window that is valid (not NoData, not beyond the
+# raster edge), stored so zones with mostly-NoData windows can be flagged
+# (decided 2026-12-01). NA on NoData cells, like the shares.
+focal_valid_fraction <- function(mask, window, valid_count = focal_valid_count(mask, window),
+                                 name = "focal_valid_fraction") {
+  fraction <- (valid_count / sum(window)) |>
+    terra::mask(mask)
+  names(fraction) <- name
+  fraction
+}
+
 # ---- Pipeline helpers -------------------------------------------------------
 
 # Resolve the class sets named in the config's neighbourhood: section into
@@ -152,6 +205,44 @@ surface_distances <- function(target_masks, barrier_mask) {
   names(target_masks) |>
     purrr::map(\(set_name) {
       with_temp_cleanup(surface_distance(target_masks[[set_name]], barrier_mask, name = set_name))
+    }) |>
+    terra::rast()
+}
+
+# Layer name for one radius, e.g. "r100m".
+focal_radius_name <- function(radius_m) {
+  paste0("r", radius_m, "m")
+}
+
+# Focal share of every mask layer at every radius: one layer per pair, named
+# "<mask layer>__r<radius>m", e.g. "veg_all__r250m" (double underscore as in
+# vegetation_enclosures()). The valid-cell count is computed once per radius
+# and shared by all mask layers, which have the same NoData.
+focal_shares <- function(masks, radii_m) {
+  radii_m |>
+    purrr::map(\(radius_m) {
+      window <- focal_window(masks, radius_m)
+      valid_count <- focal_valid_count(masks[[1]], window)
+      names(masks) |>
+        purrr::map(\(set_name) {
+          with_temp_cleanup(focal_share(
+            masks[[set_name]], window, valid_count,
+            name = paste(set_name, focal_radius_name(radius_m), sep = "__")
+          ))
+        })
+    }) |>
+    purrr::list_flatten() |>
+    terra::rast()
+}
+
+# Valid fraction of the window at every radius, one layer per radius named
+# "r<radius>m". Computed from one mask layer; every mask from the same LCM
+# raster has the same NoData.
+focal_valid_fractions <- function(mask, radii_m) {
+  radii_m |>
+    purrr::map(\(radius_m) {
+      window <- focal_window(mask, radius_m)
+      with_temp_cleanup(focal_valid_fraction(mask, window, name = focal_radius_name(radius_m)))
     }) |>
     terra::rast()
 }

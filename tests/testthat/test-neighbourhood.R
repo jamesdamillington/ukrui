@@ -204,3 +204,81 @@ test_that("surface_distances and straight_distances keep layer names", {
   # Each layer matches the single-layer function.
   expect_equal(as_grid(surface[["veg"]]), as_grid(surface_distance(masks[["veg"]], water)))
 })
+
+# ---- focal share ---------------------------------------------------------------
+
+# Vegetation mask (1 = vegetation, 0 = other valid cell incl. water, NA =
+# NoData), 4 rows x 3 columns. With r = 25 m the circular window is a cross:
+# the cell and its four rook neighbours (diagonals are 35 m away).
+#    1 0  0
+#    1 NA 0
+#    1 0  0
+#    1 1  0
+focal_test_mask <- function() {
+  raster_from_matrix(matrix(c(
+    1, 0, 0,
+    1, NA, 0,
+    1, 0, 0,
+    1, 1, 0
+  ), nrow = 4, byrow = TRUE))
+}
+
+test_that("focal_window is a 1/0 circle of cells whose centres are within the radius", {
+  window <- focal_window(focal_test_mask(), 25)
+  expect_equal(window, matrix(c(0, 1, 0, 1, 1, 1, 0, 1, 0), nrow = 3))
+})
+
+test_that("focal_share leaves NoData and cells beyond the edge out of the denominator", {
+  mask <- focal_test_mask()
+  share <- focal_share(mask, focal_window(mask, 25), name = "veg__r25m")
+
+  expect_equal(names(share), "veg__r25m")
+  # e.g. top-left: itself (1), right (0) and below (1) are valid; up and left
+  # are beyond the edge, so 2/3. Row 3, column 2: up is NoData, so 2 of 4.
+  expect_equal(
+    as_grid(share),
+    matrix(c(
+      2 / 3, 1 / 3, 0,
+      1,     NA,    0,
+      3 / 4, 1 / 2, 0,
+      1,     1 / 2, 1 / 3
+    ), nrow = 4, byrow = TRUE)
+  )
+})
+
+test_that("focal_valid_fraction is the valid share of the full window, NA on NoData", {
+  mask <- focal_test_mask()
+  fraction <- focal_valid_fraction(mask, focal_window(mask, 25), name = "r25m")
+
+  expect_equal(
+    as_grid(fraction),
+    matrix(c(
+      3, 3,  3,
+      3, NA, 3,
+      4, 4,  4,
+      3, 4,  3
+    ), nrow = 4, byrow = TRUE) / 5
+  )
+})
+
+test_that("focal_shares gives one layer per mask layer and radius, matching focal_share", {
+  veg <- focal_test_mask()
+  other <- 1 - veg # same NoData, complementary set
+  masks <- c(veg, other) |> setNames(c("veg_a", "veg_b"))
+
+  shares <- focal_shares(masks, radii_m = c(25, 50))
+
+  expect_equal(names(shares), c("veg_a__r25m", "veg_b__r25m", "veg_a__r50m", "veg_b__r50m"))
+  expect_equal(
+    as_grid(shares[["veg_a__r50m"]]),
+    as_grid(focal_share(veg, focal_window(veg, 50)))
+  )
+  # Complementary sets share the same valid cells, so their shares sum to 1.
+  expect_equal(as_grid(shares[["veg_a__r25m"]] + shares[["veg_b__r25m"]]),
+               ifelse(is.na(as_grid(veg)), NA, 1))
+})
+
+test_that("focal_valid_fractions gives one layer per radius", {
+  fractions <- focal_valid_fractions(focal_test_mask(), radii_m = c(25, 50))
+  expect_equal(names(fractions), c("r25m", "r50m"))
+})
