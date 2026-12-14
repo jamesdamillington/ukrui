@@ -8,10 +8,39 @@ import numpy as np
 import pytest
 
 from ukrui import MASK_NODATA
-from ukrui.patches import patch_area, patch_area_by_id, patch_ids
+from ukrui.patches import (
+    enclosure_by_id,
+    patch_area,
+    patch_area_by_id,
+    patch_class_shares,
+    patch_ids,
+    settlement_mask,
+    settlement_masks,
+    vegetation_enclosure,
+)
 
 CELL_HA = 0.0625
 ND = MASK_NODATA
+
+
+def mask_of(classes, codes):
+    """Mask from an LCM class grid (0 = NoData), like R's class_mask().
+
+    Stands in for the masks module until that is ported.
+    """
+    classes = np.asarray(classes)
+    mask = np.isin(classes, codes).astype(np.uint8)
+    mask[classes == 0] = ND
+    return mask
+
+
+def enclosure_grid(classes, min_settlement_ha=0):
+    """Enclosure of vegetation (class 4), with settlement = built (20)
+    patches of at least min_settlement_ha and barrier = water (14), as the
+    R helper enclosure_grid()."""
+    settlement = settlement_mask(mask_of(classes, [20]), min_settlement_ha, CELL_HA)
+    ids, n = patch_ids(mask_of(classes, [4]))
+    return vegetation_enclosure(ids, n, settlement, mask_of(classes, [14]))
 
 
 def test_patch_ids_joins_diagonal_neighbours_with_8_directions_but_not_4():
@@ -76,3 +105,124 @@ def test_patch_area_by_id_is_nan_for_id_zero():
 
     assert np.isnan(by_id[0])
     assert by_id[1] == CELL_HA
+
+
+# ---- settlement_mask -----------------------------------------------------------
+
+
+def test_settlement_mask_keeps_built_patches_at_or_above_the_minimum_size():
+    built = mask_of([[20, 20, 4, 20], [20, 4, 0, 4]], [20])
+
+    # 0.1875 ha patch kept, 0.0625 ha patch dropped to 0, NoData stays 255.
+    np.testing.assert_array_equal(
+        settlement_mask(built, 0.1, CELL_HA),
+        np.array([[1, 1, 0, 0], [1, 0, ND, 0]], dtype=np.uint8),
+    )
+    # A minimum of 0 returns the built mask; the threshold is inclusive.
+    np.testing.assert_array_equal(settlement_mask(built, 0, CELL_HA), built)
+    np.testing.assert_array_equal(settlement_mask(built, 0.0625, CELL_HA), built)
+
+
+def test_settlement_masks_gives_one_named_layer_per_minimum_size():
+    built = mask_of([[4, 20, 20, 1], [4, 14, 20, 1], [3, 3, 3, 0]], [20])
+
+    settlements = settlement_masks(built, [0, 1], CELL_HA)
+
+    assert list(settlements) == ["settlement_0ha", "settlement_1ha"]
+    # The 3-cell patch (0.1875 ha) is below 1 ha: no settlement cells.
+    np.testing.assert_array_equal(settlements["settlement_1ha"], np.where(built == ND, ND, 0))
+    np.testing.assert_array_equal(settlements["settlement_0ha"], built)
+
+
+# ---- vegetation_enclosure ------------------------------------------------------
+
+
+def test_enclosure_leaves_barrier_sides_out_of_the_denominator():
+    # Settlement on three sides, water on the fourth: fully enclosed.
+    enclosure = enclosure_grid([[20, 20, 20], [20, 4, 14], [20, 20, 20]])
+
+    assert enclosure[1, 1] == 1
+    # Non-vegetation cells are NaN.
+    assert np.isnan(np.delete(enclosure, 1, axis=0)).all()
+
+
+def test_enclosure_counts_other_valid_land_but_not_water_or_nodata():
+    # Two-cell patch in the middle row. Sides of (2,2): N and W settlement,
+    # S arable (valid, outside the composite). Sides of (2,3): N water, S
+    # NoData (both left out), E woodland (valid, outside the composite).
+    # 2 settlement sides of 4 counted.
+    enclosure = enclosure_grid([[20, 20, 14, 14], [20, 4, 4, 1], [3, 3, 0, 0]])
+
+    np.testing.assert_array_equal(enclosure[1], [np.nan, 0.5, 0.5, np.nan])
+    assert np.isnan(np.delete(enclosure, 1, axis=0)).all()
+
+
+def test_enclosure_is_nan_for_a_patch_bordered_only_by_barrier_and_nodata():
+    enclosure = enclosure_grid([[14, 14, 0], [14, 4, 0], [14, 0, 0]])
+
+    assert np.isnan(enclosure).all()
+
+
+def test_enclosure_ignores_settlements_below_the_minimum_size():
+    # One built cell (0.0625 ha) bordering two sides of the patch:
+    # settlement at 0 ha, other valid land at 1 ha. Other sides are on the
+    # raster edge.
+    classes = [[4, 4], [20, 4]]
+
+    assert enclosure_grid(classes, min_settlement_ha=0)[0, 0] == 1
+    assert enclosure_grid(classes, min_settlement_ha=1)[0, 0] == 0
+
+
+def test_enclosure_raises_if_vegetation_overlaps_settlement():
+    # Simulates a future grouping in which some built land (e.g. gardens) is
+    # also vegetation: class 20 is in both the vegetation and built sets.
+    classes = [[4, 20], [20, 4]]
+    ids, n = patch_ids(mask_of(classes, [4, 20]))
+
+    with pytest.raises(ValueError, match="disjoint"):
+        vegetation_enclosure(ids, n, mask_of(classes, [20]), mask_of(classes, [14]))
+
+
+def test_enclosure_ignores_diagonal_contact_with_settlement():
+    enclosure = enclosure_grid([[4, 1], [1, 20]])
+
+    assert enclosure[0, 0] == 0
+
+
+def test_enclosure_is_one_value_per_patch_summed_over_its_cells():
+    # L-shaped patch of 3 cells: perimeter sides inside the grid are 3 on
+    # settlement (20) and 1 on arable (3).
+    enclosure = enclosure_grid([[4, 4, 20], [4, 20, 3], [3, 0, 0]])
+
+    np.testing.assert_array_equal(enclosure[[0, 0, 1], [0, 1, 0]], [0.75] * 3)
+
+
+def test_enclosure_rejects_layers_on_different_grids():
+    small = mask_of(np.full((2, 2), 4), [4])
+    large = mask_of(np.full((3, 3), 4), [20])
+    ids, n = patch_ids(small)
+
+    with pytest.raises(ValueError, match="same grid"):
+        enclosure_by_id(ids, n, large, large)
+
+
+# ---- patch_class_shares --------------------------------------------------------
+
+
+def test_patch_class_shares_gives_each_groups_share_of_every_patch():
+    #    1  4  4 20
+    #    3 NA 20 20
+    #   20 20 20  2
+    # Patch A: one woodland, two improved grassland, one arable cell.
+    # Patch B: one coniferous cell.
+    classes = np.array([[1, 4, 4, 20], [3, 0, 20, 20], [20, 20, 20, 2]])
+    ids, n = patch_ids(mask_of(classes, [1, 2, 3, 4]))
+    groups = {"deciduous_woodland": [1], "coniferous_woodland": [2],
+              "arable": [3], "improved_grassland": [4]}
+
+    shares = patch_class_shares(ids, n, classes, groups).set_index("patch_id")
+
+    assert list(shares.columns) == list(groups)
+    assert len(shares) == 2
+    np.testing.assert_array_equal(shares.loc[ids[0, 0]], [0.25, 0, 0.25, 0.5])
+    np.testing.assert_array_equal(shares.loc[ids[2, 3]], [0, 1, 0, 0])

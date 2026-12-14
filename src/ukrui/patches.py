@@ -1,7 +1,10 @@
-"""Patches: connected groups of mask cells, and their area.
+"""Patches: settlements and vegetation patches as connected groups of cells,
+with their area, vegetation enclosure by settlement, and class-group shares.
 
-Port of patch_ids() and patch_area() in R/patches.R. Design and reasons in
-docs/wiki/RUI definition.md ("Neighbourhood stage").
+Port of R/patches.R. Design and reasons in docs/wiki/RUI definition.md
+("Neighbourhood stage"). Patch statistics are counts per patch, computed
+with np.bincount over the id array rather than raster-wide focal and zonal
+passes.
 
 Labelling uses scipy.ndimage.label, which replaces
 landscapemetrics::get_patches(): in the England timing test (2026-12-14)
@@ -11,7 +14,10 @@ about 0.6 GB in and 2.5 GB out.
 """
 
 import numpy as np
+import pandas as pd
 from scipy import ndimage
+
+from ukrui import MASK_NODATA
 
 # Cells joined in 4 directions (rook: shared sides) or 8 (queen: sides and
 # corners). 8 is the default, matching landscapemetrics (decided 2026-12-01).
@@ -60,3 +66,180 @@ def patch_area(ids: np.ndarray, n: int, cell_area_ha: float) -> np.ndarray:
     # Index a float32 copy of the per-patch table, so the per-cell result is
     # 4 bytes per cell rather than 8.
     return patch_area_by_id(ids, n, cell_area_ha).astype(np.float32)[ids]
+
+
+# ---- Settlements -------------------------------------------------------------
+
+
+def threshold_settlement(
+    built_mask: np.ndarray, ids: np.ndarray, area_by_id: np.ndarray, min_settlement_ha: float
+) -> np.ndarray:
+    """Settlement mask from built patches already labelled, for one minimum size.
+
+    Lets several minimum sizes share one labelling (see settlement_masks()).
+    The threshold is inclusive; a minimum of 0 returns the built mask.
+
+    Returns:
+        uint8 mask: 1 for cells of built patches of at least
+        min_settlement_ha, 0 for other valid cells (including smaller built
+        patches), 255 for NoData.
+    """
+    # Comparisons with NaN (id 0, not a patch) are False, so id 0 is never kept.
+    with np.errstate(invalid="ignore"):
+        keep = area_by_id >= min_settlement_ha
+    settlement = keep[ids].astype(np.uint8)
+    settlement[built_mask == MASK_NODATA] = MASK_NODATA
+    return settlement
+
+
+def settlement_mask(
+    built_mask: np.ndarray, min_settlement_ha: float, cell_area_ha: float, directions: int = 8
+) -> np.ndarray:
+    """Mask of built cells in settlements of at least min_settlement_ha.
+
+    Built land is not size-filtered in the masks; minimum settlement size is
+    a sweep parameter (1, 5, 25 ha; decided 2026-12-01 and 2026-12-08).
+    """
+    ids, n = patch_ids(built_mask, directions)
+    return threshold_settlement(built_mask, ids, patch_area_by_id(ids, n, cell_area_ha), min_settlement_ha)
+
+
+def settlement_masks(
+    built_mask: np.ndarray, min_settlement_ha: list[float], cell_area_ha: float, directions: int = 8
+) -> dict[str, np.ndarray]:
+    """One settlement mask per minimum size, keyed e.g. "settlement_5ha".
+
+    Built patches are labelled once and shared by every size.
+    """
+    ids, n = patch_ids(built_mask, directions)
+    area_by_id = patch_area_by_id(ids, n, cell_area_ha)
+    return {
+        settlement_layer_name(min_ha): threshold_settlement(built_mask, ids, area_by_id, min_ha)
+        for min_ha in min_settlement_ha
+    }
+
+
+def settlement_layer_name(min_settlement_ha: float) -> str:
+    """Layer name for one minimum settlement size, as in R: "settlement_5ha"."""
+    return f"settlement_{min_settlement_ha:g}ha"
+
+
+# ---- Vegetation enclosure ----------------------------------------------------
+
+# Rook neighbours as (vegetation cell slice, neighbour slice) pairs over rows
+# and columns: north, south, west and east. Cells beyond the raster edge have
+# no pair, so they are left out like NoData.
+_ROOK_PAIRS = [
+    ((slice(1, None), slice(None)), (slice(None, -1), slice(None))),
+    ((slice(None, -1), slice(None)), (slice(1, None), slice(None))),
+    ((slice(None), slice(1, None)), (slice(None), slice(None, -1))),
+    ((slice(None), slice(None, -1)), (slice(None), slice(1, None))),
+]
+
+
+def enclosure_by_id(
+    vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray
+) -> np.ndarray:
+    """Enclosure of each vegetation patch by settlement, indexed by patch id.
+
+    Enclosure is the share of a patch's perimeter, counted in cell sides,
+    that borders a settlement cell. Perimeter sides are the four sides of
+    each vegetation cell (rook neighbours), so diagonal contact does not
+    count even though patches are 8-connected. A rook neighbour of a
+    vegetation cell is either vegetation of the same patch (not perimeter)
+    or another cell:
+        - settlement cell: numerator and denominator;
+        - other valid, non-barrier cell: denominator only (e.g. arable next
+          to a veg_seminatural patch, or a built patch below the minimum
+          settlement size);
+        - barrier or NoData: left out of both (decided 2026-12-07), so
+          vegetation between housing and a river reads as enclosed;
+        - beyond the raster edge: treated as NoData, left out.
+
+    ASSUMPTION: settlement and barrier cells are never vegetation (decided
+    2026-12-08). This holds for the current LCM groupings, but would fail if
+    built land were split so some of it also counts as vegetation (e.g.
+    gardens as fuel, UrbanFLARE). Raises ValueError if the layers overlap.
+
+    Args:
+        vegetation_ids: int32 patch ids of one vegetation composite
+            (patch_ids()), 0 off patches.
+        n: number of vegetation patches.
+        settlement: uint8 settlement mask for one minimum size; its 255 cells
+            define NoData.
+        barrier_mask: uint8 barrier mask (water, rock, sediment).
+
+    Returns:
+        float64 array of length n + 1: enclosure (0-1) of patch i, NaN for
+        id 0 and for patches with no counted side (bordered only by barrier
+        and NoData).
+    """
+    if not (vegetation_ids.shape == settlement.shape == barrier_mask.shape):
+        raise ValueError("vegetation_ids, settlement and barrier_mask must share the same grid.")
+    is_vegetation = vegetation_ids > 0
+    if np.any(is_vegetation & ((settlement == 1) | (barrier_mask == 1))):
+        raise ValueError(
+            "Some vegetation cells are also settlement or barrier cells; "
+            "enclosure assumes these sets are disjoint."
+        )
+
+    is_settlement = settlement == 1
+    # Valid, not barrier, not vegetation: settlement cells are counted too.
+    is_counted = (settlement != MASK_NODATA) & (barrier_mask != 1) & ~is_vegetation
+
+    settlement_sides = np.zeros(n + 1, dtype=np.int64)
+    counted_sides = np.zeros(n + 1, dtype=np.int64)
+    for cell, neighbour in _ROOK_PAIRS:
+        ids = vegetation_ids[cell]
+        settlement_sides += np.bincount(ids[is_settlement[neighbour]], minlength=n + 1)
+        counted_sides += np.bincount(ids[is_counted[neighbour]], minlength=n + 1)
+
+    # Sides counted against id 0 (neighbours of non-vegetation cells) are
+    # meaningless; 0/0 gives NaN for patches with no counted side.
+    with np.errstate(invalid="ignore", divide="ignore"):
+        enclosure = settlement_sides / counted_sides
+    enclosure[0] = np.nan
+    return enclosure
+
+
+def vegetation_enclosure(
+    vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray
+) -> np.ndarray:
+    """Enclosure of each cell's patch: float32 on patch cells, NaN elsewhere.
+
+    See enclosure_by_id() for the rules.
+    """
+    by_id = enclosure_by_id(vegetation_ids, n, settlement, barrier_mask)
+    return by_id.astype(np.float32)[vegetation_ids]
+
+
+# ---- Class-group shares ------------------------------------------------------
+
+
+def patch_class_shares(
+    ids: np.ndarray, n: int, class_raster: np.ndarray, class_groups: dict[str, list[int]]
+) -> pd.DataFrame:
+    """Share of each patch's cells in each class group (the patch labels).
+
+    Groups that do not occur in a patch get share 0, so a
+    veg_improved_arable patch has 0 for every woodland group.
+
+    Args:
+        ids: int32 patch ids, 0 off patches.
+        n: number of patches.
+        class_raster: LCM class codes on the same grid.
+        class_groups: group name -> class codes, e.g. the 8 vegetation class
+            groups (decided 2026-12-07).
+
+    Returns:
+        DataFrame with one row per patch: patch_id (1..n), then one column
+        per class group, in the order given.
+    """
+    if ids.shape != class_raster.shape:
+        raise ValueError("ids and class_raster must share the same grid.")
+    cells = np.bincount(ids.ravel(), minlength=n + 1)[1:]
+    shares = {"patch_id": np.arange(1, n + 1, dtype=np.int32)}
+    for group, codes in class_groups.items():
+        in_group = np.isin(class_raster, codes)
+        shares[group] = np.bincount(ids[in_group], minlength=n + 1)[1:] / cells
+    return pd.DataFrame(shares)
