@@ -70,3 +70,4 @@ _targets_*/
 __pycache__/
 *.pyc
 .pytest_cache/
+*.egg-info/

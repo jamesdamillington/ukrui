@@ -1,0 +1,22 @@
+# Python package for the raster stage (decided 2026-12-14; R keeps the
+# analysis of its outputs). Dependencies come from environment.yml (conda),
+# so none are listed here. Install into the ukrui environment, editable and
+# without dependencies:
+#   pip install --no-deps -e .
+# Run the tests from the project root:
+#   python -m pytest
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ukrui"
+version = "0.1.0"
+description = "Raster stage of the UK rural-urban interface pipeline"
+requires-python = ">=3.13"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
