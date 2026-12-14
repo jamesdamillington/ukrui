@@ -12,6 +12,7 @@ compression, band names as band descriptions. Codings (as in R):
     attributes  float32, no NoData value: NaN off patches or on NoData
 """
 
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -118,6 +119,7 @@ def write_bands(
     grid: Grid,
     dtype: str,
     nodata: float | None,
+    tags: dict[str, str] | None = None,
 ) -> Path:
     """Write named bands as one tiled, compressed GeoTIFF.
 
@@ -129,6 +131,8 @@ def write_bands(
             "float32" (distances, areas, shares).
         nodata: NoData value to record, e.g. 255 for masks, 0 for patch ids;
             None for float layers, where NaN marks missing cells.
+        tags: file-level metadata, e.g. provenance (ukrui.outputs); QGIS
+            shows it under Layer Properties > Information.
 
     Returns:
         The path written, so a pipeline can track it as a file output.
@@ -158,7 +162,30 @@ def write_bands(
             # band is held in memory (e.g. int32 ids written as uint32).
             dst.write(array.astype(dtype, copy=False), index)
             dst.set_band_description(index, name)
+        if tags:
+            dst.update_tags(**tags)
     return path
+
+
+def copy_style(reference: str | Path, target: str | Path) -> Path | None:
+    """Copy the QGIS style beside a reference raster to sit beside target.
+
+    QGIS applies a .qml with the same name as a raster when it loads it, so
+    giving a Python output R's style (masks_base.qml -> masks_base_py.qml)
+    opens both with the same colours. An existing target style is kept, as
+    it may have been edited in QGIS.
+
+    Returns:
+        The target style path, or None if the reference has no style.
+    """
+    source = Path(reference).with_suffix(".qml")
+    destination = Path(target).with_suffix(".qml")
+    if not source.exists():
+        return None
+    if not destination.exists():
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+    return destination
 
 
 def read_zones(path: str | Path, id_field: str, id_name: str | None = None):

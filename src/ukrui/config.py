@@ -29,7 +29,8 @@ def load_run_config(config_path: str | Path = "config/config.yml", run: str | No
 
     Returns:
         dict with run_name, every key of the run's entry, derived_dir and
-        output_dir, class_groups, composite_groups and neighbourhood.
+        output_dir, class_groups, composite_groups, neighbourhood and python
+        (the Python pipeline's own settings, e.g. output_suffix).
     """
     config = yaml.safe_load(Path(config_path).read_text())
     run = run or config["default_run"]
@@ -49,6 +50,7 @@ def load_run_config(config_path: str | Path = "config/config.yml", run: str | No
         "class_groups": grouping["class_groups"],
         "composite_groups": grouping["composite_groups"],
         "neighbourhood": config["neighbourhood"],
+        "python": config.get("python", {}),
     }
 
 

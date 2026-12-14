@@ -60,6 +60,16 @@ def test_load_run_config_returns_the_requested_run_with_its_class_grouping(test_
     assert config["neighbourhood"]["reach_distance_m"] == [75, 100]
 
 
+def test_load_run_config_carries_the_python_section_or_an_empty_one(test_config):
+    assert load_run_config(test_config)["python"] == {}
+
+    config = yaml.safe_load(test_config.read_text())
+    config["python"] = {"output_suffix": "_py"}
+    test_config.write_text(yaml.safe_dump(config))
+
+    assert load_run_config(test_config)["python"] == {"output_suffix": "_py"}
+
+
 def test_load_run_config_errors_on_unknown_runs_or_class_groupings(test_config):
     with pytest.raises(KeyError, match="Run 'run_z' not found"):
         load_run_config(test_config, run="run_z")

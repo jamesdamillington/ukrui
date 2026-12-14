@@ -11,6 +11,14 @@ paths:
   derived_dir: data/derived   # intermediate rasters (gitignored with data/)
   output_dir: outputs         # zone-level tables
 
+# Python raster pipeline (Snakefile) settings. R does not read this section.
+python:
+  # Added to every Python output file name (masks_base_py.tif). "_py" while
+  # Python outputs are checked against R's, so they sit beside R's files
+  # without overwriting them; set to "" once the port is signed off, so
+  # Python writes the names R's analysis reads (decided 2026-12-14).
+  output_suffix: _py
+
 # Known fire sites, used for visual checks of candidate vegetation definitions
 # (analysis/map_composites.R). Not a validation dataset: approximate
 # start/centre points only, no burned-area perimeters.

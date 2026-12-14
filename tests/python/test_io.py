@@ -7,7 +7,7 @@ import rasterio
 from affine import Affine
 from rasterio.crs import CRS
 
-from ukrui.io import Grid, check_metric_crs, check_same_grid, read_bands, read_grid, write_bands
+from ukrui.io import Grid, check_metric_crs, check_same_grid, copy_style, read_bands, read_grid, write_bands
 
 
 def bng_grid(width=3, height=2, x0=500_000, y0=200_000):
@@ -103,3 +103,30 @@ def test_check_same_grid_rejects_shifted_grids(tmp_path):
     assert check_same_grid(read_grid(path), bng_grid()) == bng_grid()
     with pytest.raises(ValueError, match="different grids"):
         check_same_grid(bng_grid(), bng_grid(x0=500_025))
+
+
+def test_write_bands_records_file_tags(tmp_path):
+    path = write_bands(tmp_path / "t.tif", {"x": np.zeros((2, 3), dtype=np.uint8)}, bng_grid(), "uint8", 255,
+                       tags={"PRODUCER": "ukrui python", "RUN": "r1"})
+
+    with rasterio.open(path) as src:
+        assert src.tags()["PRODUCER"] == "ukrui python"
+        assert src.tags()["RUN"] == "r1"
+
+
+def test_copy_style_gives_the_target_the_reference_style_once(tmp_path):
+    (tmp_path / "masks_base.qml").write_text("<qgis>R style</qgis>")
+
+    style = copy_style(tmp_path / "masks_base.tif", tmp_path / "masks_base_py.tif")
+
+    assert style == tmp_path / "masks_base_py.qml"
+    assert style.read_text() == "<qgis>R style</qgis>"
+    # A style already there (perhaps edited in QGIS) is kept.
+    style.write_text("<qgis>edited</qgis>")
+    copy_style(tmp_path / "masks_base.tif", tmp_path / "masks_base_py.tif")
+    assert style.read_text() == "<qgis>edited</qgis>"
+
+
+def test_copy_style_returns_none_without_a_reference_style(tmp_path):
+    assert copy_style(tmp_path / "a.tif", tmp_path / "a_py.tif") is None
+    assert not (tmp_path / "a_py.qml").exists()
