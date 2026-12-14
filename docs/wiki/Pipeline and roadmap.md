@@ -96,7 +96,7 @@ The layers are GeoTIFFs in `data/derived/<run>/neighbourhood/`, except `lcm_tile
 
 The patch labels are kept in the targets store, not as a file (`tar_read(vegetation_patch_labels)`). The straight-line ember distances are built but unused until spotting parameters are agreed.
 
-Memory matters more than time. The run peaked at 42.8 GB. One surface-distance layer alone needs about 60% of the workstation's 64 GB, because terra keeps it in memory when it can. On the laptop (15 GB) the same layers take about six times as long, because terra works in chunks from disk.
+Memory matters more than time. The run peaked at 42.8 GB; since every per-layer loop frees each layer's intermediates and temp files (`R/terra_temp.R`, 2026-12-14), the same run peaks at 21.9 GB with identical outputs, in 13.5 minutes. One surface-distance layer alone needs about 60% of the workstation's 64 GB, because terra keeps it in memory when it can. On the laptop (15 GB) the same layers take about six times as long, because terra works in chunks from disk.
 
 ## What a change reruns
 
