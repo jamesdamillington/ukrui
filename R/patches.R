@@ -169,14 +169,18 @@ patch_class_shares <- function(patch_ids, class_raster, class_groups) {
 # Ids are numbered separately in each layer.
 patch_id_layers <- function(masks, directions = 8) {
   names(masks) |>
-    purrr::map(\(set_name) patch_ids(masks[[set_name]], directions, name = set_name)) |>
+    purrr::map(\(set_name) {
+      with_temp_cleanup(patch_ids(masks[[set_name]], directions, name = set_name))
+    }) |>
     terra::rast()
 }
 
 # Patch area (ha) for each layer of a multi-layer patch id raster.
 patch_areas <- function(id_layers) {
   names(id_layers) |>
-    purrr::map(\(set_name) patch_area(id_layers[[set_name]], name = set_name)) |>
+    purrr::map(\(set_name) {
+      with_temp_cleanup(patch_area(id_layers[[set_name]], name = set_name))
+    }) |>
     terra::rast()
 }
 
@@ -204,7 +208,9 @@ settlement_masks <- function(built_mask, min_settlement_ha, directions = 8) {
     patch_area()
   min_settlement_ha |>
     purrr::map(\(min_ha) {
-      threshold_settlement(built_area, built_mask, min_ha, name = settlement_layer_name(min_ha))
+      with_temp_cleanup(
+        threshold_settlement(built_area, built_mask, min_ha, name = settlement_layer_name(min_ha))
+      )
     }) |>
     terra::rast()
 }
@@ -214,7 +220,8 @@ settlement_masks <- function(built_mask, min_settlement_ha, directions = 8) {
 # "veg_all__settlement_5ha" (double underscore because composite names
 # contain single underscores).
 #
-# gc() after each layer frees the previous layer's intermediates. terra holds
+# with_temp_cleanup() (R/terra_temp.R) runs gc() after each layer, freeing
+# the previous layer's intermediates, and deletes its temp files. terra holds
 # in-memory rasters in C++, so R does not see their size and rarely collects
 # them on its own. Each vegetation_enclosure() call leaves ~9 GB of
 # intermediates on London: on the laptop terra then falls back to disk, but on
@@ -223,12 +230,10 @@ settlement_masks <- function(built_mask, min_settlement_ha, directions = 8) {
 vegetation_enclosures <- function(vegetation_ids, settlements, barrier_mask) {
   tidyr::expand_grid(composite = names(vegetation_ids), settlement = names(settlements)) |>
     purrr::pmap(\(composite, settlement) {
-      enclosure <- vegetation_enclosure(
+      with_temp_cleanup(vegetation_enclosure(
         vegetation_ids[[composite]], settlements[[settlement]], barrier_mask,
         name = paste(composite, settlement, sep = "__")
-      )
-      gc()
-      enclosure
+      ))
     }) |>
     terra::rast()
 }

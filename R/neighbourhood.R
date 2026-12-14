@@ -136,17 +136,22 @@ neighbourhood_class_sets <- function(neighbourhood, class_groups, composite_grou
 # entry of neighbourhood_class_sets().
 class_masks <- function(class_raster, class_sets) {
   class_sets |>
-    purrr::imap(\(codes, set_name) class_mask(class_raster, codes, name = set_name)) |>
+    purrr::imap(\(codes, set_name) {
+      with_temp_cleanup(class_mask(class_raster, codes, name = set_name))
+    }) |>
     unname() |>
     terra::rast()
 }
+
+# Per-layer loops below wrap each layer in with_temp_cleanup() (R/terra_temp.R),
+# so temp space and memory peak at one layer, not all of them.
 
 # Surface-spread distance to each layer of a multi-layer target mask, all
 # around the same barrier. Output layers keep the target layer names.
 surface_distances <- function(target_masks, barrier_mask) {
   names(target_masks) |>
     purrr::map(\(set_name) {
-      surface_distance(target_masks[[set_name]], barrier_mask, name = set_name)
+      with_temp_cleanup(surface_distance(target_masks[[set_name]], barrier_mask, name = set_name))
     }) |>
     terra::rast()
 }
@@ -155,6 +160,8 @@ surface_distances <- function(target_masks, barrier_mask) {
 # layers keep the target layer names.
 straight_distances <- function(target_masks) {
   names(target_masks) |>
-    purrr::map(\(set_name) straight_distance(target_masks[[set_name]], name = set_name)) |>
+    purrr::map(\(set_name) {
+      with_temp_cleanup(straight_distance(target_masks[[set_name]], name = set_name))
+    }) |>
     terra::rast()
 }

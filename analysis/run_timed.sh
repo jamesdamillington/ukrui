@@ -19,6 +19,9 @@
 # set, is a comma-separated list of targets to build (with whatever they
 # need), e.g. RUI_TARGETS=vegetation_surface_distance_file to time one stage
 # of a large run; unset builds everything.
+# TMPDIR sets where R, and so terra, writes temporary files. Point it at a
+# large disk for runs too big for memory (e.g. TMPDIR=/mnt/storage/tmp on the
+# local workstation for England; chunked layers need hundreds of GB).
 
 set -euo pipefail
 
