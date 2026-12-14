@@ -23,6 +23,21 @@ How the rural-urban interface (RUI) is turned into reproducible rules from LCM (
 
 No quantitative criteria exist for these sub-types. [What quantitative criteria, if any, does the Forestry Commission intend for each sub-type?]{open by="James Millington"} Clarification has been sought from Rob Gazzard.
 
+More detail came in Gazzard, Amato, Dolman and Newman-Thacker, *From risk to readiness: practical tools for integrated wildfire planning within a UK context*, UK Wildfire 2026 conference slides (Forestry Commission; copy in `docs/pdfs/`, not in the repository; read 2026-12-14). Rob Gazzard has since said a fuller reply to James's questions will follow, so this may change.
+
+- **Slide 6 (Action 2, defining the RUI):**
+  - RUI mapping alone does not identify wildfire risk, and other risk factors should be considered.
+  - Standardised definitions support national mapping, and local definitions reflect regional differences.
+  - RUI boundaries should stay flexible, reflecting a gradual rural-urban gradient. Sub-types are to be defined qualitatively, with local sub-types, "not strict thresholds".
+  - Mapping is said to be possible now "using Ordnance Survey GIS layers in development".
+  - The slide sketches the four sub-types:
+    - classic interface: a block of housing against woodland, grassland and fields;
+    - intermix: detached houses with gardens and trees mixed among fields and vegetation;
+    - isolated interface: single buildings scattered among large fields and woodland;
+    - interface islands: dense terraced housing around a river corridor with a green strip.
+- **Slide 10 (Action 6):** wildfire risk is to be defined nationally (a future Wildfire Risk Map for England) and locally, with RUI sub-types informing Wildfire Management Zones.
+- **Slide 11 (Action 7):** once the RUI type is known, its component parts are considered at nested scales from structure to curtilage to settlement. These parts are structures, attached and detached combustibles, vehicles, and garden vegetation (trees, plants, lawns, hedges). In the diagram, rural vegetation lies outside the RUI and borders it.
+
 ## Schug et al. 2023 and how we test it
 
 Schug et al. map the global WUI at 10 m from ESA WorldCover land cover and GHS-BUILT-S building area, following the US Federal Register definition as operationalised by Radeloff ([Schug et al. 2023, Methods](https://doi.org/10.1038/s41586-023-06320-0 "cite"), read 2026-12-14; PDF in `docs/pdfs/`). They distinguish two types, where we have four:
