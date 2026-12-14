@@ -7,7 +7,7 @@ import rasterio
 from affine import Affine
 from rasterio.crs import CRS
 
-from ukrui.io import Grid, check_same_grid, read_bands, read_grid, write_bands
+from ukrui.io import Grid, check_metric_crs, check_same_grid, read_bands, read_grid, write_bands
 
 
 def bng_grid(width=3, height=2, x0=500_000, y0=200_000):
@@ -16,6 +16,30 @@ def bng_grid(width=3, height=2, x0=500_000, y0=200_000):
 
 def test_cell_area_ha_is_nominal_cell_area():
     assert bng_grid().cell_area_ha == 0.0625
+
+
+def test_cell_size_is_the_cell_width_in_metres():
+    assert bng_grid().cell_size == 25
+
+
+@pytest.mark.parametrize("crs", [27700, "EPSG:32630", CRS.from_epsg(3035)])
+def test_check_metric_crs_accepts_projected_crs_in_metres(crs):
+    check_metric_crs(crs)  # British National Grid, UTM 30N, ETRS89-LAEA
+
+
+@pytest.mark.parametrize("crs, units", [(4326, "degree"), (2263, "US survey foot"), (None, "no CRS")])
+def test_check_metric_crs_refuses_degrees_feet_and_missing_crs(crs, units):
+    with pytest.raises(ValueError, match=units):
+        check_metric_crs(crs, "Raster")
+
+
+def test_grid_refuses_geographic_crs_and_non_square_or_rotated_cells():
+    with pytest.raises(ValueError, match="metres"):
+        Grid(2, 2, Affine(0.001, 0, 0, 0, -0.001, 52), CRS.from_epsg(4326))
+    with pytest.raises(ValueError, match="square"):
+        Grid(2, 2, Affine(25, 0, 0, 0, -50, 100), CRS.from_epsg(27700))
+    with pytest.raises(ValueError, match="square"):
+        Grid(2, 2, Affine(25, 5, 0, 0, -25, 100), CRS.from_epsg(27700))
 
 
 def test_write_bands_round_trips_masks_with_names_and_nodata(tmp_path):

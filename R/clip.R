@@ -48,9 +48,9 @@ buffer_study_area <- function(area, buffer_m) {
 #
 # The crop snaps outwards to the raster's own cell grid, so the result is
 # aligned with the source (a GB LCM clip shares the GB grid) and never
-# resampled. A cell is kept if its centre lies inside the polygon (terra's
-# default for masking with polygons), so the edge is accurate to half a
-# cell (12.5 m at 25 m), far inside a 5 km buffer.
+# resampled. A cell is kept if the polygon touches it (terra::mask()'s
+# default, touches = TRUE), so the clip reaches up to one cell beyond the
+# polygon edge, which is immaterial at the edge of a 5 km buffer.
 #
 # All bands are clipped; band names are kept. Masked cells are NA, which
 # write_tiled_raster() stores as 0, the LCM NoData value.

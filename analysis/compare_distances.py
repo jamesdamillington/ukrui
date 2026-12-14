@@ -76,9 +76,7 @@ def main():
     vegetation, veg_grid = read_bands(nb_dir / "masks_vegetation.tif")
     ember, ember_grid = read_bands(nb_dir / "masks_ember.tif")
     grid = check_same_grid(base_grid, veg_grid, ember_grid)
-    cell_size = grid.transform.a
-    if cell_size != -grid.transform.e:
-        raise ValueError("Distances assume square cells.")
+    cell_size = grid.cell_size  # Grid checks cells are square, in metres
     print(f"{args.run}: {grid.width} x {grid.height} cells; cap {cap:g} m; "
           f"compare with R: surface {compare_surface}, straight {compare_straight}")
 

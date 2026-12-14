@@ -1,0 +1,140 @@
+"""Tests for src/ukrui/zonal.py, mirroring tests/testthat/test-zonal.R with
+the same synthetic raster and zones."""
+
+import geopandas as gpd
+import numpy as np
+import pytest
+import rasterio
+from affine import Affine
+from rasterio.crs import CRS
+from shapely.geometry import box
+
+from ukrui.io import Grid, write_bands
+from ukrui.zonal import (
+    class_fraction_name,
+    summarise_class_groups,
+    zonal_class_fractions,
+    zonal_confidence_summary,
+    zone_composition,
+)
+
+CODES = list(range(1, 22))
+
+# The R helper make_test_class_raster(): 4x4, 25 m, 0 = NoData.
+CLASSES = np.array([
+    [1, 1, 20, 20],
+    [1, 1, 20, 20],
+    [4, 4, 21, 0],
+    [4, 4, 21, 0],
+], dtype=np.uint8)
+GRID = Grid(4, 4, Affine(25, 0, 0, 0, -25, 100), CRS.from_epsg(27700))
+
+
+def zones(crs=27700):
+    """The R helper make_test_zones()."""
+    return gpd.GeoDataFrame(
+        {"zone_id": ["left", "right", "na_only"]},
+        geometry=[box(0, 0, 50, 100), box(50, 0, 100, 100), box(75, 0, 100, 50)],
+        crs=crs,
+    )
+
+
+@pytest.fixture
+def lcm(tmp_path):
+    probability = np.tile(np.array([80, 40], dtype=np.uint8), (4, 2))  # alternates by column
+    purity = np.full((4, 4), 100, dtype=np.uint8)
+    return write_bands(tmp_path / "lcm.tif", {"class": CLASSES, "probability": probability, "purity": purity},
+                       GRID, "uint8", 0)
+
+
+def by_zone(table):
+    return table.set_index("zone_id")
+
+
+def test_class_fractions_match_the_known_raster_layout(lcm):
+    f = by_zone(zonal_class_fractions(lcm, zones(), "zone_id", CODES))
+
+    assert f.loc["left", "lcm_c01"] == pytest.approx(0.5, abs=1e-6)
+    assert f.loc["left", "lcm_c04"] == pytest.approx(0.5, abs=1e-6)
+    assert f.loc["right", "lcm_c20"] == pytest.approx(4 / 6, abs=1e-6)
+    assert f.loc["right", "lcm_c21"] == pytest.approx(2 / 6, abs=1e-6)
+
+
+def test_output_has_one_column_per_class_absent_classes_are_zero(lcm):
+    f = by_zone(zonal_class_fractions(lcm, zones(), "zone_id", CODES))
+
+    assert all(class_fraction_name(c) in f.columns for c in CODES)
+    # Class 2 occurs in no zone; class 20 occurs, but not in the left zone.
+    assert f.loc["left", "lcm_c02"] == 0
+    assert f.loc["left", "lcm_c20"] == 0
+
+
+def test_fractions_sum_to_1_and_nodata_pixels_are_excluded(lcm):
+    f = by_zone(zonal_class_fractions(lcm, zones(), "zone_id", CODES))
+    class_columns = [class_fraction_name(c) for c in CODES]
+
+    np.testing.assert_allclose(f.loc[["left", "right"], class_columns].sum(axis=1), [1, 1], atol=1e-6)
+    # Right zone: 6 valid cells of 625 m2 out of 8.
+    assert f.loc["right", "valid_area_m2"] == 6 * 625
+    assert f.loc["right", "valid_area_share"] == 0.75
+
+
+def test_zones_with_no_valid_pixels_get_nan_fractions(lcm):
+    f = by_zone(zonal_class_fractions(lcm, zones(), "zone_id", CODES))
+
+    assert np.isnan(f.loc["na_only", "lcm_c01"])
+    assert f.loc["na_only", "valid_area_m2"] == 0
+
+
+def test_invalid_inputs_raise_errors(lcm):
+    with pytest.raises(ValueError, match="not in the scheme"):
+        zonal_class_fractions(lcm, zones(), "zone_id", list(range(1, 6)))
+    with pytest.raises(ValueError, match="different CRS"):
+        zonal_class_fractions(lcm, zones().to_crs(4326), "zone_id", CODES)
+
+
+def test_raster_in_degrees_is_refused(tmp_path):
+    # Written directly: Grid itself refuses a CRS in degrees.
+    path = tmp_path / "lcm_degrees.tif"
+    profile = dict(driver="GTiff", width=4, height=4, count=1, dtype="uint8", nodata=0,
+                   crs="EPSG:4326", transform=Affine(0.001, 0, 0, 0, -0.001, 0.004))
+    with rasterio.open(path, "w", **profile) as dst:
+        dst.write(CLASSES, 1)
+        dst.set_band_description(1, "class")
+
+    with pytest.raises(ValueError, match="metres"):
+        zonal_class_fractions(path, zones(4326), "zone_id", CODES)
+
+
+def test_confidence_summary_gives_coverage_weighted_means(lcm):
+    confidence = zonal_confidence_summary(lcm, zones(), "zone_id")
+
+    assert list(confidence.columns) == ["zone_id", "mean_probability", "mean_purity"]
+    left = by_zone(confidence).loc["left"]
+    assert left["mean_probability"] == pytest.approx(60)  # half 80, half 40
+    assert left["mean_purity"] == pytest.approx(100)
+
+
+def test_group_sums_add_the_right_class_fractions(lcm):
+    f = zonal_class_fractions(lcm, zones(), "zone_id", CODES)
+
+    grouped = by_zone(summarise_class_groups(f, {"built": [20, 21], "green": [1, 4]}, "zone_id"))
+
+    assert list(grouped.columns) == ["grp_built", "grp_green"]
+    assert grouped.loc["left", "grp_green"] == pytest.approx(1, abs=1e-6)
+    assert grouped.loc["right", "grp_built"] == pytest.approx(1, abs=1e-6)
+    assert np.isnan(grouped.loc["na_only", "grp_built"])
+    # Unknown class codes in a group fail rather than silently drop.
+    with pytest.raises(KeyError):
+        summarise_class_groups(f, {"bad": [99]}, "zone_id")
+
+
+def test_zone_composition_has_the_columns_of_the_r_table(lcm):
+    table = zone_composition(lcm, zones(), "zone_id", CODES, {"built": [20, 21]}, {"veg": [1, 4]})
+
+    assert list(table.columns) == (
+        ["zone_id"] + [class_fraction_name(c) for c in CODES]
+        + ["valid_area_m2", "zone_area_m2", "valid_area_share", "grp_built", "cmp_veg",
+           "mean_probability", "mean_purity"]
+    )
+    assert len(table) == 3

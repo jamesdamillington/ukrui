@@ -16,19 +16,56 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import pyproj
 import rasterio
 from affine import Affine
 from rasterio.crs import CRS
 
 
+def check_metric_crs(crs, what: str = "data") -> None:
+    """Raise ValueError unless crs is projected with metres on both axes.
+
+    Distances, buffers, focal radii and areas are all in metres, and are
+    computed from coordinates or cell sizes, so data in degrees or feet
+    would give wrong numbers silently. British National Grid passes; other
+    land cover products may need reprojecting first (left to the caller,
+    as resampling class rasters is a decision).
+
+    Args:
+        crs: anything pyproj reads: rasterio or pyproj CRS, EPSG code, WKT.
+        what: name of the data, for the error message.
+    """
+    if crs is None:
+        raise ValueError(f"{what} has no CRS; a projected CRS in metres is needed.")
+    crs = pyproj.CRS.from_user_input(crs)
+    units = {axis.unit_name for axis in crs.axis_info}
+    if not crs.is_projected or not units <= {"metre", "meter"}:
+        raise ValueError(f"{what} is in {crs.name} ({', '.join(sorted(units))}); a projected CRS in metres is needed.")
+
+
 @dataclass(frozen=True)
 class Grid:
-    """Where a raster's cells are: size, position and CRS."""
+    """Where a raster's cells are: size, position and CRS.
+
+    Checked on creation: the CRS must be projected in metres and cells
+    square and unrotated, as every distance, window and area assumes.
+    """
 
     width: int
     height: int
     transform: Affine
     crs: CRS
+
+    def __post_init__(self):
+        check_metric_crs(self.crs, "Raster")
+        t = self.transform
+        if t.b != 0 or t.d != 0 or t.a <= 0 or t.e != -t.a:
+            raise ValueError(f"Raster cells must be square and north-up; transform is {tuple(t)[:6]}.")
+
+    @property
+    def cell_size(self) -> float:
+        """Cell width (= height) in metres, e.g. 25 for the LCM."""
+        return self.transform.a
 
     @property
     def cell_area_ha(self) -> float:
@@ -122,3 +159,30 @@ def write_bands(
             dst.write(array.astype(dtype, copy=False), index)
             dst.set_band_description(index, name)
     return path
+
+
+def read_zones(path: str | Path, id_field: str, id_name: str | None = None):
+    """Read zone polygons (e.g. LSOAs), keeping only the id and geometry.
+
+    Args:
+        path: vector file.
+        id_field: zone identifier in the file (e.g. CODE).
+        id_name: name to give the identifier in all outputs (e.g. LSOA21CD);
+            defaults to id_field.
+
+    Returns:
+        GeoDataFrame with the id column and valid geometries. The London LSOA
+        file has at least one invalid geometry, which can break zonal
+        extraction; make_valid() leaves valid geometries unchanged.
+    """
+    import geopandas as gpd  # imported here so raster-only use needs no vector stack
+
+    zones = gpd.read_file(path)
+    if id_field not in zones.columns:
+        raise KeyError(f"Field '{id_field}' not found in {path}.")
+    ids = zones[id_field]
+    if ids.isna().any() or ids.duplicated().any():
+        raise ValueError(f"Zone id field '{id_field}' has missing or duplicate values.")
+    id_name = id_name or id_field
+    zones = zones[[id_field, "geometry"]].rename(columns={id_field: id_name})
+    return zones.set_geometry(zones.geometry.make_valid())
