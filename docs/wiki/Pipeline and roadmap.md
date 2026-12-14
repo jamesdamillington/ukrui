@@ -58,8 +58,7 @@ flowchart TD
   FV --> CL
   PA --> EL["edge_sides, edge_largest_patch<br/>44 s"]
   SM --> EL
-  MV --> VS["distance vegetation to settlement"]
-  SM --> VS
+  SM --> VS["surface_distance_settlement<br/>58 s"]
   MB --> VS
   UPRN["OS Open UPRN"] --> CL
   SD --> CL["sub-type classification<br/>(threshold sweep)"]
@@ -75,8 +74,8 @@ flowchart TD
   FIRE["fire data<br/>IRS, LFB"] --> VA
   classDef slow fill:#f6d5cf,stroke:#b03a2e
   classDef planned stroke-dasharray:5 5
-  class SD,ST,SAB,ZC,FS slow
-  class VS,CL,ZS,VA planned
+  class SD,ST,SAB,ZC,FS,VS slow
+  class CL,ZS,VA planned
 ```
 
 The 54-second study-area step dissolves the FRS areas and buffers the outline by 5 km, slow because the full-resolution coastline has many vertices. Each step reads its inputs from file, so a step can rebuild without the steps beside it.
@@ -93,6 +92,7 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | masks_ember | 4 ember sets | 5 s | quick |
 | surface_distance_vegetation | 3 composites | 33 s | slow |
 | straight_distance_ember | 4 ember sets | 33 s | slow |
+| surface_distance_settlement | 0.4, 1, 5, 25 ha | 58 s | slow |
 | settlement_masks | 0.4, 1, 5, 25 ha | 7 s | quick |
 | patch_ids_vegetation | 3 composites | 8 s with area | quick |
 | patch_area_vegetation | 3 composites | with ids | quick |
@@ -142,6 +142,7 @@ Done:
 8. The Python port and switch-over, 2026-12-14 (below).
 9. Focal share in the pipeline, 2026-12-14.
 10. Urban edge layers in the pipeline, 2026-12-14.
+11. Surface distance from settlement, 2026-12-14: one layer per minimum settlement size, read at each composite's vegetation cells (vegetation within d of settlement). The roadmap had expected one per composite and size, but the distance spreads from settlement whatever the vegetation, so 4 layers suffice. On London SE, 10% of `veg_all` vegetation (157,000 ha) lies within 100 m of a 5 ha settlement.
 
 ### Python port (2026-12-14)
 
@@ -185,8 +186,7 @@ The raster stage was ported from R to Python (decided 2026-12-14, see [Overview]
 
 Roughly in order. [The Phase 1 work on London SE comes before tiling for England, which waits until validation shows which layers are needed.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="building tiled England processing now; doing both together"} [JM](https://console.nimbalyst.com/app/cite/claude-code/aef7525a-c65a-4870-890c-c3086b7e33b3/answer/toolu_016Z7ZZNRRVpFaQ2YShH46sb%7E0 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-14T09:10:59.319Z ctx='answering The England test showed the pipeline does not fit without tiling %28surface…' quote='Phase 1 first %28Recommended%29'") [The remaining neighbourhood layers come before the fixes to the built mask (roads, NoData as a barrier).]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-14 over="the roads diagnostic first; NoData as a barrier first"} [JM](https://console.nimbalyst.com/app/cite/claude-code/aef7525a-c65a-4870-890c-c3086b7e33b3/answer/toolu_016Z7ZZNRRVpFaQ2YShH46sb%7E3 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-14T09:10:59.319Z ctx='answering Next Phase 1 task: the major-roads-as-settlement diagnostic %286b%29 is queued,…' quote='Remaining layers first'")
 
-1. **Remaining neighbourhood layers (Phase 1, London SE):**
-   - surface distance from vegetation to settlement: three more distance layers per composite, one per settlement size, so the run becomes slower again
+1. **Remaining neighbourhood layers (Phase 1, London SE):** done 2026-12-14 (focal share, urban edge, surface distance from settlement; Done items 9-11).
 2. **NoData as a barrier.** The buffered clip now exists, so this can go ahead. It changes the base mask, so it reruns the distances.
 3. **Fixes that change the built mask, done together:** major roads classed as settlement, and perhaps a shape filter for ribbon development. Doing them before England avoids a second England rerun.
 4. **Sub-type classification:**

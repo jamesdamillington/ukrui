@@ -110,6 +110,10 @@ STACKS = {
     **{name: list(layers) for name, layers in MASK_SETS.items()},
     "surface_distance_vegetation": COMPOSITES,
     "straight_distance_ember": EMBER_SETS,
+    # Surface distance from settlement, read at vegetation cells (vegetation
+    # within d of settlement). One layer per settlement size, not per
+    # composite: the distance spreads from settlement whatever the vegetation.
+    "surface_distance_settlement": [settlement_layer_name(ha) for ha in MIN_SETTLEMENT_HA],
     "settlement_masks": [settlement_layer_name(ha) for ha in MIN_SETTLEMENT_HA],
     "patch_ids_vegetation": COMPOSITES,
     "patch_area_vegetation": COMPOSITES,
@@ -273,6 +277,24 @@ rule surface_distance:
     shell:
         "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
         "--max-distance-m {params.max_distance_m} --layer {wildcards.composite} --output {output:q} {TAG_ARGS}"
+
+
+rule surface_distance_settlement:
+    input:
+        target=layer("settlement_masks", "settlement_{min_ha}ha"),
+        barrier=layer("masks_base", "barrier"),
+    output:
+        layer("surface_distance_settlement", "settlement_{min_ha}ha"),
+    params:
+        max_distance_m=NB["max_surface_distance_m"],
+    resources:
+        mem_mb=LAYER_MB,
+    benchmark:
+        benchmark("surface_distance_settlement", "{min_ha}ha")
+    shell:
+        "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
+        "--max-distance-m {params.max_distance_m} --layer settlement_{wildcards.min_ha}ha --output {output:q} "
+        "{TAG_ARGS}"
 
 
 rule straight_distance:

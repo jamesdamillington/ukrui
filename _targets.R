@@ -39,7 +39,7 @@ selected_run <- Sys.getenv("RUI_RUN", unset = "") |>
 # <derived_dir>/<run>/neighbourhood/.
 neighbourhood_stacks <- c(
   "masks_base", "masks_vegetation", "masks_ember",
-  "surface_distance_vegetation", "straight_distance_ember",
+  "surface_distance_vegetation", "surface_distance_settlement", "straight_distance_ember",
   "settlement_masks", "patch_ids_vegetation", "patch_area_vegetation",
   "enclosure_vegetation", "focal_share", "focal_valid_fraction",
   "edge_sides", "edge_largest_patch"
