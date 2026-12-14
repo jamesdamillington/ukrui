@@ -8,6 +8,9 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), Phase 1 on London SE before tiling for England
+- 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), remaining neighbourhood layers before built-mask fixes (roads, NoData)
+- 2026-12-14, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), terra temp-file fixes made now, ahead of tiling
 - 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), test compute time on all of England before Phase 1 is complete (results on [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"))
 - 2026-12-13, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), zones use BFC (full-resolution) LSOA 2021 boundaries, not BSC
 - 2026-12-13, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), enclosure computed only for 5 ha settlements (25 ha dropped)
