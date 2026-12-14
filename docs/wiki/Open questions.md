@@ -19,7 +19,6 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Rule that picks out vegetation wedges (intermix)
 - Keeping major roads (e.g. the M25) out of settlement
 - LCM vector parcels through Environment Digimap; how parcel boundaries are made
-- Whether to test compute time on all of England first
 - Quantitative criteria for the FC sub-types (asked of Rob Gazzard)
 
 ## [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9")
@@ -29,6 +28,10 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Which multiple-testing correction, and whether a held-out set is also needed
 - Satellite burned area as an independent check
 - Pruning or structuring the parameter sweep (324 combinations for one measure)
+
+## [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")
+
+- How to tile England so patch layers fit in memory
 
 ## [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")
 

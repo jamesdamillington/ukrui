@@ -130,6 +130,7 @@ Done:
 4. Clip to the study area plus a 5 km buffer.
 5. The London benchmark between the laptop and the local workstation.
 6. The first Phase 1 run, checked in QGIS on 2026-12-13.
+7. The England timing test, 2026-12-13/14 (below).
 
 Still to do, roughly in order:
 
@@ -144,7 +145,7 @@ Still to do, roughly in order:
    - the threshold sweep over stored layers
    - OS Open UPRN for structures that LCM does not resolve
 5. **Zone summaries:** each sub-type summarised to LSOAs (area, edge length, address counts).
-6. **England timing test.** This can run at any point, since it measures memory and time, not results. London SE peaked at 42.8 GB on about 15% of England's cells, so England is expected to need tiles with about 1 km overlap. Patch area and enclosure do not tile, because patches cross tile edges, so those need another approach. England has about seven times the valid cells; whether time scales with them is what the test measures.
+6. **Tiling for England** (see the timing test below).
 7. **Fire data:**
    - FoI IRS (England, LSOA-year) and LFB (London points)
    - harmonising pre-2021 incidents to LSOA 2021
@@ -155,3 +156,21 @@ Still to do, roughly in order:
    (see [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"))
 9. **England production run** with the chosen candidate definitions, then validation and exposure (RQ3) for England.
 10. **Phase 2:** year-matched LCM (2007, 2015, 2019, 2022) and change over time (RQ4). Each year is a full run of its own.
+
+## England timing test
+
+Run `england_rui_2022` on the local workstation, 2026-12-13/14: England's FRS areas plus a 5 km polygon buffer, 23,321 x 26,489 cells (618M, 11.6 times London SE) and 33,755 LSOAs. It was built in two stages: the surface distances first, then the rest. terra worked in chunks from disk rather than in memory.
+
+| Step | Time | Note |
+| --- | --- | --- |
+| Clip and buffer | 3.2 min | 23 GB peak |
+| Masks (veg, base, ember) | 12 min | |
+| Class fractions, confidence | 2.3 min | |
+| Surface distances (3 layers) | 4 h 26 min | 4.2 GB peak |
+| Patch ids | failed | out of memory |
+
+Chunked `gridDist` works but is slow. It ran on about two cores and was limited by CPU, not disk: it ran at the same speed with temp files on the SSD or the HDD. About every 52 s it wrote a 1.7 GB intermediate file and kept them all until the layer ended, so temp grew by about 2 GB a minute and peaked at about 440 GB. A first attempt with temp on the 1 TB system SSD was stopped after 1.5 hours to keep the disk from filling. `get_patches()` on the first England vegetation layer was killed by the kernel at 64 GB, about 7 minutes into the second stage. Steps after it (enclosure, labels, settlement masks) were not reached.
+
+Lessons for any large run: put terra's temp directory on a large disk, set from the config or environment rather than hard-coded, and clear terra's temp files and call `gc()` after each layer, so temp space peaks at one layer rather than all of them.
+
+[How should England be split into tiles that fit in memory, given that distances tile with about 1 km overlap (exact for d up to 125 m and S up to 200 m) but patch ids, patch area and enclosure need patches merged across tile edges or another labelling method?]{open by="James Millington" email=james.millington@kcl.ac.uk}
