@@ -1,0 +1,43 @@
+"""Memory estimates for Snakemake rules (resources: mem_mb), so that
+`snakemake --resources mem_mb=<limit>` runs as many jobs at once as fit.
+
+Rough linear fits to two runs, peak memory per job (Snakemake benchmarks,
+2026-12-14): London SE (8860 x 5985 = 53M cells) on the laptop and England
+(23321 x 26489 = 618M cells) on the local workstation. They err high, as a
+job that needs more than its estimate can still exhaust memory. Refit if a
+step changes or a new run exceeds its estimate (compare the benchmark files
+in outputs/logs/benchmarks/<run>/ with these).
+"""
+
+import math
+
+
+def clip_cells(bounds: tuple[float, float, float, float], buffer_m: float, cell_size: float) -> int:
+    """Cells in the clip of a study area: its bounding box plus the buffer,
+    snapped outwards to whole cells (the clip is a bounding-box crop). An
+    upper bound if the source grid is offset from the bounds."""
+    xmin, ymin, xmax, ymax = bounds
+    columns = math.ceil((xmax - xmin + 2 * buffer_m) / cell_size) + 1
+    rows = math.ceil((ymax - ymin + 2 * buffer_m) / cell_size) + 1
+    return columns * rows
+
+
+def layer_mem_mb(cells: int) -> int:
+    """Raster layer jobs (clip, masks, distances, settlements, patches,
+    enclosure, labels): 1.5 GB plus 16 bytes per cell. Measured: London SE
+    0.9-2.0 GB, England 7.3-10.6 GB (clip the largest)."""
+    return math.ceil(1500 + 16 * cells / 1e6)
+
+
+def composition_mem_mb(cells: int) -> int:
+    """Zone composition (exactextract reads the raster in blocks): 1 GB plus
+    1.6 bytes per cell. Measured: London SE 0.6 GB, England 1.9 GB."""
+    return math.ceil(1000 + 1.6 * cells / 1e6)
+
+
+def study_area_mem_mb(boundary_file_bytes: int) -> int:
+    """Dissolving and buffering the study area, which depends on how
+    detailed the boundaries are, not on cells: 4.3 GB plus 620 MB per MB
+    of boundary file. Measured: London SE (5.4 MB shapefile) about 7.5 GB,
+    England FRS areas (29.4 MB) 22.4 GB."""
+    return math.ceil(4300 + 620 * boundary_file_bytes / 1e6)

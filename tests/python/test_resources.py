@@ -1,0 +1,25 @@
+"""Tests for src/ukrui/resources.py: estimates cover the measured peaks."""
+
+from ukrui.resources import clip_cells, composition_mem_mb, layer_mem_mb, study_area_mem_mb
+
+LONDON_SE_CELLS = 8860 * 5985
+ENGLAND_CELLS = 23321 * 26489
+
+
+def test_clip_cells_is_the_buffered_bounding_box_in_whole_cells():
+    # 100 m x 50 m area, 10 m buffer, 25 m cells: 120 x 70 m -> 5 x 3 cells,
+    # plus one row and column for a grid offset from the bounds.
+    assert clip_cells((0, 0, 100, 50), 10, 25) == 6 * 4
+
+
+def test_estimates_cover_the_measured_peaks():
+    assert layer_mem_mb(LONDON_SE_CELLS) >= 2032      # straight distance
+    assert layer_mem_mb(ENGLAND_CELLS) >= 10589       # clip
+    assert composition_mem_mb(LONDON_SE_CELLS) >= 564
+    assert composition_mem_mb(ENGLAND_CELLS) >= 1948
+    assert study_area_mem_mb(5_374_980) >= 7500       # London SE FRS shapefile
+    assert study_area_mem_mb(29_373_932) >= 22439     # England FRS shapefile
+
+
+def test_layer_estimate_lets_four_england_layers_share_the_workstation():
+    assert 4 * layer_mem_mb(ENGLAND_CELLS) <= 56_000

@@ -6,6 +6,13 @@
 #   snakemake --cores 4                           # the config's default run
 #   snakemake --cores 4 --config run=england_rui_2022
 #
+# Memory: each rule declares an estimate (resources: mem_mb, from
+# ukrui.resources), so a memory limit lets Snakemake run as many jobs at once
+# as fit, e.g. on the local workstation (64 GB) for England:
+#   snakemake --cores 8 --resources mem_mb=56000 --config run=england_rui_2022
+# and on the laptop (15 GB in WSL): --resources mem_mb=12000. Without
+# --resources, only --cores limits how many jobs run.
+#
 # One rule per layer, so independent layers run in parallel (--cores). Each
 # layer is a single-band GeoTIFF under neighbourhood/layers/<file>/; a VRT
 # with R's file name stacks them with R's band names and style.
@@ -24,9 +31,13 @@
 import sys
 from pathlib import Path
 
+import pyogrio
+
+from ukrui.io import read_grid
 from ukrui.config import LCM_CLASS_CODES, expand_composite_groups, load_run_config, run_class_sets
 from ukrui.outputs import git_commit, output_file
 from ukrui.patches import settlement_layer_name
+from ukrui.resources import clip_cells, composition_mem_mb, layer_mem_mb, study_area_mem_mb
 
 CFG = load_run_config("config/config.yml", config.get("run"))
 RUN = CFG["run_name"]
@@ -40,6 +51,21 @@ COMMIT = git_commit(".")
 STEP = f"{sys.executable} -m ukrui.cli"
 # Options every raster-writing step takes, for its provenance tags.
 TAG_ARGS = f"--run {RUN} --commit {COMMIT}"
+
+# Memory estimates (MB), from the clip's cell count, known before the clip
+# exists: the study area's bounding box plus the buffer, on the source grid.
+CELLS = clip_cells(
+    pyogrio.read_info(CFG["study_area_path"])["total_bounds"],
+    CFG["study_area_buffer_m"],
+    read_grid(CFG["lcm_path"]).cell_size,
+)
+LAYER_MB = layer_mem_mb(CELLS)
+STUDY_AREA_MB = study_area_mem_mb(Path(CFG["study_area_path"]).stat().st_size)
+COMPOSITION_MB = composition_mem_mb(CELLS)
+# Zone selection reads the whole zones file (England LSOAs: 1.7 GB peak).
+ZONES_MB = 2500
+# Stacking writes a small VRT; combining reads small CSVs.
+SMALL_MB = 500
 
 CLASS_CODES = LCM_CLASS_CODES[CFG["lcm_scheme"]]
 # run_class_sets() has already checked the class groups against the scheme.
@@ -127,6 +153,10 @@ rule study_area:
         STUDY_AREA,
     params:
         buffer_m=CFG["study_area_buffer_m"],
+    resources:
+        mem_mb=STUDY_AREA_MB,
+    benchmark:
+        benchmark("study_area", "study_area")
     shell:
         "{STEP} study-area --boundaries {input:q} --buffer-m {params.buffer_m} --output {output:q}"
 
@@ -139,6 +169,8 @@ rule clip_lcm:
         LCM,
     params:
         style=RUN_DIR / "lcm_tiled.tif",
+    resources:
+        mem_mb=LAYER_MB,
     benchmark:
         benchmark("clip_lcm", "lcm")
     shell:
@@ -155,6 +187,10 @@ rule select_zones:
     params:
         id_field=CFG["zone_id_field"],
         id_name=CFG["zone_id_name"],
+    resources:
+        mem_mb=ZONES_MB,
+    benchmark:
+        benchmark("select_zones", "zones")
     shell:
         "{STEP} zones --zones {input.zones:q} --id-field {params.id_field} --id-name {params.id_name} "
         "--study-area {input.study_area:q} --output {output:q}"
@@ -171,6 +207,8 @@ rule zone_composition:
         codes=" ".join(map(str, CLASS_CODES)),
         groups=codes_arg(CFG["class_groups"]),
         composites=codes_arg(COMPOSITE_CODES),
+    resources:
+        mem_mb=COMPOSITION_MB,
     benchmark:
         benchmark("zone_composition", "zones")
     shell:
@@ -185,6 +223,10 @@ rule mask:
         layer("{group}", "{band}"),
     params:
         class_codes=lambda wc: MASK_SETS[wc.group][wc.band],
+    resources:
+        mem_mb=LAYER_MB,
+    benchmark:
+        benchmark("mask", "{group}__{band}")
     shell:
         "{STEP} mask --lcm {input:q} --codes {params.class_codes} --layer {wildcards.band} "
         "--output {output:q} {TAG_ARGS}"
@@ -198,6 +240,8 @@ rule surface_distance:
         layer("surface_distance_vegetation", "{composite}"),
     params:
         max_distance_m=NB["max_surface_distance_m"],
+    resources:
+        mem_mb=LAYER_MB,
     benchmark:
         benchmark("surface_distance", "{composite}")
     shell:
@@ -210,6 +254,8 @@ rule straight_distance:
         layer("masks_ember", "{ember_set}"),
     output:
         layer("straight_distance_ember", "{ember_set}"),
+    resources:
+        mem_mb=LAYER_MB,
     benchmark:
         benchmark("straight_distance", "{ember_set}")
     shell:
@@ -221,6 +267,8 @@ rule settlement:
         layer("masks_base", "built"),
     output:
         layer("settlement_masks", "settlement_{min_ha}ha"),
+    resources:
+        mem_mb=LAYER_MB,
     benchmark:
         benchmark("settlement", "{min_ha}ha")
     shell:
@@ -234,6 +282,8 @@ rule vegetation_patches:
     output:
         ids=layer("patch_ids_vegetation", "{composite}"),
         area=layer("patch_area_vegetation", "{composite}"),
+    resources:
+        mem_mb=LAYER_MB,
     benchmark:
         benchmark("vegetation_patches", "{composite}")
     shell:
@@ -248,6 +298,8 @@ rule enclosure:
         barrier=layer("masks_base", "barrier"),
     output:
         layer("enclosure_vegetation", "{composite}__settlement_{min_ha}ha"),
+    resources:
+        mem_mb=LAYER_MB,
     benchmark:
         benchmark("enclosure", "{composite}__settlement_{min_ha}ha")
     shell:
@@ -263,6 +315,8 @@ rule labels:
         out(NB_DIR / "layers" / "vegetation_patch_labels", "{composite}", ".csv"),
     params:
         groups=codes_arg(SETS["labels"]),
+    resources:
+        mem_mb=LAYER_MB,
     benchmark:
         benchmark("labels", "{composite}")
     shell:
@@ -276,6 +330,8 @@ rule combine_labels:
         LABELS,
     params:
         labels=lambda wc, input: " ".join(f"{name}={path}" for name, path in zip(COMPOSITES, input)),
+    resources:
+        mem_mb=SMALL_MB,
     shell:
         "{STEP} combine-labels --labels {params.labels} --output {output:q}"
 
@@ -288,5 +344,7 @@ rule stack:
     params:
         layers=lambda wc, input: " ".join(f"{band}={path}" for band, path in zip(STACKS[wc.file], input)),
         style=lambda wc: NB_DIR / f"{wc.file}.tif",
+    resources:
+        mem_mb=SMALL_MB,
     shell:
         "{STEP} stack --layers {params.layers} --style-reference {params.style:q} --output {output:q} {TAG_ARGS}"
