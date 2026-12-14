@@ -65,3 +65,8 @@ _targets_*/
 
 # QGIS projects and layer styles (local, machine-specific)
 /qgis/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

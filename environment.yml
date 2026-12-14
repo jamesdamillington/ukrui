@@ -1,0 +1,43 @@
+# Conda environment for the raster stage (Python), decided 2026-12-14.
+# R (renv) is kept for analysing the outputs; see docs/wiki/Overview.md.
+#
+# Create (mamba or conda >= 23.10, which uses the same libmamba solver):
+#   mamba env create -f environment.yml
+# Update after editing this file:
+#   mamba env update -f environment.yml --prune
+#
+# conda-forge only: its GDAL, PROJ and rasterio builds are made together, so
+# mixing in the defaults channel risks mismatched C libraries.
+# Versions are lower bounds only for now; once the stack settles, an exact
+# lock (e.g. conda-lock) keeps the laptop, the workstation and any HPC in
+# step, as renv does for R.
+name: ukrui
+channels:
+  - conda-forge
+dependencies:
+  # 3.13: supported by every package below. Newer versions may lag in numba.
+  - python=3.13
+  # Arrays and compiled cell loops
+  - numpy>=2.1
+  - scipy>=1.14          # ndimage.label (patches), FFT convolution (focal)
+  - numba>=0.61          # custom kernels: enclosure, capped distance
+  # Rasters and vectors
+  - rasterio>=1.4
+  - xarray>=2024.10
+  - rioxarray>=0.17
+  - dask>=2024.10        # tiling with overlap (map_overlap)
+  - geopandas>=1.0
+  - shapely>=2.0
+  - pyproj>=3.7
+  - exactextract>=0.2    # zonal stats, same engine as R exactextractr
+  # Tables and config
+  - pandas>=2.2
+  - pyarrow>=17          # parquet output for R
+  - pyyaml>=6.0          # reads config/config.yml
+  # Benchmarks and comparison with the R outputs
+  - scikit-image>=0.24
+  - psutil>=6.0          # peak memory in benchmarks
+  # Testing
+  - pytest>=8.3
+  # Positron / notebooks
+  - ipykernel
