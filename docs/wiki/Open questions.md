@@ -21,7 +21,7 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 
 ## [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")
 
-- Which rule makes a road cell within a settlement, and the footprint width per road class
+- Road and rail corridors carrying fire into settlements: how to represent them, and whether they are an intermix sub-type or a fifth RUI type
 - Road-line cells mapped as vegetation: barrier or vegetation
 - Whether barrier roads split vegetation patches
 - Whether road barriers count in enclosure

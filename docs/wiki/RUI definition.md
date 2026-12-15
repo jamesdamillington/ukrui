@@ -21,6 +21,8 @@ How the rural-urban interface (RUI) is turned into reproducible rules from LCM (
 - **Isolated interface:** remote structures (second, summer and recreation homes, ranches, farms) surrounded by large areas of vegetation.
 - **Interface islands:** wildland within predominantly urban areas: islands of undeveloped land left as cities grow together, creating remnant forests. Sometimes these are public or protected open space, or land not developable or too expensive to develop because of site limitations such as topography, wetlands or rocky outcrop. The fact sheet adds that they sometimes lie along river corridors.
 
+[Do fire corridors along roads and railways into settlements (verges and embankments carrying fire along them) form a sub-type of intermix or a fifth RUI type?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised on 2026-12-15 while working on major roads; LCM is likely too coarse to show them, so they would come from road and rail vector data (see [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")).
+
 No quantitative criteria exist for these sub-types. [What quantitative criteria, if any, does the Forestry Commission intend for each sub-type?]{open by="James Millington"} Clarification has been sought from Rob Gazzard.
 
 More detail came in Gazzard, Amato, Dolman and Newman-Thacker, *From risk to readiness: practical tools for integrated wildfire planning within a UK context*, UK Wildfire 2026 conference slides (Forestry Commission; copy in `docs/pdfs/`, not in the repository; read 2026-12-14). Rob Gazzard has since said a fuller reply to James's questions will follow, so this may change.

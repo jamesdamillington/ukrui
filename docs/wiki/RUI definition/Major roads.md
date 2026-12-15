@@ -6,11 +6,13 @@ summary: Separating major roads from settlement (within vs between), roads as su
 paths:
   - analysis/roads_diagnostic.py
 ---
-How motorways and dual carriageways are separated from settlement, and whether they stop surface fire. Work in progress since 2026-12-15: the motorway rules below are settled or chosen for testing; dual carriageways and the barrier details are still open. Tested with `analysis/roads_diagnostic.py` and `analysis/roads_ribbons.py` on london_se_rui_2022. Road data: OS Open Roads ([Data](../Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")).
+How motorways and dual carriageways are separated from settlement, and whether they stop surface fire. Work in progress since 2026-12-15: the rules below are settled or chosen for testing; hole-filling and the barrier details are still to build or decide. Tested with `analysis/roads_diagnostic.py` and `analysis/roads_ribbons.py` on london_se_rui_2022. Road data: OS Open Roads ([Data](../Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")).
 
-## Motorway rules in brief
+## Major road rules in brief
 
 A plain-language summary (agreed with James, 2026-12-15); the decisions, evidence and open questions are in the sections below.
+
+The same rules apply to motorways and to A-road dual carriageways (dual carriageway, collapsed dual carriageway and slip roads), so "motorway" below reads as either. Single-carriageway A roads are not treated: LCM rarely maps them as built.
 
 **1. Which cells are motorway.** Any built cell whose centre lies within 25 m of a motorway centreline in OS Open Roads is a motorway cell. That covers all motorway types (main carriageway, slip roads, roundabouts); tunnels are left out. Cells LCM maps as grass or trees along the motorway are left as they are. *(Setting: 25 m, chosen by James from a QGIS check.)*
 
@@ -27,14 +29,15 @@ Motorway cells inside a filled gap count as within the settlement. This test nev
 - **Two towns less than about 100 m apart with only a motorway between them:** the gap fills, so they join into one settlement. 100 m is narrow enough that this seems acceptable.
 - **Where a town's edge wraps around the motorway** (an L-shape or a bay), motorway cells inside the corner can also fill in, because the town lies on more than one side of them.
 - **Verges between the motorway and the houses on both sides:** LCM already shows the town parted by non-built land, so the motorway cells kept as settlement form their own thin patch, which rule 4 then relabels as road.
+- **Large junctions inside a town** are wider than about 100 m, so the closing alone cannot fill them. A last step fills holes: any group of road cells completely surrounded by settlement also stays settlement. A junction that touches a park or open land is not fully surrounded, so it stays road, at the settlement's edge.
 
-*(Setting: 50 m radius, chosen by James from a QGIS check; 100 m tested worse on motorways.)*
+*(Settings: 50 m radius, chosen by James from QGIS checks; 100 m tested worse on rural motorways and dual carriageways. Hole-filling not yet built.)*
 
 **3. Motorway between towns becomes road.** Every other motorway cell is relabelled as road: no longer settlement, and not vegetation. So a stretch of motorway through countryside no longer counts as a settlement, no longer creates false urban edge, and no longer joins separate towns into one. *(Decided.)*
 
 **4. Strips beside the motorway become road too.** LCM often maps a motorway wider than 25 m, which leaves strips of built land beside it. Any remaining settlement patch touching the motorway with at least 90% of its area within 50 m of the centreline is treated as part of the road, not as a settlement. Real hamlets and farms beside the motorway extend further from it, so they stay. *(Decided.)*
 
-**5. The motorway can stop ground fire.** As an option that can be switched on or off, the motorway is a line one cell wide that surface fire can't cross. Fire can't slip through diagonally where two road cells only touch at a corner. Fire crossing on embers is handled separately by spotting, as for rivers. *(Decided as a switch; not yet built.)*
+**5. The motorway can stop ground fire.** As an option that can be switched on or off, the motorway is a line one cell wide that surface fire can't cross, both between settlements and within them. Fire can't slip through diagonally where two road cells only touch at a corner. Fire crossing on embers is handled separately by spotting, as for rivers. *(Decided as a switch; not yet built.)*
 
 **Still to decide for the barrier:** whether grass or trees under the motorway line count as barrier rather than vegetation; whether the motorway splits vegetation patches; whether it counts in enclosure (for interface islands); and how to handle viaducts, where vegetation passes underneath.
 
@@ -57,6 +60,16 @@ LCM maps major roads only in part: some stretches are built (20, 21), others gra
 
 [Touching non-road built land is not enough to make a road cell within a settlement.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-15 over="the adjacency rule"} (James Millington, in a Claude Code session, 2026-12-15: "too much road is defined as within settlement".) Wherever LCM maps a road wider than the OS footprint, the leftover built cells beside it make the road touch built land, even in open country.
 
+[A-road dual carriageways follow the same rules as motorways: a 25 m footprint, closing at 50 m, and the 90%-within-50 m ribbon rule.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-15 over="a 12.5 m footprint for A roads; closing at 100 m for A roads"} (James Millington, in a Claude Code session, 2026-12-15.) LCM maps A roads less fully than motorways, so the wider footprint keeps more of the road that is mapped between settlements; the 50 m closing did better on rural dual carriageways, and the ribbon rule again did best at taking road and leaving hamlets.
+
+[After the closing, groups of road cells completely surrounded by settlement are kept as settlement (hole-filling), for every road class.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-15 over="closing at 100 m for A roads only; leaving large urban junctions as road"} (James Millington, in a Claude Code session, 2026-12-15.) With a 50 m closing, large junctions inside London (wider than about 100 m) came out as road, while a 100 m closing filled them but joined more across gaps in the countryside. The junction holes were mostly harmless (no settlement split, no false edge), but one rule for all classes was preferred, since OS road class is partly administrative (the A1(M) changes class along one road).
+
+[Motorways and dual carriageways within settlements are barriers to surface spread across them, as between settlements.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-15 over="barriers only between settlements"} (James Millington, in a Claude Code session, 2026-12-15.)
+
+## Corridors along roads and railways
+
+James Millington (in a Claude Code session, 2026-12-15): while major roads stop surface fire across them, the vegetation growing along them can carry fire along them, and the same may hold for railways, which have not yet been considered. This could matter most for intermix: roadside and railside fire carrying fire into settlements. LCM is likely too coarse to show these verges and embankments, and there are no good data on roadside or railside vegetation, so it would have to be represented from the road and rail vector data. [How should fire corridors along roads and railways into settlements be represented, and are they a sub-type of intermix or a fifth RUI type?]{open by="James Millington" email=james.millington@kcl.ac.uk}
+
 ## Rules tested
 
 A road cell is a built cell within a footprint of the selected roads (all motorway; A-road dual carriageway, collapsed dual carriageway and slip roads), with half width 12.5 or 25 m either side of the centreline. Rules for "within a settlement":
@@ -74,7 +87,7 @@ Share of built road cells classed between settlements, London SE (2026-12-15):
 | closing 100 m | 12.5 / 25 m | 37% / 68% | 19% / 25% |
 | BUA | 12.5 / 25 m | 85% / 85% | 33% / 31% |
 
-BUA ignores LCM, so footprint width does not change it; it also splits off the most settlement area (7,628 ha of 5 ha settlements at 25 m, against 5,729 ha for closing 50 m), probably because villages under 20 ha have no polygon. London stays whole under every rule, losing about 1% of its area. In a QGIS check at 0.4 ha, James found closing at 50 m with a 25 m footprint did best on motorways (2026-12-15); dual carriageways not yet checked. [Which rule decides that a road cell is within a settlement, and with what footprint width per road class?]{open by="James Millington" email=james.millington@kcl.ac.uk} Closing needs only LCM and OS roads, so it carries over to other LCM years; BUA exists for earlier years only as the 2011 version on a 50 m grid.
+BUA ignores LCM, so footprint width does not change it; it also splits off the most settlement area (7,628 ha of 5 ha settlements at 25 m, against 5,729 ha for closing 50 m), probably because villages under 20 ha have no polygon. London stays whole under every rule, losing about 1% of its area. In QGIS checks at 0.4 ha, James found closing at 50 m with a 25 m footprint did best on motorways and on rural dual carriageways (2026-12-15); the resulting rule, with hole-filling for large urban junctions, is recorded above. Closing needs only LCM and OS roads, so it carries over to other LCM years; BUA exists for earlier years only as the 2011 version on a 50 m grid.
 
 ONS Built Up Areas 2022 are built from OS topographic data on a 25 m grid, at least 20 ha each, and are no longer merged across gaps of 200 m or less as in 2011 ([OS technical specification](https://docs.os.uk/os-downloads/products/areas-and-zones-portfolio/os-open-built-up-areas/os-open-built-up-areas-technical-specification/feature-types/built-up-areas "cite"); [ONS Geoportal](https://geoportal.statistics.gov.uk/datasets/ons::built-up-areas-december-2022-boundaries-gb-bgg/about "cite"), checked 2026-12-15). The 2011 rules counted roads with built land on one or both sides, or linking built-up sites under 200 m apart, as built-up ([ONS 2011 methodology](https://www.nomisweb.co.uk/articles/news/files/builtupareas_userguidance.pdf "cite")); whether 2022 keeps this was not confirmed. File: `data/Boundaries/BUA_2022_GB/` (2,215 polygons in the London SE extent, 20.1 to 8,112 ha).
 

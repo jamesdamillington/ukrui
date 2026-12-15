@@ -8,6 +8,9 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), motorways and dual carriageways within settlements are barriers to surface spread across them
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), hole-filling: road cells completely surrounded by settlement stay settlement, for every road class
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), A-road dual carriageways follow the motorway rules (25 m footprint, 50 m closing, 90%-within-50 m ribbons)
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), road-side ribbon = settlement patch touching the road footprint with at least 90% of its cells within 50 m of a road centreline
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), touching non-road built land does not make a road cell within a settlement (adjacency rule rejected)
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), barrier roads one cell wide, with no diagonal spread between corner-touching barrier cells
