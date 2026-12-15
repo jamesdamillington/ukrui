@@ -15,6 +15,7 @@ from ukrui.zonal import (
     summarise_class_groups,
     zonal_class_fractions,
     zonal_confidence_summary,
+    zonal_patch_areas,
     zone_composition,
 )
 
@@ -138,3 +139,30 @@ def test_zone_composition_has_the_columns_of_the_r_table(lcm):
            "mean_probability", "mean_purity"]
     )
     assert len(table) == 3
+
+
+def test_zonal_patch_areas_weights_cells_by_zone_coverage(tmp_path):
+    # Patches 1 (left column pair, top) and 7 (bottom row); 0 = not a patch.
+    ids = np.array([
+        [1, 1, 0, 0],
+        [1, 1, 0, 0],
+        [0, 0, 0, 0],
+        [7, 7, 7, 7],
+    ], dtype=np.uint32)
+    path = write_bands(tmp_path / "ids.tif", {"veg": ids}, GRID, "uint32", 0)
+    zones_ = gpd.GeoDataFrame(
+        {"zone_id": ["left", "half_cell", "empty"]},
+        # left: columns 0-1; half_cell: half of cell (3, 3); empty: no patch.
+        geometry=[box(0, 0, 50, 100), box(87.5, 0, 100, 25), box(50, 50, 100, 100)],
+        crs=27700,
+    )
+
+    table = zonal_patch_areas(path, zones_, "zone_id")
+    area = {(z, p): a for z, p, a in table.itertuples(index=False)}
+
+    cell_ha = 0.0625
+    assert area[("left", 1)] == pytest.approx(4 * cell_ha)
+    assert area[("left", 7)] == pytest.approx(2 * cell_ha)
+    assert area[("half_cell", 7)] == pytest.approx(0.5 * cell_ha)
+    assert "empty" not in set(table["zone_id"])
+    assert table["patch_id"].dtype == np.int64

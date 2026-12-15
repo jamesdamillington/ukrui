@@ -121,5 +121,18 @@ list(
   tar_target(
     vegetation_patch_sides,
     readr::read_csv(vegetation_patch_sides_file, show_col_types = FALSE)
+  ),
+  # Area of each vegetation patch within each zone (composite, zone id,
+  # patch_id, area_ha; cells weighted by zone coverage). Join to
+  # vegetation_patch_sides by composite and patch_id to sum island area per
+  # zone for each candidate definition.
+  tar_target(
+    zone_patch_area_file,
+    file.path(run_output_dir, "zone_patch_area.csv"),
+    format = "file"
+  ),
+  tar_target(
+    zone_patch_area,
+    readr::read_csv(zone_patch_area_file, show_col_types = FALSE)
   )
 )

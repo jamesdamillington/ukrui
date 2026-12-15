@@ -215,7 +215,12 @@ Roughly in order. [The Phase 1 work on London SE comes before tiling for England
    - rules for classic interface, intermix (including the wedge rule), isolated interface and islands
    - the threshold sweep over stored layers
    - OS Open UPRN for structures that LCM does not resolve
-5. **Zone summaries:** each sub-type summarised to LSOAs (area, edge length, address counts).
+5. **Zone summaries:** each sub-type summarised to LSOAs (area, edge length, address counts). Started 2026-12-15 with islands: the enclosure step writes `vegetation_patch_sides.csv` (area and perimeter sides of each patch) and rule `patch_areas` writes `outputs/<run>/zone_patch_area.csv` (area of each patch within each LSOA, cells weighted by zone coverage; 19 s per composite on London SE). R joins the two by composite and patch id and sums island area per LSOA for each candidate definition, so no raster is written per definition. Per-composite tables are intermediate files under `neighbourhood/layers/`; `outputs/<run>/` holds only the tables R reads.
+   **Comparing sweep results visually** (plan agreed 2026-12-15, James Millington, in a Claude Code session). `data/derived/<run>/` holds the rasters and patch tables everything is built from; `outputs/<run>/` holds zone-level summaries for R. No raster is written per candidate definition. Three kinds of view, built once the four sub-type rules exist:
+   - Agreement maps, the main sensitivity tool (RQ1): for each cell or LSOA, the share of definitions that call it RUI or a given sub-type, overall and split by one parameter at a time. One raster or LSOA column covers the whole sweep and shows where the RUI is robust and where it depends on parameter choices.
+   - Single definitions at pixel level: QGIS raster calculator expressions over the stored layers, without writing files. Patch-level rules then need per-cell layers (the island settlement-share floor beside enclosure); per-definition rasters are written only for the definitions validation selects.
+   - LSOA comparisons from the tables: choropleths per definition (ggplot facets, or a FlatGeobuf with one column per definition for QGIS) and the spread of RUI share across definitions per LSOA.
+   So the classification code should treat a candidate definition as a named set of parameters it loops over, with a per-cell or per-zone pass/fail result that can be counted, not as separate scripts.
 6. **Tiling for England**, if needed: the Python pipeline runs England without it (see the Python port above and the timing test below).
 7. **Fire data:**
    - FoI IRS (England, LSOA-year) and LFB (London points)

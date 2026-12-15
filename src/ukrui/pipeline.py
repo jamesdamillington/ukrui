@@ -23,7 +23,7 @@ from ukrui.io import (
     check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
 )
 from ukrui.masks import LCM_NODATA, class_mask
-from ukrui.zonal import zone_composition
+from ukrui.zonal import zonal_patch_areas, zone_composition
 from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint, road_lines
 from ukrui.patches import (
     enclosure_from_sides,
@@ -116,6 +116,19 @@ def composition_step(
     sums, mean confidence), as R's zone_composition.csv."""
     zones = gpd.read_file(zones_path, layer="zones")
     table = zone_composition(lcm_path, zones, id_field, class_codes, class_groups, composite_groups)
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(output, index=False)
+    return output
+
+
+def patch_areas_step(ids_path: str | Path, zones_path: str | Path, id_field: str, composite: str,
+                     output: str | Path) -> Path:
+    """Area of each vegetation patch of one composite within each zone
+    (zonal_patch_areas()), as a CSV with a composite column first."""
+    zones = gpd.read_file(zones_path, layer="zones")
+    table = zonal_patch_areas(ids_path, zones, id_field)
+    table.insert(0, "composite", composite)
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(output, index=False)

@@ -143,3 +143,41 @@ def zone_composition(
         .merge(summarise_class_groups(fractions, composite_groups, id_field, "cmp_"), on=id_field)
         .merge(zonal_confidence_summary(lcm_path, zones, id_field), on=id_field)
     )
+
+
+def zonal_patch_areas(ids_path: str | Path, zones: gpd.GeoDataFrame, id_field: str) -> pd.DataFrame:
+    """Area of each vegetation patch within each zone, in hectares, weighted
+    by the fraction of each cell the zone covers.
+
+    Long table, one row per zone and patch it overlaps, so that R can sum
+    the area of patches meeting any patch rule (e.g. interface islands from
+    vegetation_patch_sides.csv) per zone without a raster per rule.
+
+    Args:
+        ids_path: single-band patch id raster (patch_ids_vegetation layer),
+            0 = not a patch (its NoData value, so left out).
+        zones: zone polygons in the raster's CRS.
+        id_field: zone id column.
+
+    Returns:
+        DataFrame: id_field, patch_id (int), area_ha. Zones overlapping no
+        patch have no rows.
+    """
+    with rasterio.open(ids_path) as src:
+        _check_same_crs(src, zones)
+        if src.count != 1:
+            raise ValueError(f"{ids_path} has {src.count} bands; expected one patch id layer.")
+        cell_area_ha = abs(src.res[0] * src.res[1]) / 10_000
+        # "count" is the coverage-weighted number of patch cells in the zone;
+        # "unique" and "frac" are aligned lists of the patch ids found and
+        # their coverage-weighted shares of those cells.
+        extracted = exact_extract(
+            RasterioRasterSource(src, 1), zones, ["count", "unique", "frac"], include_cols=[id_field],
+            output="pandas",
+        )
+    long = extracted.explode(["unique", "frac"]).dropna(subset=["unique"])
+    return pd.DataFrame({
+        id_field: long[id_field].to_numpy(),
+        "patch_id": long["unique"].astype(np.int64).to_numpy(),
+        "area_ha": (long["frac"].astype(float) * long["count"].astype(float) * cell_area_ha).to_numpy(),
+    })

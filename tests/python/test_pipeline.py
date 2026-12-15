@@ -354,3 +354,20 @@ def test_enclosure_step_writes_the_island_table(tmp_path, layers):
 
     both = pd.read_csv(concat_tables_step(tables, tmp_path / "all.csv"))
     assert len(both) == 2 * n and set(both["composite"]) == {"veg", "veg_copy"}
+
+
+def test_patch_areas_step_writes_a_long_table_with_the_composite(tmp_path):
+    import pandas as pd
+    from ukrui.pipeline import patch_areas_step
+
+    ids = np.array([[1, 1, 0, 2]] * 4, dtype=np.uint32)
+    ids_path = write_bands(tmp_path / "ids.tif", {"veg": ids}, GRID, "uint32", 0)
+    zones_path = tmp_path / "zones.gpkg"
+    frame((0, 0, 50, 100), (50, 0, 100, 100), LSOA21CD=["a", "b"]).to_file(zones_path, layer="zones")
+
+    table = pd.read_csv(patch_areas_step(ids_path, zones_path, "LSOA21CD", "veg", tmp_path / "areas.csv"))
+
+    assert list(table.columns) == ["composite", "LSOA21CD", "patch_id", "area_ha"]
+    assert set(table["composite"]) == {"veg"}
+    area = {(z, p): a for z, p, a in table[["LSOA21CD", "patch_id", "area_ha"]].itertuples(index=False)}
+    assert area == pytest.approx({("a", 1): 8 * 0.0625, ("b", 2): 4 * 0.0625})

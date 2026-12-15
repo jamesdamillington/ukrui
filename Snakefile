@@ -160,6 +160,9 @@ LABELS = out(NB_DIR, "vegetation_patch_labels", ".csv")
 # Island table: one row per composite, island settlement size and patch.
 PATCH_SIDES = out(NB_DIR, "vegetation_patch_sides", ".csv")
 COMPOSITION = out(Path(CFG["output_dir"]) / RUN, "zone_composition", ".csv")
+# Area of each vegetation patch within each zone, all composites (R joins it
+# to PATCH_SIDES to sum island area per zone for each candidate definition).
+PATCH_AREA = out(Path(CFG["output_dir"]) / RUN, "zone_patch_area", ".csv")
 # Time and peak memory of each job, to set memory resources from.
 BENCHMARK = f"outputs/logs/benchmarks/{RUN}/{{rule}}/{{name}}.tsv"
 
@@ -191,6 +194,7 @@ rule all:
         LABELS,
         PATCH_SIDES,
         COMPOSITION,
+        PATCH_AREA,
 
 
 def codes_arg(groups):
@@ -545,6 +549,35 @@ rule combine_labels:
         mem_mb=SMALL_MB,
     shell:
         "{STEP} combine-labels --labels {params.labels} --output {output:q}"
+
+
+rule patch_areas:
+    input:
+        ids=layer("patch_ids_vegetation", "{composite}"),
+        zones=ZONES,
+    output:
+        # Intermediate, one per composite so they run in parallel.
+        out(NB_DIR / "layers" / "zone_patch_area", "{composite}", ".csv"),
+    params:
+        id_field=CFG["zone_id_name"],
+    resources:
+        mem_mb=COMPOSITION_MB,
+    benchmark:
+        benchmark("patch_areas", "{composite}")
+    shell:
+        "{STEP} patch-areas --ids {input.ids:q} --zones {input.zones:q} --id-field {params.id_field} "
+        "--composite {wildcards.composite} --output {output:q}"
+
+
+rule combine_patch_areas:
+    input:
+        expand(out(NB_DIR / "layers" / "zone_patch_area", "{composite}", ".csv"), composite=COMPOSITES),
+    output:
+        PATCH_AREA,
+    resources:
+        mem_mb=SMALL_MB,
+    shell:
+        "{STEP} concat-tables --tables {input:q} --output {output:q}"
 
 
 rule stack:

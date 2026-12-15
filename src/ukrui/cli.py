@@ -151,6 +151,12 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--composite", help="composite column of the island table")
     sub.add_argument("--min-settlement-ha", type=float, help="min_settlement_ha column of the island table")
 
+    sub = step("patch-areas", "area of each vegetation patch within each zone (CSV)", tagged=False)
+    sub.add_argument("--ids", type=Path, required=True, help="patch id layer of one composite")
+    sub.add_argument("--zones", type=Path, required=True)
+    sub.add_argument("--id-field", required=True)
+    sub.add_argument("--composite", required=True)
+
     sub = step("concat-tables", "one CSV from several with the same columns", tagged=False)
     sub.add_argument("--tables", type=Path, nargs="+", required=True)
 
@@ -218,6 +224,8 @@ def main(argv: list[str] | None = None) -> Path:
                                                    ("min_settlement_ha", args.min_settlement_ha)) if value is not None}
         return pipeline.enclosure_step(args.ids, args.settlement, args.barrier, args.layer, args.output, tags,
                                        sides_output=args.sides_output, table_columns=columns)
+    if args.step == "patch-areas":
+        return pipeline.patch_areas_step(args.ids, args.zones, args.id_field, args.composite, args.output)
     if args.step == "concat-tables":
         return pipeline.concat_tables_step(args.tables, args.output)
     if args.step == "edge":
