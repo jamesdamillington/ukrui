@@ -42,6 +42,7 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 
 ## [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")
 
+- Whether RUI layers and LSOA summaries derived from LCM can be published openly under the UKCEH licence
 - LSOA 2011 vs 2021 for pre-2021 incidents
 - IRS: LSOA code version
 - IRS: meaning of `_d` in pump and vehicle counts

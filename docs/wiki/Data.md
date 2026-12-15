@@ -10,6 +10,34 @@ paths:
 ---
 The inputs to the pipeline, the choices made about each, and what is still unknown. File paths, run settings and class groupings are in `config/config.yml` and are not repeated here.
 
+## Data sources and licences
+
+Every dataset the project uses, with its licence and canonical source (checked 2026-12-15). Detail on each is in the sections below.
+
+**In use**
+
+| Dataset | Used for | Licence | Source |
+| --- | --- | --- | --- |
+| UKCEH LCM 2022, 25 m raster, GB | land cover | UKCEH LCM raster licence | [EIDC](https://doi.org/10.5285/c9449bf5-b8f6-4a1c-b3eb-0d70575cba39 "cite") |
+| LSOA 2021 boundaries (BFC), England | zones | OGL v3.0 | [data.gov.uk](https://www.data.gov.uk/dataset/c7eb7c04-bff2-46dd-a39a-c1e69ba75523/bfc-2021-lower-layer-super-output-area-boundary "cite") |
+| Fire and Rescue Authorities, Dec 2022 (BFC) | study extent | OGL v3.0 | [ONS Geoportal](https://geoportal.statistics.gov.uk/datasets/510fef2e6d0c4cd8a2649b73a3c7287f/ "cite") |
+| OS Open Roads, Oct 2026 | major roads | OGL v3.0 | [Ordnance Survey](https://www.ordnancesurvey.co.uk/products/os-open-roads "cite") |
+| ONS Built Up Areas 2022 (BGG), GB | roads diagnostic | OGL v3.0 | [ONS Geoportal](https://geoportal.statistics.gov.uk/datasets/ons::built-up-areas-december-2022-boundaries-gb-bgg/about "cite") |
+
+**Planned, not yet downloaded**
+
+| Dataset | Used for | Licence | Source |
+| --- | --- | --- | --- |
+| Home Office outdoor fires, incident level (expanded) | fire outcomes, England | OGL v3.0 | [GOV.UK](https://www.gov.uk/government/statistics/outdoor-fires-in-england-incident-level-dataset-expanded "cite") |
+| LFB incident records | fire outcomes, London | OGL v2.0 | [London Datastore](https://data.london.gov.uk/dataset/london-fire-brigade-incident-records-em8xy "cite") |
+| LFB mobilisation records | appliance-hours, London | OGL v2.0 | [London Datastore](https://data.london.gov.uk/dataset/london-fire-brigade-mobilisation-records-24r65 "cite") |
+
+OS Open UPRN, Census 2021 and IMD are planned too (see below); their licence and source are to be added when they are downloaded.
+
+**LCM is not open data.** The UKCEH licence ([terms](https://eidc.ac.uk/licences/lcm-raster/plain "cite"), checked 2026-12-15) allows personal or non-commercial use only; commercial use needs a UKCEH reseller agreement. The data may not be put on any internet site or passed to third parties, and must be deleted if the licence ends. Publications and reports based on it may be shared, including online. Derived products are allowed for non-commercial use if they cannot substitute for LCM and access to them is limited by a non-commercial licence, which bears on publishing RUI rasters or LSOA tables derived from LCM: [Can the RUI layers and LSOA summaries derived from LCM be published openly under the UKCEH licence, and in what form?]{open by="James Millington" email=james.millington@kcl.ac.uk} Every image of the data must carry "Data owned by UK Centre for Ecology & Hydrology, © Database Right/Copyright UKCEH", and research outputs must cite the dataset: Marston, C.G.; Morton, R.D.; O'Neil, A.W.; Rowland, C.S. (2024). Land Cover Map 2022 (25m rasterised land parcels, GB). NERC EDS Environmental Information Data Centre. https://doi.org/10.5285/c9449bf5-b8f6-4a1c-b3eb-0d70575cba39
+
+**Attribution for the OGL data.** ONS boundaries: "Source: Office for National Statistics licensed under the Open Government Licence v.3.0" and "Contains OS data © Crown copyright and database right [year]" ([ONS licences](https://www.ons.gov.uk/methodology/geography/licences "cite")). OS OpenData (OS Open Roads, and OS Open UPRN when used): "Contains OS data © Crown copyright and database right [year]" ([OS copyright acknowledgements](https://www.ordnancesurvey.co.uk/customers/public-sector/public-sector-licensing/copyright-acknowledgments "cite")). The London Datastore lists the LFB records under OGL v2.0, not v3.0.
+
 ## UKCEH Land Cover Map (LCM)
 
 A 25 m raster with the 21-class scheme (UKCEH 2021/2022 class codes). Band 1 is the class, band 2 the per-parcel probability (0-100) and band 3 the parcel purity (0-100); NoData is 0. Probability and purity are carried through to zone summaries as indicators of classification uncertainty. Phase 2 years: 2007, 2015, 2019 and 2022. Codes, names and provisional groups are listed in the [LCM class key](Data/LCM%20class%20key.md "id=01M8RF3ABE2Z9RF0SPZYD3F7N7").
@@ -56,7 +84,7 @@ Census 2021 and IMD profile who lives in each RUI sub-type (RQ3) and act as igni
 
 Candidate supporting data, not yet adopted:
 
-- [ONS Built Up Areas 2022](https://www.data.gov.uk/dataset/46fff29c-7836-4082-9495-99e87476d402/built-up-areas-december-2022-boundaries-gb-bgg "cite"): an alternative urban edge to LCM 20/21.
+- [ONS Built Up Areas 2022](https://www.data.gov.uk/dataset/46fff29c-7836-4082-9495-99e87476d402/built-up-areas-december-2022-boundaries-gb-bgg "cite"): an alternative urban edge to LCM 20/21. Downloaded 2026-12-15 to `data/Boundaries/BUA_2022_GB/` and used so far only in the roads diagnostic (see [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")).
 - OS Open Greenspace: a possible split of improved grassland into amenity and agricultural, kept as a sensitivity test.
 
 ## Fire incidents
