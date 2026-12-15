@@ -199,6 +199,43 @@ neighbourhood:
   # which also closes such gaps in rivers and NoData. false = gridDist / R
   # behaviour, kept for comparison.
   block_barrier_corners: true
+  # Major roads as their own land cover (decided 2026-12-15; wiki RUI
+  # definition / Major roads; ukrui.roads). LCM maps stretches of major
+  # road as built land, which become false settlements, false urban edge
+  # and join towns. Built cells on a selected road between settlements are
+  # relabelled road; settlements are then formed from the remaining built
+  # land. Road cells become ordinary passable "other" cells (not vegetation,
+  # not barrier); no non-built cell changes. Roads as barriers to surface
+  # spread are a separate rule, not built yet.
+  roads:
+    # false = settlements from LCM built land as before (R behaviour).
+    enabled: true
+    # OS Open Roads (OGL), one shapefile set per 100 km square, EPSG:27700;
+    # only the RoadLink centrelines are read. Release and download date on
+    # the wiki Data page.
+    tiles_dir: data/infrastructure/oproad_essh_gb/data
+    tile_pattern: "*_RoadLink.shp"
+    # Roads treated: class -> formOfWay values (null = every formOfWay).
+    # Motorways and A-road dual carriageways, the roads LCM maps as built;
+    # single carriageways are rarely mapped. Tunnels are always dropped.
+    selection:
+      Motorway: null
+      A Road: [Collapsed Dual Carriageway, Dual Carriageway, Slip Road]
+    # Road footprint: cells whose centre is within this many metres of a
+    # centreline. Only built cells in the footprint can become road. 25 m
+    # keeps A-road sections that LCM maps patchily.
+    footprint_half_width_m: 25
+    # A built footprint cell stays settlement if a closing (grow then shrink)
+    # of the non-road built land by this radius covers it, i.e. it lies in a
+    # gap of less than about twice this width with built land on both
+    # sides, or if it is in a hole of settlement made only of road cells.
+    closing_radius_m: 50
+    # Ribbons: a built patch touching the footprint with at least
+    # ribbon_share of its cells within ribbon_distance_m of a centreline
+    # becomes road (strips LCM maps beside the road). 90% within 50 m was the
+    # only rule tested that took road strips and left hamlets alone.
+    ribbon_distance_m: 50
+    ribbon_share: 0.9
   # Ember-producing vegetation sets (sweep), as lists of class groups.
   # PROVISIONAL: placeholders pending a literature check. LCM has no gorse or
   # scrub class: dense scrub (<5 m, >30% cover) is Broadleaved woodland by BAP

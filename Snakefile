@@ -42,7 +42,9 @@ from ukrui.config import LCM_CLASS_CODES, expand_composite_groups, load_run_conf
 from ukrui.outputs import git_commit, output_file
 from ukrui.focal import focal_radius_name
 from ukrui.patches import settlement_layer_name
-from ukrui.resources import clip_cells, composition_mem_mb, focal_mem_mb, layer_mem_mb, study_area_mem_mb
+import json
+
+from ukrui.resources import clip_cells, composition_mem_mb, focal_mem_mb, layer_mem_mb, roads_mem_mb, study_area_mem_mb
 
 CFG = load_run_config("config/config.yml", config.get("run"))
 RUN = CFG["run_name"]
@@ -67,6 +69,7 @@ CELLS = clip_cells(
 )
 LAYER_MB = layer_mem_mb(CELLS)
 FOCAL_MB = focal_mem_mb(CELLS)
+ROADS_MB = roads_mem_mb(CELLS)
 STUDY_AREA_MB = study_area_mem_mb(Path(CFG["study_area_path"]).stat().st_size)
 COMPOSITION_MB = composition_mem_mb(CELLS)
 # Zone selection reads the whole zones file (England LSOAs: 1.7 GB peak).
@@ -84,6 +87,14 @@ MIN_SETTLEMENT_HA = NB["min_settlement_ha"]
 ISLAND_SETTLEMENT_HA = NB["island_min_settlement_ha"]
 if not set(ISLAND_SETTLEMENT_HA) <= set(MIN_SETTLEMENT_HA):
     raise ValueError("island_min_settlement_ha must be a subset of min_settlement_ha.")
+
+# Major roads (config neighbourhood: roads, decided 2026-12-15): when enabled,
+# settlements form from the built land left after built road cells between
+# settlements are relabelled road (rule roads); otherwise from LCM built land.
+ROADS = NB["roads"]
+ROAD_TILES = sorted(Path(ROADS["tiles_dir"]).glob(ROADS["tile_pattern"])) if ROADS["enabled"] else []
+if ROADS["enabled"] and not ROAD_TILES:
+    raise FileNotFoundError(f"No {ROADS['tile_pattern']} files in {ROADS['tiles_dir']} (config roads.tiles_dir).")
 
 # Layers of each mask file, in R's band order: name -> class codes.
 MASK_SETS = {
@@ -108,6 +119,8 @@ FOCAL_MASKS = {
 # band is a single-layer file written by one rule (LAYER below).
 STACKS = {
     **{name: list(layers) for name, layers in MASK_SETS.items()},
+    # Built land split into settlement built land and major road.
+    **({"roads": ["built", "road"]} if ROADS["enabled"] else {}),
     "surface_distance_vegetation": COMPOSITES,
     "straight_distance_ember": EMBER_SETS,
     # Surface distance from settlement, read at vegetation cells (vegetation
@@ -315,9 +328,35 @@ rule straight_distance:
         "{STEP} straight-distance --target {input:q} --layer {wildcards.ember_set} --output {output:q} {TAG_ARGS}"
 
 
+rule roads:
+    input:
+        built=layer("masks_base", "built"),
+        tiles=ROAD_TILES,
+    output:
+        built=layer("roads", "built"),
+        road=layer("roads", "road"),
+    params:
+        tiles_dir=ROADS["tiles_dir"],
+        tile_pattern=ROADS["tile_pattern"],
+        selection=json.dumps(ROADS["selection"], sort_keys=True),
+        half_width_m=ROADS["footprint_half_width_m"],
+        closing_radius_m=ROADS["closing_radius_m"],
+        ribbon_distance_m=ROADS["ribbon_distance_m"],
+        ribbon_share=ROADS["ribbon_share"],
+    resources:
+        mem_mb=ROADS_MB,
+    benchmark:
+        benchmark("roads", "roads")
+    shell:
+        "{STEP} roads --built {input.built:q} --tiles-dir {params.tiles_dir:q} --tile-pattern {params.tile_pattern:q} "
+        "--selection {params.selection:q} --footprint-half-width-m {params.half_width_m} "
+        "--closing-radius-m {params.closing_radius_m} --ribbon-distance-m {params.ribbon_distance_m} "
+        "--ribbon-share {params.ribbon_share} --output {output.built:q} --road-output {output.road:q} {TAG_ARGS}"
+
+
 rule settlement:
     input:
-        layer("masks_base", "built"),
+        layer("roads", "built") if ROADS["enabled"] else layer("masks_base", "built"),
     output:
         layer("settlement_masks", "settlement_{min_ha}ha"),
     resources:

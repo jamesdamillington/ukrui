@@ -24,6 +24,7 @@ from ukrui.io import (
 )
 from ukrui.masks import LCM_NODATA, class_mask
 from ukrui.zonal import zone_composition
+from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint
 from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
 
 # Layer names in the study-area GeoPackage.
@@ -149,6 +150,29 @@ def focal_valid_fraction_step(mask_path: str | Path, radius_m: float, layer: str
     mask, grid = _read_layer(mask_path)
     fraction = focal_valid_fraction(mask, focal_window(radius_m, grid.cell_size))
     return write_bands(output, {layer: fraction}, grid, "float32", None, tags=tags)
+
+
+def roads_step(
+    built_path: str | Path, tiles_dir: str | Path, tile_pattern: str, selection: dict[str, list[str] | None],
+    footprint_half_width_m: float, closing_radius_m: float, ribbon_distance_m: float, ribbon_share: float,
+    built_output: str | Path, road_output: str | Path, tags: dict,
+) -> tuple[Path, Path]:
+    """Split the LCM built mask into settlement built land and road
+    (ukrui.roads.relabel_built()), reading the selected OS Open Roads
+    centrelines over the mask's extent. Writes both as uint8 masks
+    (1 / 0 / 255); settlements are then formed from the built output."""
+    built, grid = _read_layer(built_path)
+    # Grid bounds; read_road_links() keeps links that intersect them.
+    left, top = grid.transform.c, grid.transform.f
+    bounds = (left, top - grid.height * grid.cell_size, left + grid.width * grid.cell_size, top)
+    links = read_road_links(tiles_dir, bounds, selection, pattern=tile_pattern)
+    masks = relabel_built(
+        built, road_footprint(links, grid, footprint_half_width_m), centreline_distance(links, grid),
+        grid.cell_size, closing_radius_m, ribbon_distance_m, ribbon_share,
+    )
+    built_file = write_bands(built_output, {"built": masks["built"]}, grid, "uint8", MASK_NODATA, tags=tags)
+    road_file = write_bands(road_output, {"road": masks["road"]}, grid, "uint8", MASK_NODATA, tags=tags)
+    return built_file, road_file
 
 
 def settlement_step(built_path: str | Path, min_settlement_ha: float, layer: str, output: str | Path,

@@ -39,6 +39,14 @@ def focal_mem_mb(cells: int) -> int:
     return math.ceil(1500 + 24 * cells / 1e6)
 
 
+def roads_mem_mb(cells: int) -> int:
+    """Roads relabelling (ukrui.roads): 1.5 GB plus 40 bytes per cell, an
+    estimate, not yet measured. It holds the float64 centreline distance
+    and the EDT's int32 feature indices (16 bytes), int32 patch and hole
+    labels, the padded closing and several boolean masks."""
+    return math.ceil(1500 + 40 * cells / 1e6)
+
+
 def composition_mem_mb(cells: int) -> int:
     """Zone composition (exactextract reads the raster in blocks): 1 GB plus
     1.6 bytes per cell. Measured: London SE 0.6 GB, England 1.9 GB."""

@@ -219,3 +219,35 @@ def test_composition_step_equals_the_direct_call(tmp_path):
 
     expected = zone_composition(lcm, gpd.read_file(zones_path, layer="zones"), "LSOA21CD", codes, groups, composites)
     pd.testing.assert_frame_equal(pd.read_csv(path), expected, check_dtype=False)
+
+
+def test_roads_step_writes_relabelled_built_and_road_masks(tmp_path):
+    from shapely.geometry import LineString
+    from ukrui.pipeline import roads_step
+    from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint
+
+    # 6 x 12 grid: a motorway along row 2 through a strip of built land, with
+    # a built block (settlement) at the left end.
+    grid = Grid(12, 6, Affine(25, 0, 0, 0, -25, 150), CRS.from_epsg(27700))
+    built = np.zeros((6, 12), np.uint8)
+    built[1:4, :] = 1
+    built[0:6, 0:3] = 1
+    built[5, 11] = 255
+    built_path = write_bands(tmp_path / "built.tif", {"built": built}, grid, "uint8", 255)
+    tiles = tmp_path / "tiles"
+    tiles.mkdir()
+    gpd.GeoDataFrame({"class": ["Motorway"], "formOfWay": ["Collapsed Dual Carriageway"], "structure": [None]},
+                     geometry=[LineString([(0, 87.5), (300, 87.5)])], crs=27700).to_file(tiles / "TQ_RoadLink.shp")
+    selection = {"Motorway": None}
+
+    built_file, road_file = roads_step(built_path, tiles, "*_RoadLink.shp", selection, 25, 50, 50, 0.9,
+                                       tmp_path / "out_built.tif", tmp_path / "out_road.tif", TAGS)
+
+    links = read_road_links(tiles, (0, 0, 300, 150), selection)
+    expected = relabel_built(built, road_footprint(links, grid, 25), centreline_distance(links, grid), 25, 50, 50, 0.9)
+    name, out_built, _ = read_one(built_file)
+    assert name == "built"
+    np.testing.assert_array_equal(out_built, expected["built"])
+    np.testing.assert_array_equal(read_one(road_file)[1], expected["road"])
+    assert (expected["road"] == 1).sum() > 0  # the strip east of the block is road
+    assert out_built[5, 11] == 255

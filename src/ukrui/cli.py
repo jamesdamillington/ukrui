@@ -12,6 +12,7 @@ Raster-writing steps take --run and --commit for the provenance tags.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -104,6 +105,18 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--radius-m", type=float, required=True)
     sub.add_argument("--layer", required=True)
 
+    sub = step("roads", "split LCM built land into settlement built land and major road (--output is built)")
+    sub.add_argument("--built", type=Path, required=True, help="LCM built mask")
+    sub.add_argument("--tiles-dir", type=Path, required=True, help="folder of OS Open Roads RoadLink tiles")
+    sub.add_argument("--tile-pattern", default="*_RoadLink.shp")
+    sub.add_argument("--selection", type=json.loads, required=True,
+                     help='JSON: road class -> list of formOfWay values or null, e.g. {"Motorway": null}')
+    sub.add_argument("--footprint-half-width-m", type=float, required=True)
+    sub.add_argument("--closing-radius-m", type=float, required=True)
+    sub.add_argument("--ribbon-distance-m", type=float, required=True)
+    sub.add_argument("--ribbon-share", type=float, required=True)
+    sub.add_argument("--road-output", type=Path, required=True)
+
     sub = step("settlement", "settlement mask for one minimum size")
     sub.add_argument("--built", type=Path, required=True)
     sub.add_argument("--min-settlement-ha", type=float, required=True)
@@ -164,6 +177,10 @@ def main(argv: list[str] | None = None) -> Path:
         return pipeline.focal_share_step(args.mask, args.radius_m, args.layer, args.output, tags)
     if args.step == "focal-valid-fraction":
         return pipeline.focal_valid_fraction_step(args.mask, args.radius_m, args.layer, args.output, tags)
+    if args.step == "roads":
+        return pipeline.roads_step(args.built, args.tiles_dir, args.tile_pattern, args.selection,
+                                   args.footprint_half_width_m, args.closing_radius_m, args.ribbon_distance_m,
+                                   args.ribbon_share, args.output, args.road_output, tags)[0]
     if args.step == "settlement":
         return pipeline.settlement_step(args.built, args.min_settlement_ha, args.layer, args.output, tags)
     if args.step == "patches":

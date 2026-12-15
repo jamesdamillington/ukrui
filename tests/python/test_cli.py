@@ -130,3 +130,36 @@ def test_surface_distance_command_passes_the_nodata_barrier_switch(tmp_path):
     # Passable: 75 m straight across. Barrier: around through the bottom row.
     assert top_right_neighbour("--no-nodata-barrier") == pytest.approx(75)
     assert top_right_neighbour("--nodata-barrier") > 75
+
+
+def test_roads_command_parses_the_json_selection(tmp_path):
+    import geopandas as gpd
+    from affine import Affine
+    from rasterio.crs import CRS
+    from shapely.geometry import LineString
+    from ukrui.io import Grid, write_bands
+
+    # A row of built cells along a motorway, with no settlement: all road.
+    grid = Grid(8, 3, Affine(25, 0, 0, 0, -25, 75), CRS.from_epsg(27700))
+    built = np.zeros((3, 8), np.uint8)
+    built[1] = 1
+    built_path = write_bands(tmp_path / "built.tif", {"built": built}, grid, "uint8", 255)
+    gpd.GeoDataFrame({"class": ["A Road", "A Road"], "formOfWay": ["Dual Carriageway", "Single Carriageway"],
+                      "structure": [None, None]},
+                     geometry=[LineString([(0, 37.5), (200, 37.5)]), LineString([(0, 62.5), (200, 62.5)])],
+                     crs=27700).to_file(tmp_path / "TQ_RoadLink.shp")
+
+    def run(selection):
+        out = main(["roads", "--built", str(built_path), "--tiles-dir", str(tmp_path), "--selection", selection,
+                    "--footprint-half-width-m", "12", "--closing-radius-m", "50", "--ribbon-distance-m", "50",
+                    "--ribbon-share", "0.9", "--output", str(tmp_path / "b.tif"),
+                    "--road-output", str(tmp_path / "r.tif"), *TAGS])
+        return read_bands(out)[0]["built"], read_bands(tmp_path / "r.tif")[0]["road"]
+
+    built_out, road = run('{"A Road": ["Dual Carriageway"]}')
+    assert road[1].tolist() == [1] * 8 and built_out[1].sum() == 0
+    # Single carriageways only: the link on row 0 is 25 m away, so row 1 is a
+    # ribbon of it. Motorways only: no link selected, so row 1 stays built.
+    assert run('{"A Road": ["Single Carriageway"]}')[1][1].tolist() == [1] * 8
+    built_out, road = run('{"Motorway": null}')
+    assert road.sum() == 0 and built_out[1].tolist() == [1] * 8

@@ -181,3 +181,14 @@ def test_the_project_config_neighbourhood_settings_are_consistent():
     assert hood["max_surface_distance_m"] >= max(hood["reach_distance_m"])
     assert isinstance(hood["nodata_barrier"], bool)
     assert isinstance(hood["block_barrier_corners"], bool)
+
+
+def test_the_project_config_roads_settings_are_complete():
+    roads = load_run_config(PROJECT_CONFIG)["neighbourhood"]["roads"]
+
+    assert isinstance(roads["enabled"], bool)
+    assert set(roads["selection"]) <= {"Motorway", "A Road", "B Road", "Minor Road", "Local Road", "Unclassified",
+                                       "Not Classified", "Unknown"}
+    assert all(forms is None or isinstance(forms, list) for forms in roads["selection"].values())
+    assert roads["footprint_half_width_m"] > 0 and roads["closing_radius_m"] > 0
+    assert 0 < roads["ribbon_share"] <= 1
