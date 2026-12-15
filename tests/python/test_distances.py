@@ -132,18 +132,62 @@ def test_surface_distance_is_inf_for_valid_cells_enclosed_by_water():
     assert surface[1, 2] == np.inf
 
 
-def test_surface_distance_uses_the_8_direction_path_metric_and_cuts_barrier_corners():
-    # Matches terra::gridDist on the same grid (checked 2026-12-14): the
-    # centre is reached diagonally between two water cells touching at a
-    # corner, and two across one up is 25 + 25 * sqrt(2), not hypot(50, 25).
+def test_surface_distance_uses_the_8_direction_path_metric_and_can_cut_barrier_corners():
+    # With block_corners=False this matches terra::gridDist on the same grid
+    # (checked 2026-12-14): the centre is reached diagonally between two
+    # water cells touching at a corner, and two across one up is
+    # 25 + 25 * sqrt(2), not hypot(50, 25).
     classes = np.array([[1, 13, 20], [13, 20, 20], [20, 20, 20]])
 
-    surface = surface_distance(mask_of(classes, [1]), mask_of(classes, [13]), CELL, CAP)
+    surface = surface_distance(mask_of(classes, [1]), mask_of(classes, [13]), CELL, CAP, block_corners=False)
 
     np.testing.assert_allclose(
         surface,
         [[0, np.inf, 2 * DIAG], [np.inf, DIAG, DIAG + CELL], [2 * DIAG, DIAG + CELL, 2 * DIAG]],
         rtol=1e-6,
+    )
+
+
+def test_surface_distance_blocks_barrier_corners_by_default():
+    # Same grid: the only way out of the vegetation cell is the diagonal
+    # between two water cells touching at a corner, which is now refused.
+    classes = np.array([[1, 13, 20], [13, 20, 20], [20, 20, 20]])
+
+    surface = surface_distance(mask_of(classes, [1]), mask_of(classes, [13]), CELL, CAP)
+
+    assert surface[0, 0] == 0
+    assert np.isinf(surface[classes != 1]).all()
+
+
+def test_a_one_cell_diagonal_barrier_line_seals_only_when_corners_are_blocked():
+    # Vegetation in the top-left corner; a water line one cell wide runs
+    # diagonally from bottom-left to top-right, its cells touching only at
+    # corners (like a rasterised road centreline).
+    classes = np.full((5, 5), 20)
+    classes[0, 0] = 1
+    for i in range(5):
+        classes[4 - i, i] = 13
+    vegetation, water = mask_of(classes, [1]), mask_of(classes, [13])
+    beyond = np.add.outer(np.arange(5), np.arange(5)) > 4  # cells past the line
+
+    sealed = surface_distance(vegetation, water, CELL, CAP)
+    leaky = surface_distance(vegetation, water, CELL, CAP, block_corners=False)
+
+    assert np.isinf(sealed[beyond]).all()
+    assert np.isfinite(leaky[beyond]).all()
+    # Cells on the vegetation side are unaffected.
+    near = np.add.outer(np.arange(5), np.arange(5)) < 4
+    np.testing.assert_array_equal(sealed[near], leaky[near])
+
+
+def test_blocking_corners_changes_nothing_where_barriers_share_sides():
+    # Water column with a gap: every barrier cell touches the next along a
+    # side, so there is no corner to squeeze through.
+    vegetation, water = mask_of(WATER_WITH_GAP, [1]), mask_of(WATER_WITH_GAP, [13])
+
+    np.testing.assert_array_equal(
+        surface_distance(vegetation, water, CELL, CAP, block_corners=True),
+        surface_distance(vegetation, water, CELL, CAP, block_corners=False),
     )
 
 

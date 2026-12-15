@@ -38,15 +38,19 @@ def _borders_open_cell(is_target, is_barrier, row, col):
 
 
 @numba.njit(cache=True)
-def _capped_path_distance(is_target, is_barrier, cell_size, max_distance):
+def _capped_path_distance(is_target, is_barrier, cell_size, max_distance, block_corners):
     """Shortest 8-direction path length from each cell to the nearest target,
     up to max_distance (multi-source Dijkstra).
 
     Steps cost cell_size along rows and columns and cell_size * sqrt(2)
     diagonally, as in terra::gridDist, so on open ground distances
     overestimate straight-line distance by up to about 8% (accepted,
-    2026-12-01). Paths never enter barrier cells, but, as in gridDist, may
-    step diagonally between two barrier cells that touch only at a corner.
+    2026-12-01). Paths never enter barrier cells. With block_corners, a
+    diagonal step is also refused when both cells beside it (sharing its
+    row or its column) are barrier, so a barrier line one cell wide whose
+    cells touch only at corners still seals (decided 2026-12-15, for
+    one-cell road barriers). Without it, paths may squeeze between such
+    cells, as in gridDist.
 
     Returns float64 distances: 0 on targets, Inf where no target is within
     max_distance (including barrier cells).
@@ -80,6 +84,9 @@ def _capped_path_distance(is_target, is_barrier, cell_size, max_distance):
                 r, c = row + d_row, col + d_col
                 if r < 0 or r >= height or c < 0 or c >= width or is_barrier[r, c]:
                     continue
+                if block_corners and d_row != 0 and d_col != 0 and is_barrier[row + d_row, col] \
+                        and is_barrier[row, col + d_col]:
+                    continue  # squeezing between two barrier cells that touch at a corner
                 new_dist = dist + (diagonal if d_row != 0 and d_col != 0 else cell_size)
                 if new_dist <= max_distance and new_dist < distance[r, c]:
                     distance[r, c] = new_dist
@@ -89,7 +96,7 @@ def _capped_path_distance(is_target, is_barrier, cell_size, max_distance):
 
 def surface_distance(
     target_mask: np.ndarray, barrier_mask: np.ndarray, cell_size: float, max_distance: float,
-    nodata_barrier: bool = True,
+    nodata_barrier: bool = True, block_corners: bool = True,
 ) -> np.ndarray:
     """Distance from each valid cell to the nearest target cell, travelling
     around barrier cells (surface spread: fire on the ground cannot cross
@@ -107,6 +114,10 @@ def surface_distance(
             estuary, which otherwise opened false routes (Southend Pier
             reached saltmarsh 7.1 km away across NoData). If False, NoData is
             passable, as in R's terra::gridDist; kept for comparison.
+        block_corners: if True (decided 2026-12-15, config
+            block_barrier_corners), paths may not step diagonally between
+            two barrier cells (NoData included, if nodata_barrier) that
+            touch only at a corner. If False, they may, as in gridDist.
 
     Returns:
         float32 distances in metres; NaN on NoData; Inf on barrier cells,
@@ -121,7 +132,7 @@ def surface_distance(
         # raster's NoData. Rows/columns beyond the raster edge are already
         # impassable in the path search.
         is_barrier |= target_mask == MASK_NODATA
-    distance = _capped_path_distance(is_target, is_barrier, float(cell_size), float(max_distance))
+    distance = _capped_path_distance(is_target, is_barrier, float(cell_size), float(max_distance), block_corners)
     distance = distance.astype(np.float32)
     distance[target_mask == MASK_NODATA] = np.nan
     return distance
@@ -150,11 +161,11 @@ def straight_distance(target_mask: np.ndarray, cell_size: float) -> np.ndarray:
 
 def surface_distances(
     target_masks: dict[str, np.ndarray], barrier_mask: np.ndarray, cell_size: float, max_distance: float,
-    nodata_barrier: bool = True,
+    nodata_barrier: bool = True, block_corners: bool = True,
 ) -> dict[str, np.ndarray]:
     """Surface distance to each named target mask, around the same barriers."""
     return {
-        name: surface_distance(mask, barrier_mask, cell_size, max_distance, nodata_barrier)
+        name: surface_distance(mask, barrier_mask, cell_size, max_distance, nodata_barrier, block_corners)
         for name, mask in target_masks.items()
     }
 

@@ -123,7 +123,7 @@ def test_surface_distance_command_passes_the_nodata_barrier_switch(tmp_path):
 
     def top_right_neighbour(switch):
         out = main(["surface-distance", "--target", str(veg), "--barrier", str(water), "--max-distance-m", "2500",
-                    switch, "--layer", "veg", "--output", str(tmp_path / f"{switch}.tif"), *TAGS])
+                    switch, "--block-barrier-corners", "--layer", "veg", "--output", str(tmp_path / f"{switch}.tif"), *TAGS])
         bands, _ = read_bands(out)
         return bands["veg"][0, 3]
 

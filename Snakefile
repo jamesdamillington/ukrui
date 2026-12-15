@@ -271,13 +271,15 @@ rule surface_distance:
     params:
         max_distance_m=NB["max_surface_distance_m"],
         nodata_barrier="--nodata-barrier" if NB["nodata_barrier"] else "--no-nodata-barrier",
+        block_corners="--block-barrier-corners" if NB["block_barrier_corners"] else "--no-block-barrier-corners",
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("surface_distance", "{composite}")
     shell:
         "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
-        "--max-distance-m {params.max_distance_m} {params.nodata_barrier} --layer {wildcards.composite} --output {output:q} {TAG_ARGS}"
+        "--max-distance-m {params.max_distance_m} {params.nodata_barrier} {params.block_corners} "
+        "--layer {wildcards.composite} --output {output:q} {TAG_ARGS}"
 
 
 rule surface_distance_settlement:
@@ -289,13 +291,14 @@ rule surface_distance_settlement:
     params:
         max_distance_m=NB["max_surface_distance_m"],
         nodata_barrier="--nodata-barrier" if NB["nodata_barrier"] else "--no-nodata-barrier",
+        block_corners="--block-barrier-corners" if NB["block_barrier_corners"] else "--no-block-barrier-corners",
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("surface_distance_settlement", "{min_ha}ha")
     shell:
         "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
-        "--max-distance-m {params.max_distance_m} {params.nodata_barrier} --layer settlement_{wildcards.min_ha}ha --output {output:q} "
+        "--max-distance-m {params.max_distance_m} {params.nodata_barrier} {params.block_corners} --layer settlement_{wildcards.min_ha}ha --output {output:q} "
         "{TAG_ARGS}"
 
 

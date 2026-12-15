@@ -180,3 +180,4 @@ def test_the_project_config_neighbourhood_settings_are_consistent():
     assert set(hood["island_min_settlement_ha"]) <= set(hood["min_settlement_ha"])
     assert hood["max_surface_distance_m"] >= max(hood["reach_distance_m"])
     assert isinstance(hood["nodata_barrier"], bool)
+    assert isinstance(hood["block_barrier_corners"], bool)

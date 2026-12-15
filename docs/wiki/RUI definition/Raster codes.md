@@ -34,7 +34,7 @@ flowchart TD
   ST --> OUT
 ```
 
-- **`surface_distance()`** searches outwards from every target cell at once (a multi-source shortest-path search), stepping 25 m along rows and columns and 25 m x √2 diagonally, as `terra::gridDist` did. It never enters a barrier cell, nor a NoData cell when config `nodata_barrier` is true (the default since 2026-12-15; R's `gridDist` passed through NoData). Cells it does not reach within the cap (2,500 m, config `max_surface_distance_m`), barrier cells and cells cut off by barriers are Inf; NoData cells are then set to NaN.
+- **`surface_distance()`** searches outwards from every target cell at once (a multi-source shortest-path search), stepping 25 m along rows and columns and 25 m x √2 diagonally, as `terra::gridDist` did. It never enters a barrier cell, nor a NoData cell when config `nodata_barrier` is true (the default since 2026-12-15; R's `gridDist` passed through NoData). Since 2026-12-15 it also refuses a diagonal step between two barrier cells that touch only at a corner (config `block_barrier_corners`), so a barrier line one cell wide seals; `gridDist` allowed such steps. On London SE this changed 0.005-0.13% of valid cells per surface-distance layer, all to longer distances, and moved 261-743 cells per layer across the 100 m reach threshold. Cells it does not reach within the cap (2,500 m, config `max_surface_distance_m`), barrier cells and cells cut off by barriers are Inf; NoData cells are then set to NaN.
 - **`straight_distance()`** is the exact Euclidean distance transform (`scipy.ndimage.distance_transform_edt`), measured straight across NoData and barriers; NoData cells are then set to NaN. If a mask has no target cell, every valid cell is Inf.
 
 ## Worked example

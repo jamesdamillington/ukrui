@@ -192,6 +192,13 @@ neighbourhood:
   # Barrier masks still code NoData as NoData (255) and distance layers as
   # NaN; only the path search treats it as impassable. false = R behaviour.
   nodata_barrier: true
+  # Whether surface spread may squeeze diagonally between two barrier cells
+  # (NoData included, if nodata_barrier) that touch only at a corner
+  # (decided 2026-12-15). true = no: a barrier one cell wide seals even where
+  # its cells meet only at corners, which one-cell road barriers need, and
+  # which also closes such gaps in rivers and NoData. false = gridDist / R
+  # behaviour, kept for comparison.
+  block_barrier_corners: true
   # Ember-producing vegetation sets (sweep), as lists of class groups.
   # PROVISIONAL: placeholders pending a literature check. LCM has no gorse or
   # scrub class: dense scrub (<5 m, >30% cover) is Broadleaved woodland by BAP

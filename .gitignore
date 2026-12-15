@@ -74,3 +74,6 @@ __pycache__/
 
 # Snakemake run metadata and logs
 .snakemake/
+
+# Literature notes kept out of the repo for now
+docs/research/intermix_conduits.md
