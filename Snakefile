@@ -270,13 +270,14 @@ rule surface_distance:
         layer("surface_distance_vegetation", "{composite}"),
     params:
         max_distance_m=NB["max_surface_distance_m"],
+        nodata_barrier="--nodata-barrier" if NB["nodata_barrier"] else "--no-nodata-barrier",
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("surface_distance", "{composite}")
     shell:
         "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
-        "--max-distance-m {params.max_distance_m} --layer {wildcards.composite} --output {output:q} {TAG_ARGS}"
+        "--max-distance-m {params.max_distance_m} {params.nodata_barrier} --layer {wildcards.composite} --output {output:q} {TAG_ARGS}"
 
 
 rule surface_distance_settlement:
@@ -287,13 +288,14 @@ rule surface_distance_settlement:
         layer("surface_distance_settlement", "settlement_{min_ha}ha"),
     params:
         max_distance_m=NB["max_surface_distance_m"],
+        nodata_barrier="--nodata-barrier" if NB["nodata_barrier"] else "--no-nodata-barrier",
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("surface_distance_settlement", "{min_ha}ha")
     shell:
         "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
-        "--max-distance-m {params.max_distance_m} --layer settlement_{wildcards.min_ha}ha --output {output:q} "
+        "--max-distance-m {params.max_distance_m} {params.nodata_barrier} --layer settlement_{wildcards.min_ha}ha --output {output:q} "
         "{TAG_ARGS}"
 
 

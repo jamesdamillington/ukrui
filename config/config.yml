@@ -183,10 +183,15 @@ neighbourhood:
   # water and all rock and sediment classes (12, 15-18), which carry no
   # fire. Caveat: supralittoral sediment (16) includes sand dunes and inland
   # rock (12) includes quarries and spoil, both of which can carry some
-  # vegetation. NoData is not a barrier for now; it becomes one once the 5 km
-  # buffered clip exists (decided 2026-12-02), because unmapped estuary
-  # currently lets Southend Pier route 7.1 km through NoData to saltmarsh.
+  # vegetation. NoData is handled by nodata_barrier, not here.
   barrier_groups: [water, bare_coastal]
+  # Whether NoData cells are a barrier to surface spread (decided 2026-12-02,
+  # applied 2026-12-15 once the 5 km buffered clip existed). Within the
+  # buffered clip, NoData is mostly sea and unmapped estuary; as passable
+  # cells they let Southend Pier route 7.1 km through NoData to saltmarsh.
+  # Barrier masks still code NoData as NoData (255) and distance layers as
+  # NaN; only the path search treats it as impassable. false = R behaviour.
+  nodata_barrier: true
   # Ember-producing vegetation sets (sweep), as lists of class groups.
   # PROVISIONAL: placeholders pending a literature check. LCM has no gorse or
   # scrub class: dense scrub (<5 m, >30% cover) is Broadleaved woodland by BAP

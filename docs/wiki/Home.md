@@ -25,7 +25,7 @@ A record of methods decisions and open questions for a solo research project on 
   - focal shares of the vegetation composites and of LCM Urban.
 - **Run times.** London SE runs in about 2 minutes on the laptop and England in about 12 minutes on a local workstation (64 GB). No England job needs more than 13.2 GB, so tiling looks unnecessary; it will be confirmed once the remaining steps are built ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")).
 - **Next:**
-  - NoData as a barrier, and major roads masked out of built land, landed together before any England production run;
+  - major roads masked out of built land (NoData became a barrier on 2026-12-15), before any England production run;
   - then zone summaries, sub-type classification and validation against fire data.
 - **External input.** The Forestry Commission's UK Wildfire 2026 slides sketch the four RUI sub-types and ask for flexible, qualitative definitions. A fuller reply from Rob Gazzard is awaited ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")).
 

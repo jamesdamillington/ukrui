@@ -6,6 +6,8 @@ Codes in the outputs (float32), as in R (decided 2026-12-01):
     NaN  NoData, and nothing else;
     Inf  a valid cell no target reaches: barrier cells themselves, cells cut
          off by barriers, and (surface distance only) cells beyond the cap.
+NoData stays NaN even when it acts as a barrier to surface spread
+(nodata_barrier), so the two can still be told apart.
 Inf keeps a rule such as "distance <= d" False rather than undefined, so
 combined reach rules stay True/False on every valid cell.
 
@@ -86,19 +88,25 @@ def _capped_path_distance(is_target, is_barrier, cell_size, max_distance):
 
 
 def surface_distance(
-    target_mask: np.ndarray, barrier_mask: np.ndarray, cell_size: float, max_distance: float
+    target_mask: np.ndarray, barrier_mask: np.ndarray, cell_size: float, max_distance: float,
+    nodata_barrier: bool = True,
 ) -> np.ndarray:
     """Distance from each valid cell to the nearest target cell, travelling
     around barrier cells (surface spread: fire on the ground cannot cross
     water, rock or bare sediment), up to max_distance.
 
-    NoData cells are passable: NoData is not evidence of a barrier. A cell
-    that is both target and barrier counts as target.
+    A cell that is both target and barrier counts as target.
 
     Args:
         target_mask, barrier_mask: uint8 masks (1 / 0 / 255) on one grid.
         cell_size: cell width in metres (square cells).
         max_distance: cap in metres (config max_surface_distance_m).
+        nodata_barrier: if True (decided 2026-12-02, config nodata_barrier),
+            paths may not enter NoData cells of target_mask. With the
+            buffered clip, remaining NoData is mostly sea and unmapped
+            estuary, which otherwise opened false routes (Southend Pier
+            reached saltmarsh 7.1 km away across NoData). If False, NoData is
+            passable, as in R's terra::gridDist; kept for comparison.
 
     Returns:
         float32 distances in metres; NaN on NoData; Inf on barrier cells,
@@ -108,6 +116,11 @@ def surface_distance(
         raise ValueError("target_mask and barrier_mask must share the same grid.")
     is_target = target_mask == 1
     is_barrier = (barrier_mask == 1) & ~is_target
+    if nodata_barrier:
+        # All masks come from one LCM raster, so target_mask's NoData is the
+        # raster's NoData. Rows/columns beyond the raster edge are already
+        # impassable in the path search.
+        is_barrier |= target_mask == MASK_NODATA
     distance = _capped_path_distance(is_target, is_barrier, float(cell_size), float(max_distance))
     distance = distance.astype(np.float32)
     distance[target_mask == MASK_NODATA] = np.nan
@@ -136,11 +149,12 @@ def straight_distance(target_mask: np.ndarray, cell_size: float) -> np.ndarray:
 
 
 def surface_distances(
-    target_masks: dict[str, np.ndarray], barrier_mask: np.ndarray, cell_size: float, max_distance: float
+    target_masks: dict[str, np.ndarray], barrier_mask: np.ndarray, cell_size: float, max_distance: float,
+    nodata_barrier: bool = True,
 ) -> dict[str, np.ndarray]:
     """Surface distance to each named target mask, around the same barriers."""
     return {
-        name: surface_distance(mask, barrier_mask, cell_size, max_distance)
+        name: surface_distance(mask, barrier_mask, cell_size, max_distance, nodata_barrier)
         for name, mask in target_masks.items()
     }
 

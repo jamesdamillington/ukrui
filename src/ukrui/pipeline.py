@@ -107,14 +107,15 @@ def _read_layer(path: str | Path):
 
 def surface_distance_step(
     target_path: str | Path, barrier_path: str | Path, max_distance_m: float, layer: str, output: str | Path,
-    tags: dict,
+    tags: dict, nodata_barrier: bool = True,
 ) -> Path:
     """Surface-spread distance to one target mask (e.g. a vegetation
-    composite) around barriers, capped at max_distance_m."""
+    composite) around barriers (and NoData, if nodata_barrier), capped at
+    max_distance_m."""
     target, target_grid = _read_layer(target_path)
     barrier, barrier_grid = _read_layer(barrier_path)
     grid = check_same_grid(target_grid, barrier_grid)
-    distance = surface_distance(target, barrier, grid.cell_size, max_distance_m)
+    distance = surface_distance(target, barrier, grid.cell_size, max_distance_m, nodata_barrier)
     return write_bands(output, {layer: distance}, grid, "float32", None, tags=tags)
 
 

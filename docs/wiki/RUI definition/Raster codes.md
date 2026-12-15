@@ -28,13 +28,13 @@ Positive numbers in a distance layer are metres to the nearest target. Masks are
 flowchart TD
   LCM["LCM class band<br/>codes 1-21, NoData = 0"] --> CM["class_mask()"]
   CM --> M["Masks<br/>1 = in set, 0 = other valid, 255 = NoData"]
-  M --> SD["surface_distance()<br/>paths around barrier cells, NoData passable,<br/>capped at max_surface_distance_m"]
+  M --> SD["surface_distance()<br/>paths around barrier and NoData cells,<br/>capped at max_surface_distance_m"]
   M --> ST["straight_distance()<br/>exact Euclidean, ignores barriers and NoData"]
   SD --> OUT["Distance layer<br/>metres; Inf = not reached; NaN = NoData only"]
   ST --> OUT
 ```
 
-- **`surface_distance()`** searches outwards from every target cell at once (a multi-source shortest-path search), stepping 25 m along rows and columns and 25 m x √2 diagonally, as `terra::gridDist` did. It never enters a barrier cell and passes through NoData. Cells it does not reach within the cap (2,500 m, config `max_surface_distance_m`), barrier cells and cells cut off by barriers are Inf; NoData cells are then set to NaN.
+- **`surface_distance()`** searches outwards from every target cell at once (a multi-source shortest-path search), stepping 25 m along rows and columns and 25 m x √2 diagonally, as `terra::gridDist` did. It never enters a barrier cell, nor a NoData cell when config `nodata_barrier` is true (the default since 2026-12-15; R's `gridDist` passed through NoData). Cells it does not reach within the cap (2,500 m, config `max_surface_distance_m`), barrier cells and cells cut off by barriers are Inf; NoData cells are then set to NaN.
 - **`straight_distance()`** is the exact Euclidean distance transform (`scipy.ndimage.distance_transform_edt`), measured straight across NoData and barriers; NoData cells are then set to NaN. If a mask has no target cell, every valid cell is Inf.
 
 ## Worked example
@@ -61,7 +61,7 @@ One row of six 25 m cells, run through the mask and distance functions (first wi
 
 - C is water, so surface spread cannot enter it (Inf), but embers can cross it (50 m).
 - D and F are valid cells that surface spread cannot reach in this one-row strip, because water blocks the only route, so they are Inf, not NoData.
-- E is NoData. Surface spread may pass through it, yet it comes out NoData in both layers, because NoData in an output means NoData only. This will change now that the 5 km buffered clip exists: NoData is to become a barrier to surface spread, while the outputs keep NoData for NoData ([RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), decided 2026-12-02).
+- E is NoData, and comes out NoData in both layers, because NoData in an output means NoData only. Since 2026-12-15 surface spread may not pass through it (config `nodata_barrier`); straight-line distance still measures across it. Before that, NoData was passable ([RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), decided 2026-12-02).
 
 ## Why Inf and not NoData
 

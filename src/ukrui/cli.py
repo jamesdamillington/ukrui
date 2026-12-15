@@ -84,6 +84,8 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--target", type=Path, required=True)
     sub.add_argument("--barrier", type=Path, required=True)
     sub.add_argument("--max-distance-m", type=float, required=True)
+    # --nodata-barrier / --no-nodata-barrier (config nodata_barrier).
+    sub.add_argument("--nodata-barrier", action=argparse.BooleanOptionalAction, required=True)
     sub.add_argument("--layer", required=True)
 
     sub = step("straight-distance", "straight-line distance to one mask")
@@ -152,7 +154,7 @@ def main(argv: list[str] | None = None) -> Path:
                                          dict(args.composites), args.output)
     if args.step == "surface-distance":
         return pipeline.surface_distance_step(args.target, args.barrier, args.max_distance_m, args.layer,
-                                              args.output, tags)
+                                              args.output, tags, nodata_barrier=args.nodata_barrier)
     if args.step == "straight-distance":
         return pipeline.straight_distance_step(args.target, args.layer, args.output, tags)
     if args.step == "focal-share":

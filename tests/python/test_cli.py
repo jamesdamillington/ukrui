@@ -100,3 +100,33 @@ def test_edge_command_writes_sides_and_largest_patch(tmp_path):
     assert sides_bands["veg__built"][2, 2] == 1
     # The vegetation (classes 1 and 4) is one 8-cell patch: 0.5 ha.
     assert largest_bands["veg__built"][2, 2] == pytest.approx(0.5)
+
+
+def test_surface_distance_command_passes_the_nodata_barrier_switch(tmp_path):
+    from affine import Affine
+    from rasterio.crs import CRS
+    from ukrui.io import Grid, write_bands
+
+    # Vegetation in the left column, NoData in the middle column except the
+    # bottom row, built land elsewhere.
+    classes = np.array([
+        [1, 20, 0, 20, 20],
+        [1, 20, 0, 20, 20],
+        [1, 20, 20, 20, 20],
+    ], dtype=np.uint8)
+    grid = Grid(5, 3, Affine(25, 0, 0, 0, -25, 75), CRS.from_epsg(27700))
+    lcm = write_bands(tmp_path / "lcm.tif", {"class": classes, "probability": classes, "purity": classes},
+                      grid, "uint8", 0)
+    veg, water = tmp_path / "veg.tif", tmp_path / "water.tif"
+    main(["mask", "--lcm", str(lcm), "--codes", "1", "--layer", "veg", "--output", str(veg), *TAGS])
+    main(["mask", "--lcm", str(lcm), "--codes", "13", "--layer", "water", "--output", str(water), *TAGS])
+
+    def top_right_neighbour(switch):
+        out = main(["surface-distance", "--target", str(veg), "--barrier", str(water), "--max-distance-m", "2500",
+                    switch, "--layer", "veg", "--output", str(tmp_path / f"{switch}.tif"), *TAGS])
+        bands, _ = read_bands(out)
+        return bands["veg"][0, 3]
+
+    # Passable: 75 m straight across. Barrier: around through the bottom row.
+    assert top_right_neighbour("--no-nodata-barrier") == pytest.approx(75)
+    assert top_right_neighbour("--nodata-barrier") > 75

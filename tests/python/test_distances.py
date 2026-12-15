@@ -77,15 +77,51 @@ def test_surface_distance_routes_around_water_that_straight_distance_crosses():
     np.testing.assert_allclose(surface[2], straight[2])
 
 
-def test_surface_distance_treats_nodata_as_passable_not_as_a_barrier():
+def test_surface_distance_routes_around_nodata_when_it_is_a_barrier():
     # Same layout, but the water column is NoData and there is no water.
     classes = np.where(WATER_WITH_GAP == 13, 0, WATER_WITH_GAP)
+    vegetation = mask_of(classes, [1])
+    water = mask_of(classes, [13])
 
-    surface = surface_distance(mask_of(classes, [1]), mask_of(classes, [13]), CELL, CAP)
+    surface = surface_distance(vegetation, water, CELL, CAP, nodata_barrier=True)
+    reference = surface_distance(mask_of(WATER_WITH_GAP, [1]), mask_of(WATER_WITH_GAP, [13]), CELL, CAP)
+
+    # Routes match those around the equivalent water column ...
+    valid = classes != 0
+    np.testing.assert_array_equal(surface[valid], reference[valid])
+    # ... but NoData cells stay NaN, not Inf, so they remain distinguishable.
+    assert np.isnan(surface[:2, 2]).all()
+
+
+def test_surface_distance_is_the_default_nodata_barrier():
+    classes = np.where(WATER_WITH_GAP == 13, 0, WATER_WITH_GAP)
+    vegetation, water = mask_of(classes, [1]), mask_of(classes, [13])
+
+    np.testing.assert_array_equal(
+        surface_distance(vegetation, water, CELL, CAP),
+        surface_distance(vegetation, water, CELL, CAP, nodata_barrier=True),
+    )
+
+
+def test_surface_distance_treats_nodata_as_passable_when_not_a_barrier():
+    classes = np.where(WATER_WITH_GAP == 13, 0, WATER_WITH_GAP)
+
+    surface = surface_distance(mask_of(classes, [1]), mask_of(classes, [13]), CELL, CAP, nodata_barrier=False)
 
     # Straight across the NoData strip along the top row: 3 cells of 25 m.
     assert surface[0, 3] == 75
     assert np.isnan(surface[:2, 2]).all()
+
+
+def test_surface_distance_is_inf_for_valid_cells_enclosed_by_nodata_barrier():
+    # A built cell ringed by NoData (e.g. a pier end surrounded by unmapped sea).
+    classes = np.array([[1, 0, 0, 0], [1, 0, 20, 0], [1, 0, 0, 0]])
+
+    blocked = surface_distance(mask_of(classes, [1]), mask_of(classes, [13]), CELL, CAP, nodata_barrier=True)
+    open_ = surface_distance(mask_of(classes, [1]), mask_of(classes, [13]), CELL, CAP, nodata_barrier=False)
+
+    assert blocked[1, 2] == np.inf
+    assert open_[1, 2] == 50
 
 
 def test_surface_distance_is_inf_for_valid_cells_enclosed_by_water():
