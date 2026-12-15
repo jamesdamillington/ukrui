@@ -6,7 +6,37 @@ summary: Separating major roads from settlement (within vs between), roads as su
 paths:
   - analysis/roads_diagnostic.py
 ---
-How motorways and dual carriageways are separated from settlement, and whether they stop surface fire. Work in progress since 2026-12-15: two decisions are made, the rules are still being tested with `analysis/roads_diagnostic.py` on london_se_rui_2022. Road data: OS Open Roads ([Data](../Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")).
+How motorways and dual carriageways are separated from settlement, and whether they stop surface fire. Work in progress since 2026-12-15: the motorway rules below are settled or chosen for testing; dual carriageways and the barrier details are still open. Tested with `analysis/roads_diagnostic.py` and `analysis/roads_ribbons.py` on london_se_rui_2022. Road data: OS Open Roads ([Data](../Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")).
+
+## Motorway rules in brief
+
+A plain-language summary (agreed with James, 2026-12-15); the decisions, evidence and open questions are in the sections below.
+
+**1. Which cells are motorway.** Any built cell whose centre lies within 25 m of a motorway centreline in OS Open Roads is a motorway cell. That covers all motorway types (main carriageway, slip roads, roundabouts); tunnels are left out. Cells LCM maps as grass or trees along the motorway are left as they are. *(Setting: 25 m, chosen by James from a QGIS check.)*
+
+**2. Motorway inside a town stays town.** A motorway cell stays part of the settlement if it lies in a gap between built-up areas narrower than about 100 m. The test (a morphological closing) works on the built land other than the road, in two steps:
+
+- **Grow:** every built-up area is expanded outwards by 50 m in all directions. Where two built-up areas face each other across a gap of less than about 100 m, the expanded areas meet and the gap fills in.
+- **Shrink:** everything is shrunk back by 50 m. Open edges return to where they were. A filled gap stays filled, because it is now inside the built area rather than at its edge.
+
+Motorway cells inside a filled gap count as within the settlement. This test never turns non-built cells into built ones; a motorway kept as settlement only joins the town where built land touches it. In practice:
+
+- **Motorway through a town:** houses on both sides, closer than about 100 m. The gap fills, so the motorway stays part of the town and doesn't split it.
+- **Motorway along a town's edge:** houses on one side, fields on the other. Nothing on the far side to meet, so no fill: the motorway becomes road, and the town's edge stays at its houses.
+- **Motorway through countryside:** no built land nearby, so it becomes road.
+- **Two towns less than about 100 m apart with only a motorway between them:** the gap fills, so they join into one settlement. 100 m is narrow enough that this seems acceptable.
+- **Where a town's edge wraps around the motorway** (an L-shape or a bay), motorway cells inside the corner can also fill in, because the town lies on more than one side of them.
+- **Verges between the motorway and the houses on both sides:** LCM already shows the town parted by non-built land, so the motorway cells kept as settlement form their own thin patch, which rule 4 then relabels as road.
+
+*(Setting: 50 m radius, chosen by James from a QGIS check; 100 m tested worse on motorways.)*
+
+**3. Motorway between towns becomes road.** Every other motorway cell is relabelled as road: no longer settlement, and not vegetation. So a stretch of motorway through countryside no longer counts as a settlement, no longer creates false urban edge, and no longer joins separate towns into one. *(Decided.)*
+
+**4. Strips beside the motorway become road too.** LCM often maps a motorway wider than 25 m, which leaves strips of built land beside it. Any remaining settlement patch touching the motorway with at least 90% of its area within 50 m of the centreline is treated as part of the road, not as a settlement. Real hamlets and farms beside the motorway extend further from it, so they stay. *(Decided.)*
+
+**5. The motorway can stop ground fire.** As an option that can be switched on or off, the motorway is a line one cell wide that surface fire can't cross. Fire can't slip through diagonally where two road cells only touch at a corner. Fire crossing on embers is handled separately by spotting, as for rivers. *(Decided as a switch; not yet built.)*
+
+**Still to decide for the barrier:** whether grass or trees under the motorway line count as barrier rather than vegetation; whether the motorway splits vegetation patches; whether it counts in enclosure (for interface islands); and how to handle viaducts, where vegetation passes underneath.
 
 ## The problem
 

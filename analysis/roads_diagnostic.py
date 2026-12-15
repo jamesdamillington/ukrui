@@ -34,7 +34,8 @@ a separate question (1-cell lines, not this footprint).
 From the project root, in the ukrui env:
 
     python analysis/roads_diagnostic.py [--run london_se_rui_2022]
-        [--footprint-half-width-m 12.5] [--closing-radius-m 50 100]
+        [--footprint-half-width-m 12.5] [--a-road-half-width-m 12.5]
+        [--closing-radius-m 50 100]
         [--fate-min-ha 0.4 5]
 
 Writes to <derived_dir>/<run>/roads_diagnostic/hw<w>m/ (gitignored), one
@@ -102,15 +103,18 @@ def read_roads(bounds: tuple[float, float, float, float]):
     return roads[keep].reset_index(drop=True)
 
 
-def rasterise_footprint(roads, grid, half_width_m: float) -> tuple[np.ndarray, pd.DataFrame]:
+def rasterise_footprint(roads, grid, half_width_m: float, a_road_half_width_m: float | None = None
+                        ) -> tuple[np.ndarray, pd.DataFrame]:
     """uint8 road category codes (0 = no road) for cells whose centre lies
-    within half_width_m of a centreline, and the code table. Motorway codes
+    within half_width_m of a centreline (a_road_half_width_m for A roads,
+    if given), and the code table. Motorway codes
     come last so they win where roads overlap."""
     cats = (roads[["class", "formOfWay"]].drop_duplicates()
             .sort_values(["class", "formOfWay"], ascending=[True, True]).reset_index(drop=True))
     cats["code"] = np.arange(1, len(cats) + 1, dtype=np.uint8)  # "A Road" sorts before "Motorway"
     coded = roads.merge(cats, on=["class", "formOfWay"]).sort_values("code")
-    road = features.rasterize(zip(coded.geometry.buffer(half_width_m), coded["code"]),
+    widths = np.where(coded["class"] == "A Road", a_road_half_width_m or half_width_m, half_width_m)
+    road = features.rasterize(zip(coded.geometry.buffer(widths), coded["code"]),
                               out_shape=(grid.height, grid.width), transform=grid.transform,
                               fill=0, dtype=np.uint8, all_touched=False)
     return road, cats
@@ -282,6 +286,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run", default=None)
     parser.add_argument("--footprint-half-width-m", type=float, default=12.5)
+    # Optional narrower (or wider) footprint for A roads than for motorways.
+    parser.add_argument("--a-road-half-width-m", type=float, default=None)
     parser.add_argument("--closing-radius-m", type=float, nargs="+", default=[50.0, 100.0])
     parser.add_argument("--fate-min-ha", type=float, nargs="+", default=[0.4, 5.0])
     parser.add_argument("--shape-rule", nargs="*", default=["closing_50m"])
@@ -289,7 +295,8 @@ def main(argv=None):
 
     cfg = load_run_config(run=args.run)
     layers = Path(cfg["derived_dir"]) / cfg["run_name"] / "neighbourhood" / "layers"
-    out_dir = Path(cfg["derived_dir"]) / cfg["run_name"] / "roads_diagnostic" / f"hw{args.footprint_half_width_m:g}m"
+    out_dir = Path(cfg["derived_dir"]) / cfg["run_name"] / "roads_diagnostic" / (f"hw{args.footprint_half_width_m:g}m"
+                                                                     + (f"_a{args.a_road_half_width_m:g}m" if args.a_road_half_width_m else ""))
     out_dir.mkdir(parents=True, exist_ok=True)
 
     built_mask, grid = one_layer(layers / "masks_base" / "built.tif")
@@ -300,7 +307,7 @@ def main(argv=None):
     left, top = grid.transform.c, grid.transform.f
     bounds = (left, top - grid.height * cell, left + grid.width * cell, top)
     roads = read_roads(bounds)
-    road, cats = rasterise_footprint(roads, grid, args.footprint_half_width_m)
+    road, cats = rasterise_footprint(roads, grid, args.footprint_half_width_m, args.a_road_half_width_m)
     centre_m = centre_distance(roads, grid) if args.shape_rule else None
     road_built = built & (road > 0)
     nonroad_built = built & (road == 0)
