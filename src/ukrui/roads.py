@@ -23,9 +23,9 @@ definition / Major roads), for motorways and A-road dual carriageways:
    road, outside the footprint. Applied to built patches of any size, so
    the result does not depend on the minimum settlement size.
 
-No non-built cell ever changes. Roads as barriers to surface spread (one-cell
-centrelines) are a separate layer, not built here yet: which roads count is
-still open.
+No non-built cell ever changes. Roads as barriers to surface spread are
+separate: road_lines() burns one-cell lines for a (wider) selection of roads,
+motorways and dual carriageways of any class (decided 2026-12-15).
 
 Rules were chosen from analysis/roads_diagnostic.py and
 analysis/roads_ribbons.py on london_se_rui_2022.
@@ -101,6 +101,24 @@ def centreline_distance(links, grid: Grid) -> np.ndarray:
     line = features.rasterize(((g, 1) for g in links.geometry), out_shape=(grid.height, grid.width),
                               transform=grid.transform, fill=0, dtype=np.uint8, all_touched=True)
     return ndimage.distance_transform_edt(line == 0) * grid.cell_size
+
+
+def road_lines(links, grid: Grid) -> np.ndarray:
+    """Boolean raster of one-cell road lines, for roads as barriers to
+    surface spread (decided 2026-12-15).
+
+    GDAL's default line burning (all_touched=False) gives 8-connected lines
+    one cell wide: a diagonal stretch touches only at cell corners. Such a
+    line seals only together with the corner rule (config
+    block_barrier_corners), which the surface-distance path search and patch
+    labelling apply. all_touched=True would give 4-connected lines that seal
+    on their own, but up to two cells wide on diagonals, which is too wide
+    for roads much narrower than a 25 m cell."""
+    if len(links) == 0:
+        return np.zeros((grid.height, grid.width), bool)
+    burned = features.rasterize(((g, 1) for g in links.geometry), out_shape=(grid.height, grid.width),
+                                transform=grid.transform, fill=0, dtype=np.uint8, all_touched=False)
+    return burned == 1
 
 
 def _disc(radius_cells: float) -> np.ndarray:

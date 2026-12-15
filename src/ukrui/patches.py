@@ -16,6 +16,8 @@ about 0.6 GB in and 2.5 GB out.
 import numpy as np
 import pandas as pd
 from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from ukrui import MASK_NODATA
 
@@ -27,12 +29,19 @@ _STRUCTURES = {
 }
 
 
-def patch_ids(mask: np.ndarray, directions: int = 8) -> tuple[np.ndarray, int]:
+def patch_ids(mask: np.ndarray, directions: int = 8, corner_barrier: np.ndarray | None = None) -> tuple[np.ndarray, int]:
     """Label touching mask cells with value 1 as patches.
 
     Args:
         mask: 2D uint8 mask (1 = in set, 0 = other valid cell, 255 = NoData).
         directions: 4 or 8 connectivity.
+        corner_barrier: optional boolean array of barrier cells, for the corner
+            rule (config block_barrier_corners, decided 2026-12-15): with 8
+            directions, two cells touching only at a corner are not joined
+            when both cells beside them are barrier, as the surface-distance
+            path search does not step between them. This is what lets a
+            one-cell road line (8-connected) split a vegetation patch. None
+            joins every corner, as before.
 
     Returns:
         (ids, n): int32 array with ids 1..n on patch cells and 0 elsewhere
@@ -41,8 +50,43 @@ def patch_ids(mask: np.ndarray, directions: int = 8) -> tuple[np.ndarray, int]:
     """
     if directions not in _STRUCTURES:
         raise ValueError(f"directions must be 4 or 8, not {directions}")
-    ids, n = ndimage.label(mask == 1, structure=_STRUCTURES[directions], output=np.int32)
-    return ids, n
+    if corner_barrier is None or directions == 4:
+        return ndimage.label(mask == 1, structure=_STRUCTURES[directions], output=np.int32)
+    if corner_barrier.shape != mask.shape:
+        raise ValueError("corner_barrier must have the mask's shape.")
+    return _label_with_corner_rule(mask == 1, corner_barrier)
+
+
+def _label_with_corner_rule(cells: np.ndarray, barrier: np.ndarray) -> tuple[np.ndarray, int]:
+    """8-connected labels of cells where corner-only links between cells are
+    cut if both cells beside the link are barrier: 4-connected labels, then
+    the allowed corner links merge them (connected components of the graph
+    of 4-connected patches)."""
+    labels, n4 = ndimage.label(cells, structure=_STRUCTURES[4], output=np.int32)
+    if n4 == 0:
+        return labels, 0
+    # Every 2 x 2 block has two corner links; the side cells of each are the
+    # other two cells of the block.
+    top_left, top_right = labels[:-1, :-1], labels[:-1, 1:]
+    bottom_left, bottom_right = labels[1:, :-1], labels[1:, 1:]
+    links = (
+        (top_left, bottom_right, ~(barrier[:-1, 1:] & barrier[1:, :-1])),
+        (top_right, bottom_left, ~(barrier[:-1, :-1] & barrier[1:, 1:])),
+    )
+    pairs = []
+    for a, b, open_corner in links:
+        link = open_corner & (a > 0) & (b > 0) & (a != b)
+        pairs.append(np.stack([a[link], b[link]], axis=1))
+    pairs = np.unique(np.concatenate(pairs), axis=0)
+    graph = coo_matrix((np.ones(len(pairs), np.int8), (pairs[:, 0], pairs[:, 1])), shape=(n4 + 1, n4 + 1))
+    n, component = connected_components(graph, directed=False)
+    # Component of label 0 (not a patch) is its own; renumber patches 1..n in
+    # order of their first 4-connected label, i.e. raster order.
+    _, first = np.unique(component[1:], return_index=True)
+    order = np.empty(n, np.int32)
+    order[component[1:][np.sort(first)]] = np.arange(1, len(first) + 1, dtype=np.int32)
+    lookup = np.concatenate([[0], order[component[1:]]]).astype(np.int32)
+    return lookup[labels], len(first)
 
 
 def patch_area_by_id(ids: np.ndarray, n: int, cell_area_ha: float) -> np.ndarray:

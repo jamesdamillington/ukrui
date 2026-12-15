@@ -15,6 +15,7 @@ from ukrui.roads import (
     relabel_built,
     ribbon_cells,
     road_footprint,
+    road_lines,
     within_settlement,
 )
 
@@ -219,3 +220,27 @@ def test_read_road_links_selects_classes_drops_tunnels_and_clips_to_bounds(tmp_p
 def test_read_road_links_needs_tiles(tmp_path):
     with pytest.raises(FileNotFoundError):
         read_road_links(tmp_path, (0, 0, 1, 1), {"Motorway": None})
+
+
+def test_road_lines_are_one_cell_wide_and_unbroken():
+    from scipy import ndimage
+
+    grid = grid_of(40, 40)
+    diagonal = LineString([(30, 30), (970, 560)])  # about 30 degrees
+    side_road = LineString([(970, 560), (370, 560)])  # joins the diagonal at a node
+
+    # Two links meeting at a node form one 8-connected line.
+    both = road_lines(gpd.GeoDataFrame(geometry=[diagonal, side_road], crs=grid.crs), grid)
+    assert ndimage.label(both, structure=np.ones((3, 3)))[1] == 1
+
+    # A single link is never two cells wide (no 2 x 2 block of line cells), so
+    # its diagonal steps touch only at corners and 4-connectivity breaks it.
+    line = road_lines(gpd.GeoDataFrame(geometry=[diagonal], crs=grid.crs), grid)
+    assert not (line[:-1, :-1] & line[1:, :-1] & line[:-1, 1:] & line[1:, 1:]).any()
+    assert ndimage.label(line, structure=np.ones((3, 3)))[1] == 1
+    assert ndimage.label(line)[1] > 1
+
+
+def test_road_lines_are_empty_without_links():
+    grid = grid_of(3, 4)
+    assert not road_lines(gpd.GeoDataFrame(geometry=[], crs=grid.crs), grid).any()

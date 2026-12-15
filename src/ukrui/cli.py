@@ -68,6 +68,9 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--lcm", type=Path, required=True)
     sub.add_argument("--codes", type=int, nargs="+", required=True)
     sub.add_argument("--layer", required=True)
+    sub.add_argument("--road-lines", type=Path, help="barrier road lines (road-lines step)")
+    sub.add_argument("--road-lines-as", choices=["in", "out"],
+                     help="road-line cells set in the mask (barrier) or out of it (vegetation)")
 
     sub = step("stack", "stack single-layer files into a VRT")
     sub.add_argument("--layers", type=_layer, nargs="+", required=True, metavar="NAME=PATH")
@@ -117,8 +120,16 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--ribbon-share", type=float, required=True)
     sub.add_argument("--road-output", type=Path, required=True)
 
+    sub = step("road-lines", "barrier road lines on the grid of a reference mask")
+    sub.add_argument("--reference", type=Path, required=True, help="any mask on the run's grid, for NoData")
+    sub.add_argument("--tiles-dir", type=Path, required=True, help="folder of OS Open Roads RoadLink tiles")
+    sub.add_argument("--tile-pattern", default="*_RoadLink.shp")
+    sub.add_argument("--selection", type=json.loads, required=True,
+                     help='JSON: road class -> list of formOfWay values or null')
+
     sub = step("settlement", "settlement mask for one minimum size")
     sub.add_argument("--built", type=Path, required=True)
+    sub.add_argument("--road-lines", type=Path, help="barrier road lines, taken out after the size filter")
     sub.add_argument("--min-settlement-ha", type=float, required=True)
     sub.add_argument("--layer", required=True)
 
@@ -126,6 +137,10 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--mask", type=Path, required=True)
     sub.add_argument("--area-output", type=Path, required=True)
     sub.add_argument("--layer", required=True)
+    sub.add_argument("--corner-barrier", type=Path,
+                     help="barrier mask: apply the corner rule (config block_barrier_corners)")
+    sub.add_argument("--nodata-barrier", action=argparse.BooleanOptionalAction, default=True,
+                     help="with --corner-barrier, count NoData as barrier too")
 
     sub = step("enclosure", "enclosure of vegetation patches by settlement")
     sub.add_argument("--ids", type=Path, required=True)
@@ -161,7 +176,8 @@ def main(argv: list[str] | None = None) -> Path:
     if args.step == "zones":
         return pipeline.zones_step(args.zones, args.id_field, args.id_name, args.study_area, args.output)
     if args.step == "mask":
-        return pipeline.mask_step(args.lcm, args.codes, args.layer, args.output, tags)
+        return pipeline.mask_step(args.lcm, args.codes, args.layer, args.output, tags,
+                                  road_lines_path=args.road_lines, road_lines_as=args.road_lines_as)
     if args.step == "stack":
         return pipeline.stack_step(dict(args.layers), args.output, args.style_reference, tags)
     if args.step == "composition":
@@ -182,9 +198,15 @@ def main(argv: list[str] | None = None) -> Path:
                                    args.footprint_half_width_m, args.closing_radius_m, args.ribbon_distance_m,
                                    args.ribbon_share, args.output, args.road_output, tags)[0]
     if args.step == "settlement":
-        return pipeline.settlement_step(args.built, args.min_settlement_ha, args.layer, args.output, tags)
+        return pipeline.settlement_step(args.built, args.min_settlement_ha, args.layer, args.output, tags,
+                                        road_lines_path=args.road_lines)
+    if args.step == "road-lines":
+        return pipeline.road_lines_step(args.reference, args.tiles_dir, args.tile_pattern, args.selection,
+                                        args.output, tags)
     if args.step == "patches":
-        return pipeline.vegetation_patches_step(args.mask, args.layer, args.output, args.area_output, tags)[0]
+        return pipeline.vegetation_patches_step(args.mask, args.layer, args.output, args.area_output, tags,
+                                                barrier_path=args.corner_barrier,
+                                                nodata_barrier=args.nodata_barrier)[0]
     if args.step == "enclosure":
         return pipeline.enclosure_step(args.ids, args.settlement, args.barrier, args.layer, args.output, tags)
     if args.step == "edge":

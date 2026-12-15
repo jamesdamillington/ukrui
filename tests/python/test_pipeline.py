@@ -251,3 +251,71 @@ def test_roads_step_writes_relabelled_built_and_road_masks(tmp_path):
     np.testing.assert_array_equal(read_one(road_file)[1], expected["road"])
     assert (expected["road"] == 1).sum() > 0  # the strip east of the block is road
     assert out_built[5, 11] == 255
+
+
+def test_road_lines_enter_barrier_leave_vegetation_and_leave_settlement_after_the_size_filter(tmp_path):
+    from shapely.geometry import LineString
+    from ukrui.pipeline import road_lines_step, settlement_step, vegetation_patches_step
+
+    # 6 x 8 grid: vegetation (1) on the left, built (20) on the right, NoData
+    # in one corner. A motorway runs down column 2 (through vegetation) and
+    # down column 6 (through the built block), joined across row 0.
+    grid = Grid(8, 6, Affine(25, 0, 0, 0, -25, 150), CRS.from_epsg(27700))
+    classes = np.ones((6, 8), np.uint8)
+    classes[:, 5:] = 20
+    classes[5, 0] = 0
+    lcm = write_bands(tmp_path / "lcm.tif", {"class": classes, "probability": classes, "purity": classes},
+                      grid, "uint8", 0)
+    tiles = tmp_path / "tiles"
+    tiles.mkdir()
+    gpd.GeoDataFrame({"class": ["Motorway"], "formOfWay": ["Collapsed Dual Carriageway"], "structure": [None]},
+                     geometry=[LineString([(62.5, 0), (62.5, 137.5), (162.5, 137.5), (162.5, 0)])],
+                     crs=27700).to_file(tiles / "TQ_RoadLink.shp")
+
+    built = mask_step(lcm, [20], "built", tmp_path / "built.tif", TAGS)
+    lines_path = road_lines_step(built, tiles, "*_RoadLink.shp", {"Motorway": None}, tmp_path / "lines.tif", TAGS)
+    name, lines, _ = read_one(lines_path)
+    assert name == "barrier_line"
+    assert lines[1:, 2].tolist() == [1] * 5 and lines[1:, 6].tolist() == [1] * 5
+    assert lines[5, 0] == 255 and lines[3, 0] == 0
+
+    barrier = read_one(mask_step(lcm, [14], "barrier", tmp_path / "barrier.tif", TAGS, lines_path, "in"))[1]
+    veg = read_one(mask_step(lcm, [1], "veg", tmp_path / "veg.tif", TAGS, lines_path, "out"))[1]
+    np.testing.assert_array_equal(barrier == 1, lines == 1)
+    assert not ((veg == 1) & (lines == 1)).any()
+    assert veg[5, 0] == 255
+
+    # The built block (3 x 6 cells = 1.125 ha) passes a 1 ha minimum before
+    # the line's 7 built cells (column 6 and cell (0, 5)) are taken out;
+    # 11 cells remain (0.69 ha), none of them barrier.
+    settlement = read_one(settlement_step(built, 1, "s", tmp_path / "s.tif", TAGS, road_lines_path=lines_path))[1]
+    assert (settlement == 1).sum() == 18 - 7
+    assert not ((settlement == 1) & (barrier == 1)).any()
+
+    # The line splits the vegetation: columns 0-1, and columns 3-4 below the
+    # line's top run (row 0), which built land closes on the right.
+    ids_path, _ = vegetation_patches_step(tmp_path / "veg.tif", "veg", tmp_path / "ids.tif", tmp_path / "a.tif",
+                                          TAGS, barrier_path=tmp_path / "barrier.tif")
+    assert read_one(ids_path)[1].max() == 2
+
+
+def test_vegetation_patches_step_applies_the_corner_rule_with_a_barrier(tmp_path):
+    from ukrui.pipeline import vegetation_patches_step
+
+    grid = Grid(4, 4, Affine(25, 0, 0, 0, -25, 100), CRS.from_epsg(27700))
+    road = np.eye(4, dtype=np.uint8)
+    road[3, 3] = 255  # NoData counts as barrier when nodata_barrier
+    veg = (road == 0).astype(np.uint8)
+    veg[3, 3] = 255
+    veg_path = write_bands(tmp_path / "veg.tif", {"veg": veg}, grid, "uint8", 255)
+    barrier_path = write_bands(tmp_path / "barrier.tif", {"barrier": road}, grid, "uint8", 255)
+
+    def n_patches(**options):
+        ids, _ = vegetation_patches_step(veg_path, "veg", tmp_path / "ids.tif", tmp_path / "a.tif", TAGS, **options)
+        return read_one(ids)[1].max()
+
+    assert n_patches() == 1
+    assert n_patches(barrier_path=barrier_path) == 2
+    # The NoData cell (3, 3) is a side cell of the corner link (2, 3)-(3, 2)
+    # with (2, 2): without nodata_barrier that corner stays open.
+    assert n_patches(barrier_path=barrier_path, nodata_barrier=False) == 1

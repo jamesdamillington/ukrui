@@ -163,3 +163,36 @@ def test_roads_command_parses_the_json_selection(tmp_path):
     assert run('{"A Road": ["Single Carriageway"]}')[1][1].tolist() == [1] * 8
     built_out, road = run('{"Motorway": null}')
     assert road.sum() == 0 and built_out[1].tolist() == [1] * 8
+
+
+def test_road_lines_reach_the_mask_settlement_and_patches_commands(tmp_path):
+    import geopandas as gpd
+    from affine import Affine
+    from rasterio.crs import CRS
+    from shapely.geometry import LineString
+    from ukrui.io import Grid, write_bands
+
+    # Vegetation (1) everywhere; a motorway down column 1 splits it.
+    grid = Grid(4, 3, Affine(25, 0, 0, 0, -25, 75), CRS.from_epsg(27700))
+    classes = np.ones((3, 4), np.uint8)
+    lcm = write_bands(tmp_path / "lcm.tif", {"class": classes, "probability": classes, "purity": classes},
+                      grid, "uint8", 0)
+    gpd.GeoDataFrame({"class": ["Motorway"], "formOfWay": ["Slip Road"], "structure": [None]},
+                     geometry=[LineString([(37.5, 0), (37.5, 75)])], crs=27700).to_file(tmp_path / "TQ_RoadLink.shp")
+    p = {name: str(tmp_path / f"{name}.tif") for name in ("built", "lines", "barrier", "veg", "ids", "area", "s")}
+
+    main(["mask", "--lcm", str(lcm), "--codes", "20", "--layer", "built", "--output", p["built"], *TAGS])
+    main(["road-lines", "--reference", p["built"], "--tiles-dir", str(tmp_path), "--selection", '{"Motorway": null}',
+          "--output", p["lines"], *TAGS])
+    main(["mask", "--lcm", str(lcm), "--codes", "14", "--layer", "barrier", "--road-lines", p["lines"],
+          "--road-lines-as", "in", "--output", p["barrier"], *TAGS])
+    main(["mask", "--lcm", str(lcm), "--codes", "1", "--layer", "veg", "--road-lines", p["lines"],
+          "--road-lines-as", "out", "--output", p["veg"], *TAGS])
+    main(["settlement", "--built", p["built"], "--min-settlement-ha", "0", "--road-lines", p["lines"],
+          "--layer", "s", "--output", p["s"], *TAGS])
+    main(["patches", "--mask", p["veg"], "--corner-barrier", p["barrier"], "--no-nodata-barrier", "--layer", "veg",
+          "--output", p["ids"], "--area-output", p["area"], *TAGS])
+
+    assert read_bands(p["barrier"])[0]["barrier"][:, 1].tolist() == [1, 1, 1]
+    assert read_bands(p["veg"])[0]["veg"][:, 1].tolist() == [0, 0, 0]
+    assert read_bands(p["ids"])[0]["veg"].max() == 2

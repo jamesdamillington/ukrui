@@ -88,13 +88,18 @@ ISLAND_SETTLEMENT_HA = NB["island_min_settlement_ha"]
 if not set(ISLAND_SETTLEMENT_HA) <= set(MIN_SETTLEMENT_HA):
     raise ValueError("island_min_settlement_ha must be a subset of min_settlement_ha.")
 
-# Major roads (config neighbourhood: roads, decided 2026-12-15): when enabled,
-# settlements form from the built land left after built road cells between
-# settlements are relabelled road (rule roads); otherwise from LCM built land.
+# Major roads (config neighbourhood: roads, decided 2026-12-15), two
+# independent parts. relabel_built: settlements form from the built land left
+# after built road cells between settlements are relabelled road (rule
+# roads); otherwise from LCM built land. barrier: one-cell road lines (rule
+# road_lines) join the barrier mask, leave the vegetation masks, and leave
+# settlement after its size filter.
 ROADS = NB["roads"]
-ROAD_TILES = sorted(Path(ROADS["tiles_dir"]).glob(ROADS["tile_pattern"])) if ROADS["enabled"] else []
-if ROADS["enabled"] and not ROAD_TILES:
+ROAD_TILES = (sorted(Path(ROADS["tiles_dir"]).glob(ROADS["tile_pattern"]))
+              if ROADS["relabel_built"] or ROADS["barrier"] else [])
+if (ROADS["relabel_built"] or ROADS["barrier"]) and not ROAD_TILES:
     raise FileNotFoundError(f"No {ROADS['tile_pattern']} files in {ROADS['tiles_dir']} (config roads.tiles_dir).")
+ROAD_BANDS = (["built", "road"] if ROADS["relabel_built"] else []) + (["barrier_line"] if ROADS["barrier"] else [])
 
 # Layers of each mask file, in R's band order: name -> class codes.
 MASK_SETS = {
@@ -119,8 +124,9 @@ FOCAL_MASKS = {
 # band is a single-layer file written by one rule (LAYER below).
 STACKS = {
     **{name: list(layers) for name, layers in MASK_SETS.items()},
-    # Built land split into settlement built land and major road.
-    **({"roads": ["built", "road"]} if ROADS["enabled"] else {}),
+    # Built land split into settlement built land and major road
+    # (relabel_built) and barrier road lines (barrier).
+    **({"roads": ROAD_BANDS} if ROAD_BANDS else {}),
     "surface_distance_vegetation": COMPOSITES,
     "straight_distance_ember": EMBER_SETS,
     # Surface distance from settlement, read at vegetation cells (vegetation
@@ -259,20 +265,35 @@ rule zone_composition:
         "--codes {params.codes} --groups {params.groups} --composites {params.composites} --output {output:q}"
 
 
+def road_lines_as(wc):
+    """How barrier road lines enter a mask: set in the barrier mask, set out
+    of the vegetation masks, or not at all (None)."""
+    if not ROADS["barrier"]:
+        return None
+    if wc.group == "masks_base" and wc.band == "barrier":
+        return "in"
+    if wc.group == "masks_vegetation":
+        return "out"
+    return None
+
+
 rule mask:
     input:
-        LCM,
+        lcm=LCM,
+        road_lines=lambda wc: [layer("roads", "barrier_line")] if road_lines_as(wc) else [],
     output:
         layer("{group}", "{band}"),
     params:
         class_codes=lambda wc: MASK_SETS[wc.group][wc.band],
+        road_lines=lambda wc, input: (f"--road-lines '{input.road_lines[0]}' --road-lines-as {road_lines_as(wc)}"
+                                      if road_lines_as(wc) else ""),
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("mask", "{group}__{band}")
     shell:
-        "{STEP} mask --lcm {input:q} --codes {params.class_codes} --layer {wildcards.band} "
-        "--output {output:q} {TAG_ARGS}"
+        "{STEP} mask --lcm {input.lcm:q} --codes {params.class_codes} --layer {wildcards.band} "
+        "{params.road_lines} --output {output:q} {TAG_ARGS}"
 
 
 rule surface_distance:
@@ -338,7 +359,7 @@ rule roads:
     params:
         tiles_dir=ROADS["tiles_dir"],
         tile_pattern=ROADS["tile_pattern"],
-        selection=json.dumps(ROADS["selection"], sort_keys=True),
+        selection=json.dumps(ROADS["relabel_selection"], sort_keys=True),
         half_width_m=ROADS["footprint_half_width_m"],
         closing_radius_m=ROADS["closing_radius_m"],
         ribbon_distance_m=ROADS["ribbon_distance_m"],
@@ -354,18 +375,42 @@ rule roads:
         "--ribbon-share {params.ribbon_share} --output {output.built:q} --road-output {output.road:q} {TAG_ARGS}"
 
 
+rule road_lines:
+    input:
+        # Any mask on the run's grid, for NoData; not the barrier mask, which
+        # depends on this rule.
+        reference=layer("masks_base", "built"),
+        tiles=ROAD_TILES,
+    output:
+        layer("roads", "barrier_line"),
+    params:
+        tiles_dir=ROADS["tiles_dir"],
+        tile_pattern=ROADS["tile_pattern"],
+        selection=json.dumps(ROADS["barrier_selection"], sort_keys=True),
+    resources:
+        mem_mb=LAYER_MB,
+    benchmark:
+        benchmark("road_lines", "barrier_line")
+    shell:
+        "{STEP} road-lines --reference {input.reference:q} --tiles-dir {params.tiles_dir:q} "
+        "--tile-pattern {params.tile_pattern:q} --selection {params.selection:q} --output {output:q} {TAG_ARGS}"
+
+
 rule settlement:
     input:
-        layer("roads", "built") if ROADS["enabled"] else layer("masks_base", "built"),
+        built=layer("roads", "built") if ROADS["relabel_built"] else layer("masks_base", "built"),
+        road_lines=[layer("roads", "barrier_line")] if ROADS["barrier"] else [],
     output:
         layer("settlement_masks", "settlement_{min_ha}ha"),
+    params:
+        road_lines=lambda wc, input: f"--road-lines '{input.road_lines[0]}'" if input.road_lines else "",
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("settlement", "{min_ha}ha")
     shell:
-        "{STEP} settlement --built {input:q} --min-settlement-ha {wildcards.min_ha} "
-        "--layer settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
+        "{STEP} settlement --built {input.built:q} --min-settlement-ha {wildcards.min_ha} "
+        "{params.road_lines} --layer settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
 
 
 rule focal_share:
@@ -399,17 +444,24 @@ rule focal_valid_fraction:
 
 rule vegetation_patches:
     input:
-        layer("masks_vegetation", "{composite}"),
+        mask=layer("masks_vegetation", "{composite}"),
+        # The corner rule, as in the surface-distance path search.
+        barrier=[layer("masks_base", "barrier")] if NB["block_barrier_corners"] else [],
     output:
         ids=layer("patch_ids_vegetation", "{composite}"),
         area=layer("patch_area_vegetation", "{composite}"),
+    params:
+        corner_barrier=lambda wc, input: (
+            f"--corner-barrier '{input.barrier[0]}' "
+            + ("--nodata-barrier" if NB["nodata_barrier"] else "--no-nodata-barrier")
+            if input.barrier else ""),
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("vegetation_patches", "{composite}")
     shell:
-        "{STEP} patches --mask {input:q} --layer {wildcards.composite} --output {output.ids:q} "
-        "--area-output {output.area:q} {TAG_ARGS}"
+        "{STEP} patches --mask {input.mask:q} {params.corner_barrier} --layer {wildcards.composite} "
+        "--output {output.ids:q} --area-output {output.area:q} {TAG_ARGS}"
 
 
 rule enclosure:

@@ -185,10 +185,11 @@ def test_the_project_config_neighbourhood_settings_are_consistent():
 
 def test_the_project_config_roads_settings_are_complete():
     roads = load_run_config(PROJECT_CONFIG)["neighbourhood"]["roads"]
+    classes = {"Motorway", "A Road", "B Road", "Classified Unnumbered", "Unclassified", "Not Classified", "Unknown"}
 
-    assert isinstance(roads["enabled"], bool)
-    assert set(roads["selection"]) <= {"Motorway", "A Road", "B Road", "Minor Road", "Local Road", "Unclassified",
-                                       "Not Classified", "Unknown"}
-    assert all(forms is None or isinstance(forms, list) for forms in roads["selection"].values())
+    assert isinstance(roads["relabel_built"], bool) and isinstance(roads["barrier"], bool)
+    for selection in (roads["relabel_selection"], roads["barrier_selection"]):
+        assert set(selection) <= classes
+        assert all(forms is None or isinstance(forms, list) for forms in selection.values())
     assert roads["footprint_half_width_m"] > 0 and roads["closing_radius_m"] > 0
     assert 0 < roads["ribbon_share"] <= 1

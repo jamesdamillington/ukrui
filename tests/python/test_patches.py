@@ -55,6 +55,55 @@ def test_patch_ids_joins_diagonal_neighbours_with_8_directions_but_not_4():
     assert n4 == 2
 
 
+def test_patch_ids_corner_rule_cuts_corner_links_between_two_barrier_cells():
+    # Vegetation either side of a one-cell diagonal road line (r): the
+    # vegetation cells meet only at corners between line cells.
+    #   1 r 0
+    #   r 1 r
+    #   0 r 1
+    road = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], dtype=bool)
+    mask = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=np.uint8)
+
+    _, n_plain = patch_ids(mask)
+    ids, n_rule = patch_ids(mask, corner_barrier=road)
+
+    assert n_plain == 1
+    assert n_rule == 3
+    assert sorted(ids[mask == 1]) == [1, 2, 3]
+    # One barrier cell beside the corner is not enough to cut it.
+    _, n_one = patch_ids(mask, corner_barrier=np.array([[0, 1, 0], [0, 0, 0], [0, 0, 0]], dtype=bool))
+    assert n_one == 1
+
+
+def test_patch_ids_corner_rule_matches_plain_labelling_without_blocked_corners():
+    rng = np.random.default_rng(0)
+    mask = (rng.random((60, 80)) < 0.45).astype(np.uint8)
+    mask[rng.random(mask.shape) < 0.05] = ND
+    ids_plain, n_plain = patch_ids(mask)
+    ids_rule, n_rule = patch_ids(mask, corner_barrier=np.zeros(mask.shape, bool))
+
+    # Same partition of cells and same numbering (raster order of first cell).
+    assert n_rule == n_plain
+    np.testing.assert_array_equal(ids_rule, ids_plain)
+
+
+def test_patch_ids_corner_rule_splits_a_patch_along_a_diagonal_road_line():
+    # Vegetation everywhere except a one-cell diagonal line (corner-only steps).
+    size = 12
+    # Both orientations, as each 2 x 2 block has two corner links.
+    for road in (np.eye(size, dtype=bool), np.fliplr(np.eye(size, dtype=bool))):
+        mask = (~road).astype(np.uint8)
+
+        assert patch_ids(mask)[1] == 1  # corners join the two triangles
+        assert patch_ids(mask, corner_barrier=road)[1] == 2
+        assert patch_ids(mask, directions=4, corner_barrier=road)[1] == 2
+
+
+def test_patch_ids_corner_rule_needs_a_matching_shape():
+    with pytest.raises(ValueError):
+        patch_ids(np.ones((2, 2), np.uint8), corner_barrier=np.zeros((3, 3), bool))
+
+
 def test_patch_ids_labels_only_mask_cells():
     mask = np.array([[1, 1, 0, 1], [1, 0, ND, 0]], dtype=np.uint8)
 

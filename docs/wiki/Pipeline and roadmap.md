@@ -45,6 +45,9 @@ flowchart TD
   MB --> SD
   ME --> ST["straight_distance_ember<br/>33 s"]
   MB --> RD["roads<br/>10 s"]
+  MB --> RL["road_lines<br/>10 s"]
+  RL --> MV
+  RL --> SM
   RD --> SM["settlement_masks<br/>5 s"]
   MV --> PI["patch_ids_vegetation<br/>8 s with area"]
   PI --> PA["patch_area_vegetation"]
@@ -94,7 +97,7 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | surface_distance_vegetation | 3 composites | 33 s | slow |
 | straight_distance_ember | 4 ember sets | 33 s | slow |
 | surface_distance_settlement | 0.4, 1, 5, 25 ha | 58 s | slow |
-| roads | built, road | 10 s | quick |
+| roads | built, road, barrier_line | 10 s each | quick |
 | settlement_masks | 0.4, 1, 5, 25 ha | 7 s | quick |
 | patch_ids_vegetation | 3 composites | 8 s with area | quick |
 | patch_area_vegetation | 3 composites | with ids | quick |
@@ -207,7 +210,7 @@ Roughly in order. [The Phase 1 work on London SE comes before tiling for England
 
 1. **Remaining neighbourhood layers (Phase 1, London SE):** done 2026-12-14 (focal share, urban edge, surface distance from settlement; Done items 9-11).
 2. **NoData as a barrier:** done 2026-12-15 (config `nodata_barrier`). It changes only the surface-distance path search, not the base mask, so only the surface distances (vegetation and settlement) rerun: 34 s on London SE (laptop). See [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5") for its effect.
-3. **Fixes that change the built mask, done together:** major roads classed as settlement, and perhaps a shape filter for ribbon development. Doing them before England avoids a second England rerun. Major roads as land cover in the pipeline 2026-12-15 (config `neighbourhood: roads`, rule `roads`, `ukrui.roads`): it splits LCM built land into `roads/built` and `roads/road`, and settlement masks form from `roads/built`, so settlements, settlement distances, urban edge and enclosure all rerun (43 s on London SE, laptop; roads job 10 s, 2.1 GB). On London SE 4,721 ha of built land becomes road; 5 ha settlements go from 2,949 to 2,923 (319,496 ha, was 324,080 ha). `enabled: false` restores the LCM built mask. The ribbon rule replaced a separate shape filter (see [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")). Road barriers to surface spread are still to come. England not yet rerun.
+3. **Fixes that change the built mask, done together:** major roads classed as settlement, and perhaps a shape filter for ribbon development. Doing them before England avoids a second England rerun. Major roads as land cover in the pipeline 2026-12-15 (config `neighbourhood: roads`, rule `roads`, `ukrui.roads`): it splits LCM built land into `roads/built` and `roads/road`, and settlement masks form from `roads/built`, so settlements, settlement distances, urban edge and enclosure all rerun (43 s on London SE, laptop; roads job 10 s, 2.1 GB). On London SE 4,721 ha of built land becomes road; 5 ha settlements go from 2,949 to 2,923 (319,496 ha, was 324,080 ha). `enabled: false` restores the LCM built mask. The ribbon rule replaced a separate shape filter (see [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")). Road barriers to surface spread followed the same day (config `roads: barrier`, rule `road_lines`; effect on [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")): the barrier and vegetation masks now depend on the road lines, so almost every layer reruns (1 min 35 s on London SE, laptop; road lines job 10 s, 0.7 GB). England not yet rerun.
 4. **Sub-type classification:**
    - rules for classic interface, intermix (including the wedge rule), isolated interface and islands
    - the threshold sweep over stored layers

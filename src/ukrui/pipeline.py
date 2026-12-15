@@ -24,7 +24,7 @@ from ukrui.io import (
 )
 from ukrui.masks import LCM_NODATA, class_mask
 from ukrui.zonal import zone_composition
-from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint
+from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint, road_lines
 from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
 
 # Layer names in the study-area GeoPackage.
@@ -65,11 +65,30 @@ def zones_step(
     return write_vector_layers(output, {"zones": zones})
 
 
-def mask_step(lcm_path: str | Path, class_codes: list[int], layer: str, output: str | Path, tags: dict) -> Path:
+def mask_step(lcm_path: str | Path, class_codes: list[int], layer: str, output: str | Path, tags: dict,
+              road_lines_path: str | Path | None = None, road_lines_as: str | None = None) -> Path:
     """One class mask (1 in the class set, 0 other valid cells, 255
-    NoData) as a single-band file whose band is named layer."""
+    NoData) as a single-band file whose band is named layer.
+
+    With road_lines_path (road_lines_step()), valid cells on barrier road
+    lines are set to 1 if road_lines_as is "in" (the barrier mask) or 0 if
+    "out" (vegetation masks: road-line cells are barrier, not vegetation)."""
     bands, grid = read_bands(lcm_path, ["class"])
-    return write_bands(output, {layer: class_mask(bands["class"], class_codes)}, grid, "uint8", MASK_NODATA, tags=tags)
+    mask = class_mask(bands["class"], class_codes)
+    if road_lines_path is not None:
+        if road_lines_as not in ("in", "out"):
+            raise ValueError(f"road_lines_as must be 'in' or 'out', not {road_lines_as!r}")
+        mask = _with_road_lines(mask, grid, road_lines_path, 1 if road_lines_as == "in" else 0)
+    return write_bands(output, {layer: mask}, grid, "uint8", MASK_NODATA, tags=tags)
+
+
+def _with_road_lines(mask: np.ndarray, grid, road_lines_path: str | Path, value: int) -> np.ndarray:
+    """mask with its valid cells on road lines set to value (NoData kept)."""
+    lines, lines_grid = _read_layer(road_lines_path)
+    check_same_grid(grid, lines_grid)
+    out = mask.copy()
+    out[(lines == 1) & (mask != MASK_NODATA)] = value
+    return out
 
 
 def stack_step(layers: dict[str, str | Path], output: str | Path, style_reference: str | Path, tags: dict) -> Path:
@@ -162,10 +181,7 @@ def roads_step(
     centrelines over the mask's extent. Writes both as uint8 masks
     (1 / 0 / 255); settlements are then formed from the built output."""
     built, grid = _read_layer(built_path)
-    # Grid bounds; read_road_links() keeps links that intersect them.
-    left, top = grid.transform.c, grid.transform.f
-    bounds = (left, top - grid.height * grid.cell_size, left + grid.width * grid.cell_size, top)
-    links = read_road_links(tiles_dir, bounds, selection, pattern=tile_pattern)
+    links = read_road_links(tiles_dir, _bounds(grid), selection, pattern=tile_pattern)
     masks = relabel_built(
         built, road_footprint(links, grid, footprint_half_width_m), centreline_distance(links, grid),
         grid.cell_size, closing_radius_m, ribbon_distance_m, ribbon_share,
@@ -175,23 +191,61 @@ def roads_step(
     return built_file, road_file
 
 
+def road_lines_step(reference_path: str | Path, tiles_dir: str | Path, tile_pattern: str,
+                    selection: dict[str, list[str] | None], output: str | Path, tags: dict) -> Path:
+    """Barrier road lines (ukrui.roads.road_lines()) on the grid of a
+    reference mask, as a uint8 mask: 1 on a line, 0 other valid cells, 255
+    where the reference is NoData."""
+    reference, grid = _read_layer(reference_path)
+    links = read_road_links(tiles_dir, _bounds(grid), selection, pattern=tile_pattern)
+    lines = road_lines(links, grid).astype(np.uint8)
+    lines[reference == MASK_NODATA] = MASK_NODATA
+    return write_bands(output, {"barrier_line": lines}, grid, "uint8", MASK_NODATA, tags=tags)
+
+
+def _bounds(grid) -> tuple[float, float, float, float]:
+    """(left, bottom, right, top) of a grid."""
+    left, top = grid.transform.c, grid.transform.f
+    return left, top - grid.height * grid.cell_size, left + grid.width * grid.cell_size, top
+
+
 def settlement_step(built_path: str | Path, min_settlement_ha: float, layer: str, output: str | Path,
-                    tags: dict) -> Path:
+                    tags: dict, road_lines_path: str | Path | None = None) -> Path:
     """Settlement mask for one minimum size. Each size relabels the built
-    patches (a few seconds even for England), so sizes run in parallel."""
+    patches (a few seconds even for England), so sizes run in parallel.
+
+    With road_lines_path, cells on barrier road lines are taken out of
+    settlement after the size filter, so a road never splits a settlement
+    or changes its size, and settlement and barrier stay disjoint (as
+    vegetation_enclosure() requires)."""
     built, grid = _read_layer(built_path)
     settlement = settlement_mask(built, min_settlement_ha, grid.cell_area_ha)
+    if road_lines_path is not None:
+        settlement = _with_road_lines(settlement, grid, road_lines_path, 0)
     return write_bands(output, {layer: settlement}, grid, "uint8", MASK_NODATA, tags=tags)
 
 
 def vegetation_patches_step(
-    mask_path: str | Path, layer: str, ids_output: str | Path, area_output: str | Path, tags: dict
+    mask_path: str | Path, layer: str, ids_output: str | Path, area_output: str | Path, tags: dict,
+    barrier_path: str | Path | None = None, nodata_barrier: bool = True,
 ) -> tuple[Path, Path]:
     """Patch ids (uint32, 0 = not a patch) and patch area in ha (float32,
     NaN off patches) for one vegetation composite. Ids are 1..n in
-    labelling order, so later steps recover n as the largest id."""
+    labelling order, so later steps recover n as the largest id.
+
+    With barrier_path, patches follow the corner rule (config
+    block_barrier_corners): cells touching only at a corner are not joined
+    when both cells beside them are barrier (NoData too if nodata_barrier),
+    as in the surface-distance path search."""
     mask, grid = _read_layer(mask_path)
-    ids, n = patch_ids(mask)
+    corner_barrier = None
+    if barrier_path is not None:
+        barrier, barrier_grid = _read_layer(barrier_path)
+        check_same_grid(grid, barrier_grid)
+        corner_barrier = barrier == 1
+        if nodata_barrier:
+            corner_barrier |= barrier == MASK_NODATA
+    ids, n = patch_ids(mask, corner_barrier=corner_barrier)
     ids_path = write_bands(ids_output, {layer: ids}, grid, "uint32", 0, tags=tags)
     area_path = write_bands(area_output, {layer: patch_area(ids, n, grid.cell_area_ha)}, grid, "float32", None,
                             tags=tags)
