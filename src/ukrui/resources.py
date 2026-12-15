@@ -40,11 +40,12 @@ def focal_mem_mb(cells: int) -> int:
 
 
 def roads_mem_mb(cells: int) -> int:
-    """Roads relabelling (ukrui.roads): 1.5 GB plus 40 bytes per cell, an
-    estimate, not yet measured. It holds the float64 centreline distance
-    and the EDT's int32 feature indices (16 bytes), int32 patch and hole
-    labels, the padded closing and several boolean masks."""
-    return math.ceil(1500 + 40 * cells / 1e6)
+    """Roads relabelling (ukrui.roads): 1.5 GB plus 20 bytes per cell. It
+    holds the float64 centreline distance and the EDT's temporaries, int32
+    patch and hole labels, the padded closing and several boolean masks.
+    Measured 2026-12-15: London SE 2.1 GB, England 13.3 GB (estimate
+    13.9 GB). The road lines job is a layer job (England 2.3 GB)."""
+    return math.ceil(1500 + 20 * cells / 1e6)
 
 
 def composition_mem_mb(cells: int) -> int:
