@@ -40,6 +40,10 @@ The current London run does not yet cover this extent (checked 2026-12-13). The 
 
 [Should 2013-2021 fire incidents be harmonised to 2021 LSOAs through a lookup, or should classification also be run on 2011 LSOAs for those years?]{open by="James Millington"}
 
+## OS Open Roads
+
+Road centrelines for GB, used to stop major roads that LCM maps as built land from counting as settlement (see [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). October 2026 release, ESRI shapefile format ([OS Data Hub](https://osdatahub.os.uk/downloads/open/OpenRoads "cite"), added 2026-12-15), unzipped to `data/infrastructure/oproad_essh_gb/data/` (3.2 GB). It comes as 52 tiles by 100 km grid square, each with `<sq>_RoadLink.shp` (centrelines) and `<sq>_RoadNode.shp`, plus `<sq>_MotorwayJunction.shp` in 20 squares; only `RoadLink` is used. EPSG:27700. Fields used: `class` (Motorway, A Road, B Road, ...), `formOfWay` (Collapsed Dual Carriageway, which covers most motorway, Dual Carriageway, Single Carriageway, Slip Road, Roundabout), `structure` (Road In Tunnel, to drop) and `trunkRoad`/`primary`. The TQ square (London) has 454,211 links: 775 motorway and 44,495 A road, 133 in tunnels. Road widths are not given, so a road becomes a band of cells of a chosen width either side of the centreline.
+
 ## Census, deprivation and address data
 
 Census 2021 and IMD profile who lives in each RUI sub-type (RQ3) and act as ignition-pressure covariates in [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"). [Socioeconomic variables are used for exposure profiling and as ignition-pressure covariates only; predicting the RUI from demographics is out of scope.]{decided by="James Millington"} Not yet in the pipeline.

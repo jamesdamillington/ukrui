@@ -31,6 +31,8 @@ A record of methods decisions and open questions for a solo research project on 
 
 ## Recent decisions
 
+- 2026-12-15: major roads: built road cells between settlements become road, roads within settlements stay settlement; roads a switchable, one-cell barrier to surface spread; rules still being tested ([Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"))
+- 2026-12-15: NoData is a barrier to surface spread ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-14: Python replaces the R raster stage, run by Snakemake with one rule per layer; R keeps the analysis ([Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"))
 - 2026-12-14: whether England needs tiling is confirmed after the remaining layers are built ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"))
 - 2026-12-14: Schug et al.'s 0.5% building-presence and 15% urban-character rules deferred (no building-level data); a focal share of LCM Urban is built as an exploratory layer instead ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))

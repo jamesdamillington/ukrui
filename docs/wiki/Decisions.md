@@ -8,6 +8,11 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), touching non-road built land does not make a road cell within a settlement (adjacency rule rejected)
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), barrier roads one cell wide, with no diagonal spread between corner-touching barrier cells
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), major roads as a switchable barrier to surface spread
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), built road cells between settlements relabelled as road; roads never split a settlement
+- 2026-12-15, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), NoData a barrier to surface spread applied (config `nodata_barrier`; decided 2026-12-02)
 - 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), edge layers: vegetation-facing side count and largest touching patch area per settlement cell
 - 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), no focal built-share layer; focal LCM Urban share instead (closes the open question)
 - 2026-12-14, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), 0.4 ha added to minimum settlement sizes (LCM's 0.5 ha mapping unit; now 0.4, 1, 5, 25 ha)

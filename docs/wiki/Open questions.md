@@ -18,6 +18,14 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Spotting distance by vegetation subtype
 - Rule that picks out vegetation wedges (intermix)
 - Keeping major roads (e.g. the M25) out of settlement
+
+## [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")
+
+- Which rule makes a road cell within a settlement, and the footprint width per road class
+- Shape rule and thresholds for road-side ribbons
+- Road-line cells mapped as vegetation: barrier or vegetation
+- Whether barrier roads split vegetation patches
+- Whether road barriers count in enclosure
 - LCM vector parcels through Environment Digimap; how parcel boundaries are made
 - Quantitative criteria for the FC sub-types (asked of Rob Gazzard)
 
