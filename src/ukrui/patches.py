@@ -218,6 +218,41 @@ def enclosure_by_id(
         id 0 and for patches with no counted side (bordered only by barrier
         and NoData).
     """
+    return enclosure_from_sides(perimeter_sides_by_id(vegetation_ids, n, settlement, barrier_mask))
+
+
+def enclosure_from_sides(sides: dict[str, np.ndarray]) -> np.ndarray:
+    """Enclosure by patch id from perimeter_sides_by_id() counts:
+    settlement / (settlement + other), NaN for id 0 and for patches with no
+    counted side."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        enclosure = sides["settlement"] / (sides["settlement"] + sides["other"])
+    enclosure[0] = np.nan
+    return enclosure
+
+
+def perimeter_sides_by_id(
+    vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray
+) -> dict[str, np.ndarray]:
+    """Perimeter sides of each vegetation patch by what lies beyond them,
+    indexed by patch id, for the island rules (computed in R from these
+    counts):
+        - settlement: a settlement cell;
+        - other: any other valid, non-barrier cell outside the patch;
+        - barrier: a barrier cell (rivers, rock, barrier roads), a NoData
+          cell or the raster edge.
+    Enclosure is settlement / (settlement + other) (enclosure_by_id()). The
+    minimum settlement share of the whole perimeter for islands (decided
+    2026-12-15) is settlement / (settlement + other + barrier), so a field
+    boxed in by motorways and a little housing is not an island.
+
+    Same inputs and assumptions as enclosure_by_id(); raises ValueError if
+    the grids differ or vegetation overlaps settlement or barrier.
+
+    Returns:
+        {"settlement", "other", "barrier"}: int64 arrays of length n + 1;
+        element 0 (not a patch) is meaningless.
+    """
     if not (vegetation_ids.shape == settlement.shape == barrier_mask.shape):
         raise ValueError("vegetation_ids, settlement and barrier_mask must share the same grid.")
     is_vegetation = vegetation_ids > 0
@@ -228,22 +263,21 @@ def enclosure_by_id(
         )
 
     is_settlement = settlement == 1
-    # Valid, not barrier, not vegetation: settlement cells are counted too.
-    is_counted = (settlement != MASK_NODATA) & (barrier_mask != 1) & ~is_vegetation
+    # Valid, not barrier, not vegetation, not settlement.
+    is_other = (settlement != MASK_NODATA) & (barrier_mask != 1) & ~is_vegetation & ~is_settlement
+    # A vegetation cell's rook neighbour that is vegetation is in the same
+    # patch, so every other neighbour is a perimeter side.
+    is_barrier = ~is_vegetation & ~is_settlement & ~is_other
 
-    settlement_sides = np.zeros(n + 1, dtype=np.int64)
-    counted_sides = np.zeros(n + 1, dtype=np.int64)
+    counts = {name: np.zeros(n + 1, dtype=np.int64) for name in ("settlement", "other", "barrier")}
     for cell, neighbour in _ROOK_PAIRS:
         ids = vegetation_ids[cell]
-        settlement_sides += np.bincount(ids[is_settlement[neighbour]], minlength=n + 1)
-        counted_sides += np.bincount(ids[is_counted[neighbour]], minlength=n + 1)
-
-    # Sides counted against id 0 (neighbours of non-vegetation cells) are
-    # meaningless; 0/0 gives NaN for patches with no counted side.
-    with np.errstate(invalid="ignore", divide="ignore"):
-        enclosure = settlement_sides / counted_sides
-    enclosure[0] = np.nan
-    return enclosure
+        for name, beyond in (("settlement", is_settlement), ("other", is_other), ("barrier", is_barrier)):
+            counts[name] += np.bincount(ids[beyond[neighbour]], minlength=n + 1)
+    # Sides on the raster edge, beyond the buffered clip: like NoData.
+    for edge in (vegetation_ids[0, :], vegetation_ids[-1, :], vegetation_ids[:, 0], vegetation_ids[:, -1]):
+        counts["barrier"] += np.bincount(edge, minlength=n + 1)
+    return counts
 
 
 def vegetation_enclosure(

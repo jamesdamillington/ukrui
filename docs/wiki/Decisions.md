@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-15, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), islands need a minimum settlement share of the whole perimeter (barrier sides counted), swept at 0, 0.25, 0.5
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), barrier roads are motorways and dual carriageways (any class, with slip roads); single-carriageway A roads a sensitivity test
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), bridges and viaducts not represented for now (open data only; a known limitation)
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), road barriers act like rivers in enclosure (sides left out of the denominator)

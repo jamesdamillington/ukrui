@@ -319,3 +319,38 @@ def test_vegetation_patches_step_applies_the_corner_rule_with_a_barrier(tmp_path
     # The NoData cell (3, 3) is a side cell of the corner link (2, 3)-(3, 2)
     # with (2, 2): without nodata_barrier that corner stays open.
     assert n_patches(barrier_path=barrier_path, nodata_barrier=False) == 1
+
+
+def test_enclosure_step_writes_the_island_table(tmp_path, layers):
+    import pandas as pd
+    from ukrui.patches import perimeter_sides_by_id
+    from ukrui.pipeline import concat_tables_step, enclosure_step, settlement_step, vegetation_patches_step
+
+    _, paths = layers
+    settlement = settlement_step(paths["built"], 0, "s", tmp_path / "s.tif", TAGS)
+    ids_path, _ = vegetation_patches_step(paths["veg"], "veg", tmp_path / "ids.tif", tmp_path / "area.tif", TAGS)
+    tables = []
+    for composite in ("veg", "veg_copy"):
+        table = tmp_path / f"{composite}.csv"
+        enclosure_step(ids_path, settlement, paths["barrier"], "veg__s", tmp_path / f"{composite}.tif", TAGS,
+                       sides_output=table, table_columns={"composite": composite, "min_settlement_ha": 0.0})
+        tables.append(table)
+
+    one = pd.read_csv(tables[0])
+    ids = read_one(ids_path)[1].astype(np.int32)
+    n = int(ids.max())
+    sides = perimeter_sides_by_id(ids, n, read_one(settlement)[1], read_one(paths["barrier"])[1])
+    assert list(one.columns) == ["composite", "min_settlement_ha", "patch_id", "area_ha", "settlement_sides",
+                                 "other_sides", "barrier_sides"]
+    assert one["patch_id"].tolist() == list(range(1, n + 1))
+    np.testing.assert_array_equal(one["settlement_sides"], sides["settlement"][1:])
+    np.testing.assert_array_equal(one["barrier_sides"], sides["barrier"][1:])
+    assert one["area_ha"].sum() == pytest.approx((ids > 0).sum() * 0.0625)
+    # The enclosure raster agrees with the table.
+    enclosure = read_one(tmp_path / "veg.tif")[1]
+    first = one.iloc[0]
+    expected = first["settlement_sides"] / (first["settlement_sides"] + first["other_sides"])
+    assert enclosure[ids == 1][0] == pytest.approx(expected)
+
+    both = pd.read_csv(concat_tables_step(tables, tmp_path / "all.csv"))
+    assert len(both) == 2 * n and set(both["composite"]) == {"veg", "veg_copy"}

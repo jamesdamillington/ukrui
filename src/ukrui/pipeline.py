@@ -25,7 +25,16 @@ from ukrui.io import (
 from ukrui.masks import LCM_NODATA, class_mask
 from ukrui.zonal import zone_composition
 from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint, road_lines
-from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
+from ukrui.patches import (
+    enclosure_from_sides,
+    patch_area,
+    patch_area_by_id,
+    patch_class_shares,
+    patch_ids,
+    perimeter_sides_by_id,
+    settlement_mask,
+    vegetation_enclosure,
+)
 
 # Layer names in the study-area GeoPackage.
 STUDY_AREA_LAYER = "study_area"
@@ -260,15 +269,44 @@ def _read_patch_ids(path: str | Path):
 
 def enclosure_step(
     ids_path: str | Path, settlement_path: str | Path, barrier_path: str | Path, layer: str,
-    output: str | Path, tags: dict,
+    output: str | Path, tags: dict, sides_output: str | Path | None = None,
+    table_columns: dict | None = None,
 ) -> Path:
-    """Enclosure of each vegetation patch by settlement of one minimum size."""
+    """Enclosure of each vegetation patch by settlement of one minimum size.
+
+    With sides_output, also writes the island table: one row per patch with
+    patch_id, area_ha and its perimeter sides by what lies beyond them
+    (settlement_sides, other_sides, barrier_sides; perimeter_sides_by_id()),
+    preceded by table_columns (e.g. composite and min_settlement_ha). The
+    island rules (enclosure threshold, minimum settlement share of the
+    whole perimeter, max_island_ha) are applied to it in R."""
     ids, n, ids_grid = _read_patch_ids(ids_path)
     settlement, settlement_grid = _read_layer(settlement_path)
     barrier, barrier_grid = _read_layer(barrier_path)
     grid = check_same_grid(ids_grid, settlement_grid, barrier_grid)
-    enclosure = vegetation_enclosure(ids, n, settlement, barrier)
-    return write_bands(output, {layer: enclosure}, grid, "float32", None, tags=tags)
+    sides = perimeter_sides_by_id(ids, n, settlement, barrier)
+    enclosure = enclosure_from_sides(sides).astype(np.float32)[ids]
+    path = write_bands(output, {layer: enclosure}, grid, "float32", None, tags=tags)
+    if sides_output is not None:
+        table = pd.DataFrame({
+            **{name: value for name, value in (table_columns or {}).items()},
+            "patch_id": np.arange(1, n + 1, dtype=np.int32),
+            "area_ha": patch_area_by_id(ids, n, grid.cell_area_ha)[1:],
+            **{f"{name}_sides": counts[1:] for name, counts in sides.items()},
+        })
+        sides_output = Path(sides_output)
+        sides_output.parent.mkdir(parents=True, exist_ok=True)
+        table.to_csv(sides_output, index=False)
+    return path
+
+
+def concat_tables_step(tables: list[str | Path], output: str | Path) -> Path:
+    """One CSV from several with the same columns (e.g. the island tables of
+    every composite and settlement size)."""
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    pd.concat([pd.read_csv(path) for path in tables], ignore_index=True).to_csv(output, index=False)
+    return output
 
 
 def edge_step(

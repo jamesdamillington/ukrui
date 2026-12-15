@@ -157,6 +157,8 @@ STUDY_AREA = out(RUN_DIR, "study_area", ".gpkg")
 ZONES = out(RUN_DIR, "zones", ".gpkg")
 STACK = out(NB_DIR, "{file}", ".vrt")
 LABELS = out(NB_DIR, "vegetation_patch_labels", ".csv")
+# Island table: one row per composite, island settlement size and patch.
+PATCH_SIDES = out(NB_DIR, "vegetation_patch_sides", ".csv")
 COMPOSITION = out(Path(CFG["output_dir"]) / RUN, "zone_composition", ".csv")
 # Time and peak memory of each job, to set memory resources from.
 BENCHMARK = f"outputs/logs/benchmarks/{RUN}/{{rule}}/{{name}}.tsv"
@@ -187,6 +189,7 @@ rule all:
         ZONES,
         expand(STACK, file=STACKS),
         LABELS,
+        PATCH_SIDES,
         COMPOSITION,
 
 
@@ -470,14 +473,31 @@ rule enclosure:
         settlement=layer("settlement_masks", "settlement_{min_ha}ha"),
         barrier=layer("masks_base", "barrier"),
     output:
-        layer("enclosure_vegetation", "{composite}__settlement_{min_ha}ha"),
+        enclosure=layer("enclosure_vegetation", "{composite}__settlement_{min_ha}ha"),
+        # Island table: area and perimeter sides of each patch (R applies the
+        # island rules to it).
+        sides=out(NB_DIR / "layers" / "vegetation_patch_sides", "{composite}__settlement_{min_ha}ha", ".csv"),
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("enclosure", "{composite}__settlement_{min_ha}ha")
     shell:
         "{STEP} enclosure --ids {input.ids:q} --settlement {input.settlement:q} --barrier {input.barrier:q} "
-        "--layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
+        "--layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output.enclosure:q} "
+        "--sides-output {output.sides:q} --composite {wildcards.composite} --min-settlement-ha {wildcards.min_ha} "
+        "{TAG_ARGS}"
+
+
+rule combine_patch_sides:
+    input:
+        expand(out(NB_DIR / "layers" / "vegetation_patch_sides", "{composite}__settlement_{min_ha}ha", ".csv"),
+               composite=COMPOSITES, min_ha=ISLAND_SETTLEMENT_HA),
+    output:
+        PATCH_SIDES,
+    resources:
+        mem_mb=SMALL_MB,
+    shell:
+        "{STEP} concat-tables --tables {input:q} --output {output:q}"
 
 
 rule edge:

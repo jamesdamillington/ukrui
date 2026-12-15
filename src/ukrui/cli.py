@@ -147,6 +147,12 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--settlement", type=Path, required=True)
     sub.add_argument("--barrier", type=Path, required=True)
     sub.add_argument("--layer", required=True)
+    sub.add_argument("--sides-output", type=Path, help="island table: area and perimeter sides of each patch (CSV)")
+    sub.add_argument("--composite", help="composite column of the island table")
+    sub.add_argument("--min-settlement-ha", type=float, help="min_settlement_ha column of the island table")
+
+    sub = step("concat-tables", "one CSV from several with the same columns", tagged=False)
+    sub.add_argument("--tables", type=Path, nargs="+", required=True)
 
     sub = step("edge", "urban edge of settlement against one composite (--output is the sides file)")
     sub.add_argument("--settlement", type=Path, required=True)
@@ -208,7 +214,12 @@ def main(argv: list[str] | None = None) -> Path:
                                                 barrier_path=args.corner_barrier,
                                                 nodata_barrier=args.nodata_barrier)[0]
     if args.step == "enclosure":
-        return pipeline.enclosure_step(args.ids, args.settlement, args.barrier, args.layer, args.output, tags)
+        columns = {name: value for name, value in (("composite", args.composite),
+                                                   ("min_settlement_ha", args.min_settlement_ha)) if value is not None}
+        return pipeline.enclosure_step(args.ids, args.settlement, args.barrier, args.layer, args.output, tags,
+                                       sides_output=args.sides_output, table_columns=columns)
+    if args.step == "concat-tables":
+        return pipeline.concat_tables_step(args.tables, args.output)
     if args.step == "edge":
         return pipeline.edge_step(args.settlement, args.area, args.layer, args.output, args.largest_output,
                                   tags)[0]

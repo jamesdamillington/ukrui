@@ -14,6 +14,7 @@ from ukrui.patches import (
     patch_area_by_id,
     patch_class_shares,
     patch_ids,
+    perimeter_sides_by_id,
     settlement_layer_name,
     settlement_mask,
     settlement_masks,
@@ -285,3 +286,46 @@ def test_patch_class_shares_gives_each_groups_share_of_every_patch():
     assert len(shares) == 2
     np.testing.assert_array_equal(shares.loc[ids[0, 0]], [0.25, 0, 0.25, 0.5])
     np.testing.assert_array_equal(shares.loc[ids[2, 3]], [0, 1, 0, 0])
+
+
+def test_perimeter_sides_tell_a_junction_field_from_a_wedge():
+    # A 2 x 2 field (class 4) boxed in by road barrier (14) on three sides
+    # and settlement (20) on the fourth, inside a frame of other land (3).
+    classes = [
+        [3, 3, 3, 3, 3],
+        [3, 14, 14, 20, 3],
+        [3, 14, 4, 4, 20],
+        [3, 14, 4, 4, 20],
+        [3, 14, 14, 20, 3],
+    ]
+    settlement = settlement_mask(mask_of(classes, [20]), 0, CELL_HA)
+    ids, n = patch_ids(mask_of(classes, [4]))
+    sides = perimeter_sides_by_id(ids, n, settlement, mask_of(classes, [14]))
+
+    assert (sides["settlement"][1], sides["other"][1], sides["barrier"][1]) == (4, 0, 4)
+    # Enclosure alone reads it as fully enclosed; the share of the whole
+    # perimeter is 0.5, so a floor above 0.5 drops it.
+    assert vegetation_enclosure(ids, n, settlement, mask_of(classes, [14]))[2, 2] == 1.0
+
+
+def test_perimeter_sides_add_up_to_the_perimeter_with_nodata_and_raster_edges():
+    rng = np.random.default_rng(3)
+    classes = rng.choice([0, 3, 4, 14, 20], size=(30, 40), p=[0.05, 0.25, 0.4, 0.1, 0.2])
+    settlement = settlement_mask(mask_of(classes, [20]), 0, CELL_HA)
+    veg = mask_of(classes, [4])
+    ids, n = patch_ids(veg)
+    sides = perimeter_sides_by_id(ids, n, settlement, mask_of(classes, [14]))
+
+    # Perimeter of each patch: 4 sides per cell less 2 per rook pair inside it.
+    cells = np.bincount(ids.ravel(), minlength=n + 1)
+    inside = (np.bincount(ids[:, 1:][(ids[:, 1:] > 0) & (ids[:, 1:] == ids[:, :-1])], minlength=n + 1)
+              + np.bincount(ids[1:, :][(ids[1:, :] > 0) & (ids[1:, :] == ids[:-1, :])], minlength=n + 1))
+    perimeter = 4 * cells - 2 * inside
+    total = sides["settlement"] + sides["other"] + sides["barrier"]
+    np.testing.assert_array_equal(total[1:], perimeter[1:])
+
+
+def test_perimeter_sides_need_disjoint_layers():
+    classes = [[4, 20]]
+    with pytest.raises(ValueError):
+        perimeter_sides_by_id(np.array([[1, 1]], np.int32), 1, mask_of(classes, [20]), mask_of(classes, [14]))

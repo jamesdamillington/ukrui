@@ -107,5 +107,19 @@ list(
   tar_target(
     vegetation_patch_labels,
     readr::read_csv(vegetation_patch_labels_file, show_col_types = FALSE)
+  ),
+  # Island table (2026-12-15): area and perimeter sides of each vegetation
+  # patch (composite, min_settlement_ha, patch_id, area_ha,
+  # settlement_sides, other_sides, barrier_sides). Enclosure =
+  # settlement / (settlement + other); settlement share of the whole
+  # perimeter = settlement / all sides. The island rules are applied here.
+  tar_target(
+    vegetation_patch_sides_file,
+    file.path(neighbourhood_dir, "vegetation_patch_sides.csv"),
+    format = "file"
+  ),
+  tar_target(
+    vegetation_patch_sides,
+    readr::read_csv(vegetation_patch_sides_file, show_col_types = FALSE)
   )
 )
