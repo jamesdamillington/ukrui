@@ -198,7 +198,8 @@ def compare_settlements(built: np.ndarray, new_built: np.ndarray, road_between: 
     return summary, fate
 
 
-def patch_shapes(after: np.ndarray, road: np.ndarray, fate: np.ndarray, grid, near_m: float = 50.0):
+def patch_shapes(after: np.ndarray, road: np.ndarray, fate: np.ndarray, centre_m: np.ndarray, grid,
+                 near_m: float = 50.0, centre_bands_m: tuple = (50, 75, 100)):
     """Shape metrics of each settlement in `after` (patch ids, 0 elsewhere)
     that touches the road footprint (8 neighbours), as polygons.
 
@@ -212,6 +213,9 @@ def patch_shapes(after: np.ndarray, road: np.ndarray, fate: np.ndarray, grid, ne
                          eigenvalue of the cells' coordinate covariance:
                          ~1 for a compact patch, ~length/width for a ribbon.
         share_near_road  share of cells within near_m of the footprint.
+        share_within_<d>m  share of cells within d m of a selected road
+                         centreline, for each d in centre_bands_m
+                         (centre_m: distance raster from centre_distance()).
         share_kept, share_detached, share_road_within
                          shares of its cells with fate 1, 4 and 5.
     """
@@ -243,6 +247,8 @@ def patch_shapes(after: np.ndarray, road: np.ndarray, fate: np.ndarray, grid, ne
     elong = np.sqrt((half_tr + det_term + 1 / 12) / (half_tr - det_term + 1 / 12))
     near = ndimage.distance_transform_edt(~footprint) * grid.cell_size <= near_m
     near_share = np.bincount(cand[near], minlength=n) / np.maximum(cells, 1)
+    centre_share = {f"share_within_{d:g}m": np.bincount(cand[centre_m <= d], minlength=n) / np.maximum(cells, 1)
+                    for d in centre_bands_m}
     share = {name: np.bincount(cand[fate == code], minlength=n) / np.maximum(cells, 1)
              for name, code in (("share_kept", 1), ("share_detached", 4), ("share_road_within", 5))}
 
@@ -254,7 +260,17 @@ def patch_shapes(after: np.ndarray, road: np.ndarray, fate: np.ndarray, grid, ne
     return frame.assign(area_ha=cells[i] * grid.cell_size ** 2 / 10_000,
                         shape_index=perim[i] / (4 * np.sqrt(cells[i])),
                         elongation=elong[i], share_near_road=near_share[i],
+                        **{k: v[i] for k, v in centre_share.items()},
                         **{k: v[i] for k, v in share.items()})
+
+
+def centre_distance(roads, grid) -> np.ndarray:
+    """Distance in metres from each cell centre to the nearest cell crossed
+    by a selected road centreline (cells within half a cell of a line count
+    as 0, so this is accurate to about 12.5 m)."""
+    line = features.rasterize(((g, 1) for g in roads.geometry), out_shape=(grid.height, grid.width),
+                              transform=grid.transform, fill=0, dtype=np.uint8, all_touched=True)
+    return ndimage.distance_transform_edt(line == 0) * grid.cell_size
 
 
 def one_layer(path: Path):
@@ -285,6 +301,7 @@ def main(argv=None):
     bounds = (left, top - grid.height * cell, left + grid.width * cell, top)
     roads = read_roads(bounds)
     road, cats = rasterise_footprint(roads, grid, args.footprint_half_width_m)
+    centre_m = centre_distance(roads, grid) if args.shape_rule else None
     road_built = built & (road > 0)
     nonroad_built = built & (road == 0)
     print(f"{len(roads):,} selected road links; {road_built.sum():,} built road cells "
@@ -310,7 +327,7 @@ def main(argv=None):
                 write_bands(out_dir / f"fate_{name}_{min_ha:g}ha.tif", {"fate": fate}, grid, "uint8", 0)
                 if name in args.shape_rule:
                     after, _ = settlements(new_built, min_ha, cell_area_ha)
-                    shapes_ = patch_shapes(after, road, fate, grid)
+                    shapes_ = patch_shapes(after, road, fate, centre_m, grid)
                     path = out_dir / f"patches_{name}_{min_ha:g}ha.fgb"  # FlatGeobuf: GeoPackage (SQLite) locks fail when Windows QGIS reads over \\wsl$
                     path.unlink(missing_ok=True)
                     shapes_.to_file(path, driver="FlatGeobuf")
