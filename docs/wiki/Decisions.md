@@ -8,6 +8,10 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), bridges and viaducts not represented for now (open data only; a known limitation)
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), road barriers act like rivers in enclosure (sides left out of the denominator)
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), barrier roads split vegetation patches (surface-spread reasoning)
+- 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), road-line cells count as barrier even where LCM maps vegetation under them
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), motorways and dual carriageways within settlements are barriers to surface spread across them
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), hole-filling: holes in the settlements made entirely of road cells stay settlement, for every road class (not holes that also hold vegetation)
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), A-road dual carriageways follow the motorway rules (25 m footprint, 50 m closing, 90%-within-50 m ribbons)
