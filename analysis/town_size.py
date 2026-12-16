@@ -33,7 +33,7 @@ from rasterio.features import rasterize
 
 from ukrui.config import load_run_config
 from ukrui.io import read_bands
-from ukrui.isolated import isolated_cells
+from ukrui.isolated import isolated_by_rule
 from ukrui.patches import patch_ids
 
 LSOAS = "data/Boundaries/LSOA_2021/BFC_2021_LSOA_Boundary_England.shp"
@@ -98,9 +98,7 @@ def main():
         })
 
     rule, min_ha = nb["isolated"], min(nb["min_settlement_ha"])
-    isolated = isolated_cells(
-        ids, cell, min_ha, rule["max_settlement_ha"], rule["town_min_ha"], rule["default_distance_m"]
-    ).ravel()[cells]
+    isolated = isolated_by_rule(ids, cell, min_ha, rule).ravel()[cells]
     small = (area >= min_ha) & (area < rule["max_settlement_ha"])
     built = pd.DataFrame({"ruc": np.append("outside England", lsoas["ruc"])[lsoa],
                           "small": small[settlement], "isolated": isolated})

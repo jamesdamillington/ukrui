@@ -67,10 +67,15 @@ def settlement_isolation(
 
 
 def isolated_cells(
-    ids: np.ndarray, cell_size: float, min_ha: float, max_ha: float, town_ha: float, distance_m: float
+    ids: np.ndarray, cell_size: float, min_ha: float, max_ha: float, town_ha: float, distance_m: float,
+    nearby_ha: float | None = None, nearby_m: float | None = None,
 ) -> np.ndarray:
     """Cells of settlements from min_ha up to (not including) max_ha that are
     more than distance_m from the nearest settlement of at least town_ha.
+
+    With nearby_ha and nearby_m (a candidate extra condition, 2026-12-16), a
+    settlement less than nearby_m from one of at least nearby_ha is not
+    isolated either, so a hamlet beside a large village is left out.
 
     Near the raster edge a town outside it is not seen, so a settlement within
     distance_m of the edge may be called isolated wrongly. The clip's 5 km
@@ -79,7 +84,29 @@ def isolated_cells(
     Returns:
         boolean array.
     """
-    table = settlement_isolation(ids, cell_size, min_ha, max_ha, [town_ha])
-    far = np.zeros(int(ids.max()) + 1, dtype=bool)
-    far[table["id"][table[f"distance_to_{town_ha:g}ha_m"] > distance_m]] = True
-    return far[ids]
+    if (nearby_ha is None) != (nearby_m is None):
+        raise ValueError("Give both nearby_ha and nearby_m, or neither.")
+    sizes = [town_ha] if nearby_ha is None else sorted({town_ha, nearby_ha})
+    table = settlement_isolation(ids, cell_size, min_ha, max_ha, sizes)
+    is_isolated = table[f"distance_to_{town_ha:g}ha_m"] > distance_m
+    if nearby_ha is not None:
+        is_isolated &= table[f"distance_to_{nearby_ha:g}ha_m"] >= nearby_m
+    isolated_ids = np.zeros(int(ids.max()) + 1, dtype=bool)
+    isolated_ids[table["id"][is_isolated]] = True
+    return isolated_ids[ids]
+
+
+def isolated_by_rule(
+    ids: np.ndarray, cell_size: float, min_ha: float, rule: dict, use_nearby: bool | None = None
+) -> np.ndarray:
+    """isolated_cells() with the default values of config neighbourhood:
+    isolated. use_nearby turns the extra condition on or off; None follows
+    the config."""
+    nearby = rule["nearby_settlement"]
+    if use_nearby is None:
+        use_nearby = nearby["use_by_default"]
+    extra = {"nearby_ha": nearby["min_ha"], "nearby_m": nearby["distance_m"]} if use_nearby else {}
+    return isolated_cells(
+        ids, cell_size, min_ha, rule["max_settlement_ha"], rule["default_town_min_ha"],
+        rule["default_distance_m"], **extra,
+    )

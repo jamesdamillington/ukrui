@@ -9,7 +9,7 @@ The definition is in src/ukrui/intermix.py. Maps fix reach d at 100 m and
 show every edge ratio threshold at once, with one map per vegetation share:
 50% at every radius, the other shares at the default radius only. The table
 sweeps all combinations. Thresholds are in config neighbourhood: intermix.
-Isolated settlement (config neighbourhood: isolated, default distance) comes
+Isolated settlement (config neighbourhood: isolated, default values) comes
 first in the label order, so it is taken out of intermix. Islands are not yet taken out.
 
 Writes to <derived_dir>/<run>/exploration/:
@@ -37,7 +37,7 @@ from map_edge_ratio import SIZE_LABELS, settlement_size_class
 from ukrui.config import load_run_config
 from ukrui.intermix import intermix_levels, label_vegetation
 from ukrui.io import check_same_grid, copy_style, read_bands, write_bands
-from ukrui.isolated import isolated_cells
+from ukrui.isolated import isolated_by_rule
 from ukrui.outputs import git_commit, provenance_tags
 from ukrui.patches import patch_ids
 
@@ -54,10 +54,8 @@ def default_isolated(layers, neighbourhood):
     place in two."""
     bands, grid = read_bands(layers / "roads.vrt", ["built"])
     ids, _ = patch_ids(bands["built"], neighbourhood["patch_directions"])
-    rule = neighbourhood["isolated"]
-    return isolated_cells(
-        ids, grid.transform.a, min(neighbourhood["min_settlement_ha"]), rule["max_settlement_ha"],
-        rule["town_min_ha"], rule["default_distance_m"],
+    return isolated_by_rule(
+        ids, grid.transform.a, min(neighbourhood["min_settlement_ha"]), neighbourhood["isolated"]
     )
 
 

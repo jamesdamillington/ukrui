@@ -216,4 +216,7 @@ def test_the_project_config_isolated_settings_are_consistent():
 
     assert isolated["default_distance_m"] in isolated["distance_m"]
     assert isolated["distance_m"] == sorted(isolated["distance_m"])
-    assert isolated["max_settlement_ha"] <= isolated["town_min_ha"]  # settlement_isolation() needs this
+    assert isolated["default_town_min_ha"] in isolated["town_min_ha"]
+    # settlement_isolation() needs every larger settlement to be at least this.
+    assert isolated["max_settlement_ha"] <= min(isolated["town_min_ha"])
+    assert isolated["max_settlement_ha"] <= isolated["nearby_settlement"]["min_ha"]

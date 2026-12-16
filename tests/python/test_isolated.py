@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from ukrui.isolated import isolated_cells, settlement_isolation
+from ukrui.isolated import isolated_by_rule, isolated_cells, settlement_isolation
 from ukrui.patches import patch_ids
 
 
@@ -51,3 +51,25 @@ def test_isolated_cells_are_small_settlements_beyond_the_distance_from_a_town(di
     sizes = [int(found[:, 4].sum()), int(found[:, 10:12].sum())]
     assert [size for size in sizes if size] == hamlets
     assert found.sum() == sum(hamlets)  # towns and empty land are never isolated
+
+
+def test_a_settlement_near_a_smaller_place_is_not_isolated_under_the_extra_condition():
+    # Both hamlets are over 500 m from the 9 ha town, but the 1 ha hamlet is
+    # 300 m from the 4 ha village (and the 2 ha hamlet 900 m or more).
+    rule = {"min_ha": 1, "max_ha": 3, "town_ha": 9, "distance_m": 500, "nearby_ha": 4}
+    ids = landscape()
+
+    assert isolated_cells(ids, 100, **rule, nearby_m=301)[:, 4].sum() == 0
+    assert isolated_cells(ids, 100, **rule, nearby_m=300)[:, 4].sum() == 1  # must be less than
+    assert isolated_cells(ids, 100, **rule, nearby_m=301)[:, 10:12].sum() == 2
+    with pytest.raises(ValueError, match="both"):
+        isolated_cells(ids, 100, **rule)
+
+
+def test_the_config_rule_applies_the_extra_condition_only_when_asked():
+    rule = {"max_settlement_ha": 3, "default_town_min_ha": 9, "default_distance_m": 500,
+            "nearby_settlement": {"min_ha": 4, "distance_m": 400, "use_by_default": False}}
+    ids = landscape()
+
+    assert isolated_by_rule(ids, 100, 1, rule).sum() == 3
+    assert isolated_by_rule(ids, 100, 1, rule, use_nearby=True).sum() == 2

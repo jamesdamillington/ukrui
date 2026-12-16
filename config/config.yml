@@ -350,14 +350,22 @@ neighbourhood:
     # in OS Open Built Up Areas. Not swept; larger remote villages (20-100 ha)
     # are left to intermix or classic.
     max_settlement_ha: 20
-    # Minimum size of a town in ha. About 10,000 people, where the official
-    # Rural Urban Classification 2021 starts to call places urban; agrees with
-    # it on 95% of England's LSOAs (analysis/town_size.py). Not swept.
-    town_min_ha: 300
+    # Minimum size of a town in ha: the value used when not sweeping, and the
+    # sweep. 200 ha is typically a small town of about 7,000 people; 300 ha
+    # about 10,000-13,000, but it left places beside towns of 200-300 ha
+    # isolated. Both agree with the official Rural Urban Classification 2021
+    # on 95% of England's LSOAs (analysis/town_size.py).
+    default_town_min_ha: 200
+    town_min_ha: [100, 200, 300]
     # Minimum distance to the nearest town in metres: the value used when not
     # sweeping, and the sweep in increasing order.
     default_distance_m: 5000
     distance_m: [2000, 5000, 10000]
+    # Optional extra condition, tested with and without: a settlement is not
+    # isolated if it is less than distance_m (metres) from a settlement of at
+    # least min_ha (ha), even if that is too small to be a town. use_by_default
+    # says whether the default rule applies it.
+    nearby_settlement: {min_ha: 100, distance_m: 2000, use_by_default: false}
   # Intermix thresholds for settlement cells (definition in
   # src/ukrui/intermix.py), applied at the classification step. Window radii
   # swept are focal_radius_m. Provisional: to be tested against fires.
