@@ -8,7 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
-- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), isolated interface: under 20 ha and more than 5 km from a town of at least 300 ha; distance swept at 2, 5 and 10 km; villages of 20-100 ha not included
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), isolated interface: under 20 ha and more than 5 km from a town of at least 200 ha (300 ha earlier the same day); distance swept at 2, 5 and 10 km, town size at 100, 200 and 300 ha; villages of 20-100 ha not included
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), sub-type rules and thresholds chosen on London SE to be properly assessed for all of England
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation within surface reach d takes the sub-type of the nearest settlement (surface fire only; revisit for embers, perhaps slope)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), intermix default 500 m window, 60% vegetation, edge ratio 2; share swept at 50, 55, 60 and 65%
