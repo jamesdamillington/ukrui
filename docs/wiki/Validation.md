@@ -28,7 +28,7 @@ A standard random train/test split is not appropriate because of spatial autocor
 
 - [Which block unit: county or FRS area?]{open by="James Millington"}
 - [Which multiple-testing correction, and is a held-out set (unused during selection) also needed?]{open by="James Millington"}
-- [How should the parameter sweep be pruned or structured, given that one neighbourhood measure (settlement within reach of vegetation) now has 432 combinations (432 from 2026-12-02, when the fourth ember set was added; 324 after 0 ha was dropped from the minimum settlement sizes on 2026-12-08; 432 again after 0.4 ha was added on 2026-12-14), above the ~100-200 assumed here?]{open by="James Millington" email=james.millington@kcl.ac.uk} Noted 2026-12-01 when the neighbourhood stage was designed ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")).
+- [How should the parameter sweep be pruned or structured, given that one neighbourhood measure (settlement within reach of vegetation) now has 720 combinations (432 from 2026-12-02, when the fourth ember set was added; 324 after 0 ha was dropped from the minimum settlement sizes on 2026-12-08; 432 again after 0.4 ha was added on 2026-12-14; 720 since 250 and 500 m reach were added on 2026-12-16), above the ~100-200 assumed here?]{open by="James Millington" email=james.millington@kcl.ac.uk} Noted 2026-12-01 when the neighbourhood stage was designed ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")).
 
 ## Independent checks
 

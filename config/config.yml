@@ -308,8 +308,10 @@ neighbourhood:
   max_island_ha: 2500
   # Surface-spread reach d in metres (sweep): a settlement cell is in reach if
   # its distance to vegetation, measured around water, is at most d.
-  # OS-style urban-edge buffer range.
-  reach_distance_m: [75, 100, 125]
+  # 75-125 m is the OS-style urban-edge buffer range. 250 and 500 m (added
+  # 2026-12-16) test whether a longer reach explains fires better: in Norway
+  # and Sweden, shorter distances missed more damaging fires (Medina et al. 2025).
+  reach_distance_m: [75, 100, 125, 250, 500]
   # Spotting distance S in metres (sweep): a settlement cell is in reach if its
   # straight-line distance to ember-producing vegetation is at most S.
   # PROVISIONAL: placeholders pending a literature check.
@@ -336,8 +338,10 @@ neighbourhood:
   # Vegetation patch area thresholds in ha (sweep), used at the summary step
   # to report vegetation area in large patches. Never used to drop vegetation.
   # Schug et al. use 5 km2 = 500 ha (US-derived). Was large_patch_km2
-  # [0.5, 1.0, 5.0] until 2026-12-08 (same values).
-  large_patch_ha: [50, 100, 500]
+  # [0.5, 1.0, 5.0] until 2026-12-08 (same values). Also the minimum patch
+  # size for classic interface; 5 and 10 ha added 2026-12-16 to test smaller
+  # patches (Dagenham's was about 125 ha under veg_all).
+  large_patch_ha: [5, 10, 50, 100, 500]
   # Patch connectivity for settlements and vegetation: 8 = cells touching at
   # corners join (landscapemetrics default). Not swept.
   patch_directions: 8
