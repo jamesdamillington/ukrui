@@ -13,9 +13,10 @@ A record of methods decisions and open questions for a solo research project on 
 - [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"): outcomes, ignition pressure, cross-validation, independent checks
 - [Decisions](Decisions.md "id=01M8REABK3JVV79NDN2HS4V1FQ") and [Open questions](Open%20questions.md "id=01M8REABKRXRV97VXJ8YM4SJJE"): indexes of everything marked across the pages
 
-## Where things stand (2026-12-14)
+## Where things stand (2026-12-16)
 
-- **Raster stage in Python.** The raster stage runs in Python (`src/ukrui`, run by Snakemake) and replaced the R pipeline on 2026-12-14, after reproducing its outputs except where R's straight distances overestimate. R's `_targets.R` reads the Python outputs for the analysis still to come. There are 133 Python and 18 R tests.
+- **Sub-type rules in progress.** `veg_no_arable` replaced `veg_improved_arable` and London SE was rerun; England still has the old composite. The intermix edge ratio is mapped for London SE; next is checking it in QGIS, then the classic interface rule and its LSOA table.
+- **Raster stage in Python.** The raster stage runs in Python (`src/ukrui`, run by Snakemake) and replaced the R pipeline on 2026-12-14, after reproducing its outputs except where R's straight distances overestimate. R's `_targets.R` reads the Python outputs for the analysis still to come. There are 203 Python tests (2026-12-16), plus R tests.
 - **Neighbourhood layers complete.** All the planned neighbourhood layers are built for London SE (Phase 1) and England:
   - the 5 km buffered clip, zone composition and masks;
   - surface-spread distances to vegetation and from settlement, and straight-line distances to ember sources;
@@ -31,6 +32,8 @@ A record of methods decisions and open questions for a solo research project on 
 
 ## Recent decisions
 
+- 2026-12-16: improved grassland stays in the vegetation definition and arable is tested separately from it, because WUI studies generally do not count arable as fuel ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-16: sub-types are assigned to paired settlement and vegetation layers, each test stored separately and labelled in the order island, isolated, intermix, classic ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-15: A-road dual carriageways follow the motorway rules; road cells surrounded by settlement stay settlement; major roads are barriers within settlements too. Open: road and rail corridors as a possible intermix sub-type or fifth RUI type ([Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"))
 - 2026-12-15: major roads: built road cells between settlements become road, roads within settlements stay settlement; roads a switchable, one-cell barrier to surface spread; rules still being tested ([Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"))
 - 2026-12-15: NoData is a barrier to surface spread ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))

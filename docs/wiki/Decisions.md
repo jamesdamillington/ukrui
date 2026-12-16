@@ -8,6 +8,15 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), distance from fire stations not used to define isolated interface (circular with the high-resource outcome)
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), classic interface tested with minimum vegetation patches of 5, 10, 50, 100 and 500 ha
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), surface reach d also tested at 250 and 500 m
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a compact village can be isolated interface (size limit open, provisionally under 20 ha)
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), intermix to be developed from window vegetation share plus an edge ratio (edge length against a straight edge); thresholds to be tested
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), improved grassland stays in the vegetation definition; arable tested separately (revises 2026-12-07)
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), composite veg_no_arable (semi-natural plus improved grassland) replaces veg_improved_arable
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), sub-types assigned to paired settlement-cell and vegetation-cell layers
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), each sub-type test stored separately, then labelled in the order island, isolated, intermix, classic
 - 2026-12-15, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), islands need a minimum settlement share of the whole perimeter (barrier sides counted), swept at 0, 0.25, 0.5
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), barrier roads are motorways and dual carriageways (any class, with slip roads); single-carriageway A roads a sensitivity test
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), bridges and viaducts not represented for now (open data only; a known limitation)
