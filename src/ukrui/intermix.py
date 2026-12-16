@@ -8,10 +8,11 @@ The thresholds are swept, not settled. The label order (island and isolated
 before intermix) is applied later, so these are candidates: some cells will
 be taken by island or isolated.
 
-A vegetation cell is intermix when it is within the same reach d of an
-intermix settlement cell (decided 2026-12-16). This is for surface fire only:
+A vegetation cell takes the sub-type of the nearest settlement cell within
+the same reach d, the label order deciding only ties (decided 2026-12-16).
+This is for surface fire only:
 paths go around barriers. Ember attack crosses them and would need its own
-rule.
+rule. Slope (fire spreads faster uphill) is not considered.
 """
 
 import numpy as np
@@ -56,8 +57,8 @@ def intermix_levels(
     return np.where(in_reach, levels, NOT_CONSIDERED).astype(np.uint8)
 
 
-def vegetation_in_reach(
-    labelled: np.ndarray,
+def label_vegetation(
+    settlement_labels: np.ndarray,
     settlement: np.ndarray,
     vegetation: np.ndarray,
     barrier: np.ndarray,
@@ -65,10 +66,13 @@ def vegetation_in_reach(
     reach_m: float,
     **distance_options,
 ) -> np.ndarray:
-    """Vegetation cells within surface reach of labelled settlement cells.
+    """Give vegetation within surface reach of settlement the sub-type of the
+    nearest settlement cell.
 
     Args:
-        labelled: boolean, the settlement cells of one sub-type.
+        settlement_labels: uint8 sub-type of each settlement cell, numbered
+            1, 2, ... in label order; 0 = no sub-type. At equal distances
+            the lowest number wins.
         settlement: uint8 settlement mask (1 / 0 / 255), for its NoData.
         vegetation, barrier: uint8 masks (1 / 0 / 255).
         cell_size, reach_m: metres.
@@ -76,9 +80,17 @@ def vegetation_in_reach(
             surface_distance(); use the run's config values.
 
     Returns:
-        boolean array.
+        uint8: the label on vegetation cells in reach, 0 elsewhere.
     """
-    target = labelled.astype(np.uint8)
-    target[settlement == MASK_NODATA] = MASK_NODATA
-    distance = surface_distance(target, barrier, cell_size, reach_m, **distance_options)
-    return (vegetation == 1) & (distance <= reach_m)
+    labels = np.zeros(settlement.shape, dtype=np.uint8)
+    nearest = np.full(settlement.shape, np.inf, dtype=np.float32)
+    for label in range(1, int(settlement_labels.max()) + 1):
+        target = (settlement_labels == label).astype(np.uint8)
+        target[settlement == MASK_NODATA] = MASK_NODATA
+        distance = surface_distance(target, barrier, cell_size, reach_m, **distance_options)
+        # 1 cm margin, so rounding in path lengths does not break a tie.
+        closer = (distance <= reach_m) & (distance < nearest - 0.01)
+        labels[closer] = label
+        nearest[closer] = distance[closer]
+    labels[vegetation != 1] = 0
+    return labels

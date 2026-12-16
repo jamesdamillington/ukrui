@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from ukrui.intermix import intermix_levels, vegetation_in_reach
+from ukrui.intermix import intermix_levels, label_vegetation
 
 
 def levels(settlement=1, distance=25, share=0.6, ratio=1.0):
@@ -44,27 +44,28 @@ def row(*values):
     return np.array([values], dtype=np.uint8)
 
 
-def test_vegetation_within_reach_of_labelled_settlement_is_found():
-    # Settlement at both ends; only the left one is labelled. Reach 50 m = 2 cells.
-    found = vegetation_in_reach(
-        labelled=row(1, 0, 0, 0, 0, 0).astype(bool), settlement=row(1, 0, 0, 0, 0, 1),
-        vegetation=row(0, 1, 1, 1, 1, 0), barrier=row(0, 0, 0, 0, 0, 0), cell_size=25, reach_m=50,
+def test_vegetation_takes_the_label_of_the_nearest_settlement_and_ties_go_to_the_first_label():
+    # Label 2 on the left, label 1 on the right; the middle cell is 75 m from both.
+    ends = row(2, 0, 0, 0, 0, 0, 1)
+    labels = label_vegetation(
+        ends, settlement=(ends > 0).astype(np.uint8), vegetation=row(0, 1, 1, 1, 1, 1, 0),
+        barrier=row(0, 0, 0, 0, 0, 0, 0), cell_size=25, reach_m=100,
     )
-    np.testing.assert_array_equal(found, [[False, True, True, False, False, False]])
+    np.testing.assert_array_equal(labels, [[0, 2, 2, 1, 1, 1, 0]])
 
 
-def test_vegetation_behind_a_barrier_or_nodata_is_not_in_reach():
+def test_vegetation_beyond_reach_and_land_that_is_not_vegetation_get_no_label():
+    labels = label_vegetation(
+        row(1, 0, 0, 0), settlement=row(1, 0, 0, 0), vegetation=row(0, 0, 1, 1),
+        barrier=row(0, 0, 0, 0), cell_size=25, reach_m=50,
+    )
+    np.testing.assert_array_equal(labels, [[0, 0, 1, 0]])
+
+
+def test_vegetation_behind_a_barrier_or_nodata_gets_no_label():
     for settlement, barrier in [(row(1, 0, 0), row(0, 1, 0)), (row(1, 255, 0), row(0, 255, 0))]:
-        found = vegetation_in_reach(
-            labelled=settlement == 1, settlement=settlement, vegetation=row(0, 0, 1),
+        labels = label_vegetation(
+            row(1, 0, 0), settlement=settlement, vegetation=row(0, 0, 1),
             barrier=barrier, cell_size=25, reach_m=100,
         )
-        assert not found.any()
-
-
-def test_land_in_reach_that_is_not_vegetation_is_left_out():
-    found = vegetation_in_reach(
-        labelled=row(1, 0, 0).astype(bool), settlement=row(1, 0, 0), vegetation=row(0, 0, 1),
-        barrier=row(0, 0, 0), cell_size=25, reach_m=50,
-    )
-    np.testing.assert_array_equal(found, [[False, False, True]])
+        assert not labels.any()
