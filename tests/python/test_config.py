@@ -167,7 +167,13 @@ def test_the_project_config_class_groupings_are_valid():
 def test_the_project_config_resolves_to_the_8_label_groups():
     sets = run_class_sets(load_run_config(PROJECT_CONFIG))
 
-    assert list(sets["vegetation"]) == ["veg_seminatural", "veg_improved_arable", "veg_all"]
+    vegetation = sets["vegetation"]
+    assert list(vegetation) == ["veg_seminatural", "veg_no_arable", "veg_all"]
+    # Nested: each composite adds one class (4 improved grassland, 3 arable),
+    # so comparing the last two isolates the effect of arable.
+    assert set(vegetation["veg_no_arable"]) - set(vegetation["veg_seminatural"]) == {4}
+    assert set(vegetation["veg_all"]) - set(vegetation["veg_no_arable"]) == {3}
+    assert set(vegetation["veg_seminatural"]) < set(vegetation["veg_no_arable"]) < set(vegetation["veg_all"])
     assert sets["barrier"] == [12, 13, 14, 15, 16, 17, 18]
     assert sets["focal_extra"] == {"urban": [20]}
     assert sets["built"] == [20, 21]

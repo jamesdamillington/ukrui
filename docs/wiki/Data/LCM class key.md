@@ -10,21 +10,21 @@ paths:
 ---
 A quick reference to the 21 UKCEH LCM classes (scheme `lcm2021_21class`, LCM 2017 onwards), with the class group each sits in and the vegetation composites that include it. Groups and composites follow the provisional grouping `provisional_v0` in `config/config.yml`; class names come from `lcm_class_table()` in `R/lcm_classes.R`. Both are provisional, since the vegetation classes are not decided (see [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). Update this table when the grouping changes.
 
-Since 2026-12-07 the composites are two exclusive sets plus their union: `veg_seminatural`, `veg_improved_arable` and `veg_all` (both). "Seminatural" and "Improved/arable" in the last column mean the class is in that set and in `veg_all`.
+Since 2026-12-16 the composites are nested: `veg_seminatural`, `veg_no_arable` (adds improved grassland) and `veg_all` (adds arable). The last column lists the composites that include each class.
 
 | Code | Class | Group | Vegetation in |
 | --- | --- | --- | --- |
-| 1 | Deciduous woodland | deciduous_woodland | Seminatural |
-| 2 | Coniferous woodland | coniferous_woodland | Seminatural |
-| 3 | Arable | arable | Improved/arable |
-| 4 | Improved grassland | improved_grassland | Improved/arable |
-| 5 | Neutral grassland | neutral_calcareous_grassland | Seminatural |
-| 6 | Calcareous grassland | neutral_calcareous_grassland | Seminatural |
-| 7 | Acid grassland (incl. bracken) | acid_grassland_bracken | Seminatural |
-| 8 | Fen | wetland | Seminatural |
-| 9 | Heather | heath_bog | Seminatural |
-| 10 | Heather grassland | heath_bog | Seminatural |
-| 11 | Bog | heath_bog | Seminatural |
+| 1 | Deciduous woodland | deciduous_woodland | All three |
+| 2 | Coniferous woodland | coniferous_woodland | All three |
+| 3 | Arable | arable | veg_all only |
+| 4 | Improved grassland | improved_grassland | veg_no_arable, veg_all |
+| 5 | Neutral grassland | neutral_calcareous_grassland | All three |
+| 6 | Calcareous grassland | neutral_calcareous_grassland | All three |
+| 7 | Acid grassland (incl. bracken) | acid_grassland_bracken | All three |
+| 8 | Fen | wetland | All three |
+| 9 | Heather | heath_bog | All three |
+| 10 | Heather grassland | heath_bog | All three |
+| 11 | Bog | heath_bog | All three |
 | 12 | Inland rock | bare_coastal | Never |
 | 13 | Saltwater | water | Never |
 | 14 | Freshwater | water | Never |
@@ -32,7 +32,7 @@ Since 2026-12-07 the composites are two exclusive sets plus their union: `veg_se
 | 16 | Supralittoral sediment | bare_coastal | Never |
 | 17 | Littoral rock | bare_coastal | Never |
 | 18 | Littoral sediment | bare_coastal | Never |
-| 19 | Saltmarsh | wetland | Seminatural |
+| 19 | Saltmarsh | wetland | All three |
 | 20 | Urban | urban | Built |
 | 21 | Suburban | suburban | Built |
 

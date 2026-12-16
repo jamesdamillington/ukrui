@@ -300,7 +300,7 @@ def patch_class_shares(
     """Share of each patch's cells in each class group (the patch labels).
 
     Groups that do not occur in a patch get share 0, so a
-    veg_improved_arable patch has 0 for every woodland group.
+    veg_no_arable patch has 0 for arable.
 
     Args:
         ids: int32 patch ids, 0 off patches.
