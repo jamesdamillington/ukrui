@@ -17,7 +17,7 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Spotting distances and ember-producing classes from the literature
 - Spotting distance by vegetation subtype
 - Rule that picks out vegetation wedges (intermix), and whether wedges are the same as road, rail and river corridors (both deferred, to be looked at together)
-- Up to what settlement size a compact village is isolated interface (provisionally under 20 ha)
+- Whether a remote village of 20 to 100 ha can be isolated interface (under 20 ha decided)
 - Whether isolation is distance from a major settlement, what counts as major, and how far
 - How to separate intermix from classic interface (default rule chosen 2026-12-16; final thresholds and radius to come from the fire sweep)
 - Keeping major roads (e.g. the M25) out of settlement

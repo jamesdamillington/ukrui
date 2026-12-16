@@ -8,12 +8,13 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), sub-type rules and thresholds chosen on London SE to be properly assessed for all of England
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation within surface reach d takes the sub-type of the nearest settlement (surface fire only; revisit for embers, perhaps slope)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), intermix default 500 m window, 60% vegetation, edge ratio 2; share swept at 50, 55, 60 and 65%
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), distance from fire stations not used to define isolated interface (circular with the high-resource outcome)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), classic interface tested with minimum vegetation patches of 5, 10, 50, 100 and 500 ha
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), surface reach d also tested at 250 and 500 m
-- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a compact village can be isolated interface (size limit open, provisionally under 20 ha)
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a compact village can be isolated interface (under 20 ha)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), intermix to be developed from window vegetation share plus an edge ratio (edge length against a straight edge); thresholds to be tested
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), improved grassland stays in the vegetation definition; arable tested separately (revises 2026-12-07)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), composite veg_no_arable (semi-natural plus improved grassland) replaces veg_improved_arable

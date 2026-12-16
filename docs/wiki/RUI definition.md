@@ -98,11 +98,22 @@ Any rule using the Urban share is specific to LCM: land cover products that do n
 
 [A compact village can be isolated interface.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-16 over="classic or intermix only"} (James Millington, in a Claude Code session, 2026-12-16.) The reason: a clean edge describes a village's form, isolation its position, so a village far from larger settlements might be isolated rather than classic or intermix.
 
-[Up to what size is a settlement isolated interface?]{open by="James Millington" email=james.millington@kcl.ac.uk} Provisionally under 20 ha, the smallest area in OS Open Built Up Areas ([OS Data Hub](https://osdatahub.os.uk/data/downloads/open/BuiltUpAreas "cite"), checked 2026-12-16); more research is needed. LCM settlements are touching built cells, so their areas will not match OS areas exactly.
+[A settlement must be under 20 ha to be isolated interface.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-16} (James Millington, in a Claude Code session, 2026-12-16.) [Should a remote village of 20 to 100 ha ever be isolated?]{open by="James Millington" email=james.millington@kcl.ac.uk} To be decided from maps of all of England, as is the distance (2 or 5 km). 20 ha is the smallest area in OS Open Built Up Areas ([OS Data Hub](https://osdatahub.os.uk/data/downloads/open/BuiltUpAreas "cite"), checked 2026-12-16). LCM settlements are touching built cells, so their areas will not match OS areas exactly.
 
 [Distance from fire stations is not part of the isolated interface definition.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-16 over="isolation measured by distance from firefighting resources"} (James Millington, in a Claude Code session, 2026-12-16.) It would be circular: the high-resource fire outcome (appliances, duration) itself depends on distance from stations. It could still be a covariate in validation.
 
-[Is isolation measured as distance from a major settlement, and if so what counts as major and how far is isolated?]{open by="James Millington" email=james.millington@kcl.ac.uk} Suggested by James Millington on 2026-12-16 in place of station distance.
+[Is isolation measured as distance from a major settlement, and if so what counts as major and how far is isolated?]{open by="James Millington" email=james.millington@kcl.ac.uk} Suggested by James Millington on 2026-12-16 in place of station distance. First measurements the same day (`src/ukrui/isolated.py`, `analysis/map_isolation.py`): share of the area of small settlements (0.4 to 20 ha) that is further than each straight-line distance from a major one.
+
+| Major is at least | Area | Over 1 km | Over 2 km | Over 5 km |
+| --- | --- | --- | --- | --- |
+| 100 ha | London SE | 65% | 45% | 13% |
+| 100 ha | England | 74% | 57% | 23% |
+| 500 ha | London SE | 78% | 63% | 35% |
+| 500 ha | England | 85% | 76% | 52% |
+
+Across fire service areas in England, the share over 2 km from 100 ha or more runs from 0-5% in Merseyside, London, Greater Manchester and Tyne and Wear to 75-79% in Cumbria, North Yorkshire, Shropshire and Northumberland. The England figures come from layers made before major roads were taken out of settlement; on London SE that changes these shares by at most 3 percentage points. With 100 ha and 2 km, the isolated rule would take 19% of London SE's default intermix settlement (`veg_all`).
+
+[Definitions and thresholds chosen from London SE maps are to be properly assessed for the whole of England before they are relied on.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-16} (James Millington, in a Claude Code session, 2026-12-16.) South East England is not representative: this applies to the intermix thresholds, the isolated rule and the rest of the sub-type rules.
 
 [How should intermix be separated from classic interface: vegetation share in a moving window, a measure of how vegetation and settlement are arranged, settlement density, or a combination?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised on 2026-12-16. Vegetation share alone does not describe arrangement. Of the ten WUI papers cited by Schug et al. that were checked, three use a vegetation-share window (500 m), one uses a window to measure vegetation aggregation, and six use no window.
 
