@@ -16,7 +16,7 @@ A record of methods decisions and open questions for a solo research project on 
 ## Where things stand (2026-12-16)
 
 - **Sub-type rules in progress.** `veg_no_arable` replaced `veg_improved_arable` and London SE was rerun; England still has the old composite. A default intermix rule is set from London SE maps (500 m window, 60% vegetation, edge ratio 2); next is the isolated rule, then the classic interface rule and its LSOA table.
-- **Raster stage in Python.** The raster stage runs in Python (`src/ukrui`, run by Snakemake) and replaced the R pipeline on 2026-12-14, after reproducing its outputs except where R's straight distances overestimate. R's `_targets.R` reads the Python outputs for the analysis still to come. There are 204 Python tests (2026-12-16), plus R tests.
+- **Raster stage in Python.** The raster stage runs in Python (`src/ukrui`, run by Snakemake) and replaced the R pipeline on 2026-12-14, after reproducing its outputs except where R's straight distances overestimate. R's `_targets.R` reads the Python outputs for the analysis still to come. There are 207 Python tests (2026-12-16), plus R tests.
 - **Neighbourhood layers complete.** All the planned neighbourhood layers are built for London SE (Phase 1) and England:
   - the 5 km buffered clip, zone composition and masks;
   - surface-spread distances to vegetation and from settlement, and straight-line distances to ember sources;

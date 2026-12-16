@@ -7,9 +7,17 @@ A settlement cell is intermix when all three hold:
 The thresholds are swept, not settled. The label order (island and isolated
 before intermix) is applied later, so these are candidates: some cells will
 be taken by island or isolated.
+
+A vegetation cell is intermix when it is within the same reach d of an
+intermix settlement cell (decided 2026-12-16). This is for surface fire only:
+paths go around barriers. Ember attack crosses them and would need its own
+rule.
 """
 
 import numpy as np
+
+from ukrui import MASK_NODATA
+from ukrui.distances import surface_distance
 
 NOT_CONSIDERED = 0  # not settlement, NoData, or beyond reach d
 LOW_SHARE = 1       # in reach, but too little vegetation in the window
@@ -46,3 +54,31 @@ def intermix_levels(
     # digitize gives how many thresholds are met (x >= threshold).
     levels = np.where(share >= share_min, 2 + np.digitize(ratio, ratio_mins), LOW_SHARE)
     return np.where(in_reach, levels, NOT_CONSIDERED).astype(np.uint8)
+
+
+def vegetation_in_reach(
+    labelled: np.ndarray,
+    settlement: np.ndarray,
+    vegetation: np.ndarray,
+    barrier: np.ndarray,
+    cell_size: float,
+    reach_m: float,
+    **distance_options,
+) -> np.ndarray:
+    """Vegetation cells within surface reach of labelled settlement cells.
+
+    Args:
+        labelled: boolean, the settlement cells of one sub-type.
+        settlement: uint8 settlement mask (1 / 0 / 255), for its NoData.
+        vegetation, barrier: uint8 masks (1 / 0 / 255).
+        cell_size, reach_m: metres.
+        distance_options: nodata_barrier and block_corners, passed to
+            surface_distance(); use the run's config values.
+
+    Returns:
+        boolean array.
+    """
+    target = labelled.astype(np.uint8)
+    target[settlement == MASK_NODATA] = MASK_NODATA
+    distance = surface_distance(target, barrier, cell_size, reach_m, **distance_options)
+    return (vegetation == 1) & (distance <= reach_m)

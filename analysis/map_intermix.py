@@ -15,6 +15,10 @@ Writes to <derived_dir>/<run>/exploration/:
         50%)   1 share below the minimum; 2 ratio below 1.5; 3 ratio 1.5-2;
         4 ratio 2-3; 5 ratio 3 or more. The same cells are shown on every
         map of a composite.
+    intermix_pair__<composite>.tif   the default rule on settlement and
+        vegetation cells: 1 settlement in reach but not intermix; 2 intermix
+        settlement; 3 vegetation within d of intermix settlement; 4
+        vegetation within d of other settlement only.
 and <output_dir>/<run>/intermix_sweep.csv: intermix area per combination, in
 all settlements ("all") and by settlement size.
 """
@@ -27,13 +31,21 @@ import pandas as pd
 
 from map_edge_ratio import SIZE_LABELS, settlement_size_class
 from ukrui.config import load_run_config
-from ukrui.intermix import intermix_levels
+from ukrui.intermix import intermix_levels, vegetation_in_reach
 from ukrui.io import check_same_grid, copy_style, read_bands, write_bands
 from ukrui.outputs import git_commit, provenance_tags
 
 COMPOSITES = ["veg_no_arable", "veg_all"]
 SETTLEMENT = "settlement_0.4ha"
 REACH_M = 100
+
+
+def pair_map(level, settlement, vegetation, barrier, any_settlement_distance, default_level, cell_size, options):
+    """Codes 1-4 of intermix_pair (see the module docstring)."""
+    intermix = level >= default_level
+    near_intermix = vegetation_in_reach(intermix, settlement, vegetation, barrier, cell_size, REACH_M, **options)
+    near_any = (vegetation == 1) & (any_settlement_distance <= REACH_M)
+    return np.select([intermix, level > 0, near_intermix, near_any], [2, 1, 3, 4], 0).astype(np.uint8)
 
 
 def main():
@@ -52,8 +64,18 @@ def main():
     cell_ha = grid.transform.a**2 / 10_000
     size_class = settlement_size_class(settlement, cell_ha)
 
+    barrier = read_bands(layers / "masks_base.vrt", ["barrier"])[0]["barrier"]
+    settlement_distance = read_bands(layers / "surface_distance_settlement.vrt", [SETTLEMENT])[0][SETTLEMENT]
+    default = intermix["default"]
+    default_level = 3 + ratios.index(default["ratio_min"])  # see intermix_levels()
+    options = {
+        "nodata_barrier": cfg["neighbourhood"]["nodata_barrier"],
+        "block_corners": cfg["neighbourhood"]["block_barrier_corners"],
+    }
+
     rows = []
     for composite in COMPOSITES:
+        vegetation = read_bands(layers / "masks_vegetation.vrt", [composite])[0][composite]
         distance = read_bands(layers / "surface_distance_vegetation.vrt", [composite])[0][composite]
         for radius in cfg["neighbourhood"]["focal_radius_m"]:
             name = f"{composite}__r{radius:g}m"
@@ -83,6 +105,18 @@ def main():
                     )
                     copy_style(Path(cfg["python"]["style_dir"]) / "intermix.qml", path)
                     print(f"Wrote {path}")
+
+                if radius == default["radius_m"] and share_min == default["share_min"]:
+                    pair = pair_map(
+                        level, settlement, vegetation, barrier, settlement_distance, default_level,
+                        grid.transform.a, options,
+                    )
+                    path = write_bands(
+                        exploration / f"intermix_pair__{composite}.tif", {"intermix_pair": pair}, grid, "uint8", 0, tags
+                    )
+                    copy_style(Path(cfg["python"]["style_dir"]) / "intermix_pair.qml", path)
+                    areas = np.bincount(pair.ravel(), minlength=5)[1:] * cell_ha
+                    print(f"Wrote {path}: ha in codes 1-4 = {areas.round().astype(int).tolist()}")
 
     table = pd.DataFrame(rows)
     table_path = Path(cfg["output_dir"]) / cfg["run_name"] / "intermix_sweep.csv"
