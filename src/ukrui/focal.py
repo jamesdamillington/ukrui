@@ -37,7 +37,8 @@ def _half_widths(window: np.ndarray) -> np.ndarray:
 
 @numba.njit(parallel=True, cache=True)
 def _window_counts(values, half_widths):
-    """Number of 1s in each cell's window. values is a 2D uint8 0/1 array;
+    """Sum of values in each cell's window: the number of 1s for a 0/1 array.
+    values is a 2D uint8 array of 0/1 or small counts (edge_ratio.py);
     half_widths gives each window row's half-width, top row first. Cells
     beyond the raster edge count as 0."""
     height, width = values.shape
