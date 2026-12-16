@@ -18,7 +18,8 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Spotting distance by vegetation subtype
 - Rule that picks out vegetation wedges (intermix), and whether wedges are the same as road, rail and river corridors (both deferred, to be looked at together)
 - How to separate intermix from classic interface (default rule chosen 2026-12-16; final thresholds and radius to come from the fire sweep)
-- Whether being less than 2 km from a settlement of 100 ha or more also rules out isolated interface (tested 2026-12-16, off by default)
+- Whether the final isolated rule leaves out settlements less than 2 km from one of 100 ha or more (swept, off by default; James thinks it may well be used)
+- Keeping airfields out of intermix (e.g. masking them with a separate dataset)
 - Keeping major roads (e.g. the M25) out of settlement
 
 ## [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")
