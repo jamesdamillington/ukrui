@@ -1,8 +1,9 @@
-"""Isolation of small settlements: distance to the nearest major settlement.
+"""Isolated settlements: small, and far from any major settlement (town).
 
-Candidate measure for isolated interface (wiki: RUI definition). A settlement
-may be isolated if it is small and far from any major settlement. What counts
-as small, major and far is not settled; this module only measures.
+Rule for isolated interface (decided 2026-12-16; wiki: RUI definition). The
+sizes and distance are in config neighbourhood: isolated. To be interface, an
+isolated settlement cell must also be within reach of vegetation, which is
+tested elsewhere (intermix.intermix_levels()).
 
 Distance is straight-line, not around barriers: it describes how remote a
 place is, not how fire would reach it. It is measured between the nearest
@@ -63,3 +64,22 @@ def settlement_isolation(
         nearest = pd.Series(distance).groupby(small_ids).min()
         table[f"distance_to_{size:g}ha_m"] = nearest.reindex(table["id"]).to_numpy()
     return table
+
+
+def isolated_cells(
+    ids: np.ndarray, cell_size: float, min_ha: float, max_ha: float, town_ha: float, distance_m: float
+) -> np.ndarray:
+    """Cells of settlements from min_ha up to (not including) max_ha that are
+    more than distance_m from the nearest settlement of at least town_ha.
+
+    Near the raster edge a town outside it is not seen, so a settlement within
+    distance_m of the edge may be called isolated wrongly. The clip's 5 km
+    buffer prevents this for distances up to 5 km only.
+
+    Returns:
+        boolean array.
+    """
+    table = settlement_isolation(ids, cell_size, min_ha, max_ha, [town_ha])
+    far = np.zeros(int(ids.max()) + 1, dtype=bool)
+    far[table["id"][table[f"distance_to_{town_ha:g}ha_m"] > distance_m]] = True
+    return far[ids]

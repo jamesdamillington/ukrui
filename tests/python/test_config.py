@@ -209,3 +209,11 @@ def test_the_project_config_intermix_defaults_are_among_the_swept_values():
     assert intermix["default"]["share_min"] in intermix["share_min"]
     assert intermix["default"]["ratio_min"] in intermix["ratio_min"]
     assert intermix["ratio_min"] == sorted(intermix["ratio_min"])  # intermix_levels() needs this
+
+
+def test_the_project_config_isolated_settings_are_consistent():
+    isolated = load_run_config(PROJECT_CONFIG)["neighbourhood"]["isolated"]
+
+    assert isolated["default_distance_m"] in isolated["distance_m"]
+    assert isolated["distance_m"] == sorted(isolated["distance_m"])
+    assert isolated["max_settlement_ha"] <= isolated["town_min_ha"]  # settlement_isolation() needs this

@@ -342,6 +342,22 @@ neighbourhood:
   # size for classic interface; 5 and 10 ha added 2026-12-16 to test smaller
   # patches (Dagenham's was about 125 ha under veg_all).
   large_patch_ha: [5, 10, 50, 100, 500]
+  # Isolated interface (definition in src/ukrui/isolated.py), applied before
+  # intermix: small settlements far from any town, by straight-line distance.
+  # Decided 2026-12-16 from maps of England.
+  isolated:
+    # Settlements must be smaller than this, in ha. 20 ha is the smallest area
+    # in OS Open Built Up Areas. Not swept; larger remote villages (20-100 ha)
+    # are left to intermix or classic.
+    max_settlement_ha: 20
+    # Minimum size of a town in ha. About 10,000 people, where the official
+    # Rural Urban Classification 2021 starts to call places urban; agrees with
+    # it on 95% of England's LSOAs (analysis/town_size.py). Not swept.
+    town_min_ha: 300
+    # Minimum distance to the nearest town in metres: the value used when not
+    # sweeping, and the sweep in increasing order.
+    default_distance_m: 5000
+    distance_m: [2000, 5000, 10000]
   # Intermix thresholds for settlement cells (definition in
   # src/ukrui/intermix.py), applied at the classification step. Window radii
   # swept are focal_radius_m. Provisional: to be tested against fires.

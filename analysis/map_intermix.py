@@ -8,17 +8,21 @@ project root:
 The definition is in src/ukrui/intermix.py. Maps fix reach d at 100 m and
 show every edge ratio threshold at once, with one map per vegetation share:
 50% at every radius, the other shares at the default radius only. The table
-sweeps all combinations. Thresholds are in config neighbourhood: intermix. Island and isolated are not yet taken out.
+sweeps all combinations. Thresholds are in config neighbourhood: intermix.
+Isolated settlement (config neighbourhood: isolated, default distance) comes
+first in the label order, so it is taken out of intermix. Islands are not yet taken out.
 
 Writes to <derived_dir>/<run>/exploration/:
     intermix__<composite>__r<radius>m[__share<percent>].tif (no suffix =
         50%)   1 share below the minimum; 2 ratio below 1.5; 3 ratio 1.5-2;
-        4 ratio 2-3; 5 ratio 3 or more. The same cells are shown on every
+        4 ratio 2-3; 5 ratio 3 or more; 6 isolated. The same cells are shown on every
         map of a composite.
     intermix_pair__<composite>.tif   the default rule on settlement and
         vegetation cells: 1 settlement in reach but not intermix; 2 intermix
         settlement; 3 vegetation within d whose nearest settlement is
-        intermix; 4 vegetation within d whose nearest is other settlement.
+        intermix; 4 vegetation within d whose nearest is other settlement;
+        5 isolated settlement in reach; 6 vegetation within d whose nearest
+        settlement is isolated.
 and <output_dir>/<run>/intermix_sweep.csv: intermix area per combination, in
 all settlements ("all") and by settlement size.
 """
@@ -33,20 +37,39 @@ from map_edge_ratio import SIZE_LABELS, settlement_size_class
 from ukrui.config import load_run_config
 from ukrui.intermix import intermix_levels, label_vegetation
 from ukrui.io import check_same_grid, copy_style, read_bands, write_bands
+from ukrui.isolated import isolated_cells
 from ukrui.outputs import git_commit, provenance_tags
+from ukrui.patches import patch_ids
 
 COMPOSITES = ["veg_no_arable", "veg_all"]
 SETTLEMENT = "settlement_0.4ha"
 REACH_M = 100
 
+ISOLATED_LEVEL = 6  # code in the intermix maps
 
-def pair_map(level, settlement, vegetation, barrier, default_level, cell_size, reach_m, options):
-    """Codes 1-4 of intermix_pair (see the module docstring)."""
-    intermix = level >= default_level
-    # Label order: intermix (1) before other settlement (2).
-    labels = np.select([intermix, level > 0], [1, 2], 0).astype(np.uint8)
+
+def default_isolated(layers, neighbourhood):
+    """Isolated settlement cells under the default rule. Settlements are built
+    patches before barrier road lines are cut out, so a road does not split a
+    place in two."""
+    bands, grid = read_bands(layers / "roads.vrt", ["built"])
+    ids, _ = patch_ids(bands["built"], neighbourhood["patch_directions"])
+    rule = neighbourhood["isolated"]
+    return isolated_cells(
+        ids, grid.transform.a, min(neighbourhood["min_settlement_ha"]), rule["max_settlement_ha"],
+        rule["town_min_ha"], rule["default_distance_m"],
+    )
+
+
+def pair_map(level, isolated, settlement, vegetation, barrier, default_level, cell_size, reach_m, options):
+    """Codes 1-6 of intermix_pair (see the module docstring)."""
+    in_reach = level > 0
+    # Label order: isolated (1), intermix (2), other settlement (3).
+    labels = np.select([in_reach & isolated, level >= default_level, in_reach], [1, 2, 3], 0).astype(np.uint8)
     nearest = label_vegetation(labels, settlement, vegetation, barrier, cell_size, reach_m, **options)
-    return np.select([labels == 1, labels == 2, nearest == 1, nearest == 2], [2, 1, 3, 4], 0).astype(np.uint8)
+    return np.select(
+        [labels == 1, labels == 2, labels == 3, nearest == 1, nearest == 2, nearest == 3], [5, 2, 1, 6, 3, 4], 0
+    ).astype(np.uint8)
 
 
 def main():
@@ -66,6 +89,7 @@ def main():
     size_class = settlement_size_class(settlement, cell_ha)
 
     barrier = read_bands(layers / "masks_base.vrt", ["barrier"])[0]["barrier"]
+    isolated = default_isolated(layers, cfg["neighbourhood"])
     default = intermix["default"]
     default_level = 3 + ratios.index(default["ratio_min"])  # see intermix_levels()
     options = {
@@ -86,8 +110,9 @@ def main():
                 level = intermix_levels(
                     settlement, distance, share, ratio_bands[name], REACH_M, share_min, ratios
                 )
+                not_isolated = np.where(isolated, 0, level)
                 for size_index, size in [(None, "all"), *enumerate(SIZE_LABELS)]:
-                    of_size = level if size_index is None else level[size_class == size_index]
+                    of_size = not_isolated if size_index is None else not_isolated[size_class == size_index]
                     counts = np.bincount(of_size.ravel(), minlength=3 + len(ratios))
                     in_reach = counts[1:].sum()
                     for index, ratio_min in enumerate([0, *ratios]):  # 0 = share only
@@ -95,28 +120,28 @@ def main():
                         rows.append({
                             "composite": composite, "radius_m": radius, "share_min": share_min,
                             "ratio_min": ratio_min, "settlement_size": size,
-                            "in_reach_ha": round(in_reach * cell_ha), "intermix_ha": round(cells * cell_ha),
+                            "in_reach_not_isolated_ha": round(in_reach * cell_ha), "intermix_ha": round(cells * cell_ha),
                             "share_of_in_reach": round(cells / in_reach, 3),
                         })
                 if share_min == 0.5 or radius == intermix["default"]["radius_m"]:
                     suffix = "" if share_min == 0.5 else f"__share{share_min * 100:.0f}"
                     path = write_bands(
-                        exploration / f"intermix__{name}{suffix}.tif", {name: level}, grid, "uint8", 0, tags
+                        exploration / f"intermix__{name}{suffix}.tif", {name: np.where(isolated & (level > 0), ISOLATED_LEVEL, level)}, grid, "uint8", 0, tags
                     )
                     copy_style(Path(cfg["python"]["style_dir"]) / "intermix.qml", path)
                     print(f"Wrote {path}")
 
                 if radius == default["radius_m"] and share_min == default["share_min"]:
                     pair = pair_map(
-                        level, settlement, vegetation, barrier, default_level,
+                        level, isolated, settlement, vegetation, barrier, default_level,
                         grid.transform.a, REACH_M, options,
                     )
                     path = write_bands(
                         exploration / f"intermix_pair__{composite}.tif", {"intermix_pair": pair}, grid, "uint8", 0, tags
                     )
                     copy_style(Path(cfg["python"]["style_dir"]) / "intermix_pair.qml", path)
-                    areas = np.bincount(pair.ravel(), minlength=5)[1:] * cell_ha
-                    print(f"Wrote {path}: ha in codes 1-4 = {areas.round().astype(int).tolist()}")
+                    areas = np.bincount(pair.ravel(), minlength=7)[1:] * cell_ha
+                    print(f"Wrote {path}: ha in codes 1-6 = {areas.round().astype(int).tolist()}")
 
     table = pd.DataFrame(rows)
     table_path = Path(cfg["output_dir"]) / cfg["run_name"] / "intermix_sweep.csv"

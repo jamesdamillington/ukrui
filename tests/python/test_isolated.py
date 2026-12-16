@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from ukrui.isolated import settlement_isolation
+from ukrui.isolated import isolated_cells, settlement_isolation
 from ukrui.patches import patch_ids
 
 
@@ -40,3 +40,14 @@ def test_distance_is_infinite_without_a_major_settlement():
 def test_a_major_settlement_may_not_be_smaller_than_a_small_one():
     with pytest.raises(ValueError, match="at least small_ha"):
         settlement_isolation(landscape(), 100, min_ha=1, small_ha=5, major_ha=[4])
+
+
+@pytest.mark.parametrize("distance_m, hamlets", [(500, [1, 2]), (600, [1]), (1300, [])])
+def test_isolated_cells_are_small_settlements_beyond_the_distance_from_a_town(distance_m, hamlets):
+    # Town = 9 ha: the 1 ha hamlet is 1,300 m away and the 2 ha hamlet 600 m.
+    ids = landscape()
+    found = isolated_cells(ids, 100, min_ha=1, max_ha=3, town_ha=9, distance_m=distance_m)
+
+    sizes = [int(found[:, 4].sum()), int(found[:, 10:12].sum())]
+    assert [size for size in sizes if size] == hamlets
+    assert found.sum() == sum(hamlets)  # towns and empty land are never isolated

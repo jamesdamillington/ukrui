@@ -8,7 +8,7 @@ project root:
 Applies the default intermix thresholds (config neighbourhood: intermix) at
 every reach_distance_m. d acts twice: on which settlement cells are near
 enough to vegetation, and on which vegetation cells are near settlement.
-Island and isolated are not yet taken out. Writes:
+Islands are not yet taken out. Writes:
     <derived_dir>/<run>/exploration/intermix_pair__<composite>__d<reach>m.tif
         codes as in analysis/map_intermix.py
     <output_dir>/<run>/intermix_reach.csv        area in each code
@@ -24,14 +24,15 @@ import pandas as pd
 import yaml
 from pyproj import Transformer
 
-from map_intermix import COMPOSITES, SETTLEMENT, pair_map
+from map_intermix import COMPOSITES, SETTLEMENT, default_isolated, pair_map
 from ukrui.config import load_run_config
 from ukrui.focal import focal_window
 from ukrui.intermix import intermix_levels
 from ukrui.io import copy_style, read_bands, write_bands
 from ukrui.outputs import git_commit, provenance_tags
 
-CODES = ["neither", "other_settlement", "intermix_settlement", "intermix_vegetation", "other_vegetation"]
+CODES = ["neither", "other_settlement", "intermix_settlement", "intermix_vegetation", "other_vegetation",
+         "isolated_settlement", "isolated_vegetation"]
 SITE_RADIUS_M = 250  # stands in for the burned area, as in map_composites.R
 
 
@@ -54,6 +55,7 @@ def main():
 
     bands, grid = read_bands(layers / "settlement_masks.vrt", [SETTLEMENT])
     settlement = bands[SETTLEMENT]
+    isolated = default_isolated(layers, nb)
     barrier = band("masks_base", "barrier")
     cell = grid.transform.a
     cell_ha = cell**2 / 10_000
@@ -73,7 +75,7 @@ def main():
                 settlement, distance, share, ratio, reach, default["share_min"], [default["ratio_min"]]
             )
             # Level 3 = the one ratio threshold is met.
-            pair = pair_map(level, settlement, vegetation, barrier, 3, cell, reach, options)
+            pair = pair_map(level, isolated, settlement, vegetation, barrier, 3, cell, reach, options)
             path = write_bands(
                 exploration / f"intermix_pair__{composite}__d{reach:g}m.tif", {"intermix_pair": pair},
                 grid, "uint8", 0, tags,
@@ -81,7 +83,7 @@ def main():
             copy_style(Path(cfg["python"]["style_dir"]) / "intermix_pair.qml", path)
 
             def areas(cells):
-                return dict(zip(CODES, (np.bincount(cells, minlength=5) * cell_ha).round(1)))
+                return dict(zip(CODES, (np.bincount(cells, minlength=7) * cell_ha).round(1)))
 
             key = {"composite": composite, "reach_m": reach}
             rows.append({**key, **areas(pair.ravel())})
