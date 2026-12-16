@@ -16,10 +16,10 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Spatial arrangement metrics (landscapemetrics?)
 - Spotting distances and ember-producing classes from the literature
 - Spotting distance by vegetation subtype
-- Rule that picks out vegetation wedges (intermix)
+- Rule that picks out vegetation wedges (intermix), and whether wedges are the same as road, rail and river corridors (both deferred, to be looked at together)
 - Up to what settlement size a compact village is isolated interface (provisionally under 20 ha)
 - Whether isolation is distance from a major settlement, what counts as major, and how far
-- How to separate intermix from classic interface (approach chosen 2026-12-16: window share plus edge ratio; thresholds and radius open)
+- How to separate intermix from classic interface (default rule chosen 2026-12-16; final thresholds and radius to come from the fire sweep)
 - Keeping major roads (e.g. the M25) out of settlement
 
 ## [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")

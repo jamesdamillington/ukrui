@@ -342,6 +342,20 @@ neighbourhood:
   # size for classic interface; 5 and 10 ha added 2026-12-16 to test smaller
   # patches (Dagenham's was about 125 ha under veg_all).
   large_patch_ha: [5, 10, 50, 100, 500]
+  # Intermix thresholds for settlement cells (definition in
+  # src/ukrui/intermix.py), applied at the classification step. Window radii
+  # swept are focal_radius_m. Provisional: to be tested against fires.
+  intermix:
+    # Values used when not sweeping, chosen from London SE maps (2026-12-16):
+    # window radius in metres, minimum vegetation share of the window, and
+    # minimum edge ratio (edge length in the window / a straight edge).
+    default: {radius_m: 500, share_min: 0.6, ratio_min: 2}
+    # Minimum vegetation share (sweep). 0.5 is the US rule, but a straight
+    # clean edge also has about 0.5, so it takes in classic interface; 0.65
+    # drops some intermix on the fringes of larger towns.
+    share_min: [0.5, 0.55, 0.6, 0.65]
+    # Minimum edge ratio (sweep), in increasing order.
+    ratio_min: [1.5, 2, 3]
   # Patch connectivity for settlements and vegetation: 8 = cells touching at
   # corners join (landscapemetrics default). Not swept.
   patch_directions: 8

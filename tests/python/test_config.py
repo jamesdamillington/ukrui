@@ -199,3 +199,13 @@ def test_the_project_config_roads_settings_are_complete():
         assert all(forms is None or isinstance(forms, list) for forms in selection.values())
     assert roads["footprint_half_width_m"] > 0 and roads["closing_radius_m"] > 0
     assert 0 < roads["ribbon_share"] <= 1
+
+
+def test_the_project_config_intermix_defaults_are_among_the_swept_values():
+    hood = load_run_config(PROJECT_CONFIG)["neighbourhood"]
+    intermix = hood["intermix"]
+
+    assert intermix["default"]["radius_m"] in hood["focal_radius_m"]
+    assert intermix["default"]["share_min"] in intermix["share_min"]
+    assert intermix["default"]["ratio_min"] in intermix["ratio_min"]
+    assert intermix["ratio_min"] == sorted(intermix["ratio_min"])  # intermix_levels() needs this

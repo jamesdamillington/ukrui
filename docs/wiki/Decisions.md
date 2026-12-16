@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), intermix default 500 m window, 60% vegetation, edge ratio 2; share swept at 50, 55, 60 and 65%
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), distance from fire stations not used to define isolated interface (circular with the high-resource outcome)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), classic interface tested with minimum vegetation patches of 5, 10, 50, 100 and 500 ha
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), surface reach d also tested at 250 and 500 m

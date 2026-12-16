@@ -7,9 +7,8 @@ project root:
 
 The definition is in src/ukrui/intermix.py. Maps fix reach d at 100 m and
 show every edge ratio threshold at once, with one map per vegetation share:
-50% at every radius, 60% and 67% at 500 m only (a straight clean edge has
-about 50%, so a higher minimum should leave more of it to classic). The
-table sweeps all combinations. Island and isolated are not yet taken out.
+50% at every radius, the other shares at the default radius only. The table
+sweeps all combinations. Thresholds are in config neighbourhood: intermix. Island and isolated are not yet taken out.
 
 Writes to <derived_dir>/<run>/exploration/:
     intermix__<composite>__r<radius>m[__share<percent>].tif (no suffix =
@@ -35,9 +34,6 @@ from ukrui.outputs import git_commit, provenance_tags
 COMPOSITES = ["veg_no_arable", "veg_all"]
 SETTLEMENT = "settlement_0.4ha"
 REACH_M = 100
-SHARES = [0.3, 0.4, 0.5, 0.6, 0.67]
-MAP_SHARES = {100: [0.5], 250: [0.5], 500: [0.5, 0.6, 0.67]}  # by radius in m
-RATIOS = [1.5, 2, 3]
 
 
 def main():
@@ -46,6 +42,8 @@ def main():
     args = parser.parse_args()
 
     cfg = load_run_config("config/config.yml", args.run)
+    intermix = cfg["neighbourhood"]["intermix"]
+    shares, ratios = intermix["share_min"], intermix["ratio_min"]
     run_dir = Path(cfg["derived_dir"]) / cfg["run_name"]
     layers, exploration = run_dir / "neighbourhood", run_dir / "exploration"
     tags = provenance_tags(cfg["run_name"], git_commit("."))
@@ -62,15 +60,15 @@ def main():
             share = read_bands(layers / "focal_share.vrt", [name])[0][name]
             ratio_bands, ratio_grid = read_bands(exploration / f"edge_ratio__{SETTLEMENT}__{name}.tif")
             check_same_grid(grid, ratio_grid)
-            for share_min in SHARES:
+            for share_min in shares:
                 level = intermix_levels(
-                    settlement, distance, share, ratio_bands[name], REACH_M, share_min, RATIOS
+                    settlement, distance, share, ratio_bands[name], REACH_M, share_min, ratios
                 )
                 for size_index, size in [(None, "all"), *enumerate(SIZE_LABELS)]:
                     of_size = level if size_index is None else level[size_class == size_index]
-                    counts = np.bincount(of_size.ravel(), minlength=3 + len(RATIOS))
+                    counts = np.bincount(of_size.ravel(), minlength=3 + len(ratios))
                     in_reach = counts[1:].sum()
-                    for index, ratio_min in enumerate([0, *RATIOS]):  # 0 = share only
+                    for index, ratio_min in enumerate([0, *ratios]):  # 0 = share only
                         cells = counts[2 + index:].sum()
                         rows.append({
                             "composite": composite, "radius_m": radius, "share_min": share_min,
@@ -78,7 +76,7 @@ def main():
                             "in_reach_ha": round(in_reach * cell_ha), "intermix_ha": round(cells * cell_ha),
                             "share_of_in_reach": round(cells / in_reach, 3),
                         })
-                if share_min in MAP_SHARES.get(radius, []):
+                if share_min == 0.5 or radius == intermix["default"]["radius_m"]:
                     suffix = "" if share_min == 0.5 else f"__share{share_min * 100:.0f}"
                     path = write_bands(
                         exploration / f"intermix__{name}{suffix}.tif", {name: level}, grid, "uint8", 0, tags
@@ -90,8 +88,8 @@ def main():
     table_path = Path(cfg["output_dir"]) / cfg["run_name"] / "intermix_sweep.csv"
     table.to_csv(table_path, index=False)
     print(f"Wrote {table_path}\n")
-    at_500 = table[(table.radius_m == 500) & (table.share_min >= 0.5)]
-    print(at_500.pivot_table(
+    at_default = table[table.radius_m == intermix["default"]["radius_m"]]
+    print(at_default.pivot_table(
         index=["composite", "ratio_min", "share_min"], columns="settlement_size", values="intermix_ha").to_string())
 
 
