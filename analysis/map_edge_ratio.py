@@ -46,7 +46,7 @@ def settlement_size_class(settlement, cell_area_ha):
     area_ha = np.bincount(ids.ravel()) * cell_area_ha
     classes = np.digitize(area_ha, SIZE_BREAKS_HA) - 1
     classes[0] = -1  # id 0 is everything that is not settlement
-    return classes[ids]
+    return classes.astype(np.int8)[ids]  # 1 byte per cell: England has 618M
 
 
 def main():
@@ -68,13 +68,19 @@ def main():
     cell = abs(grid.transform.a)
     size_class = settlement_size_class(settlement, cell**2 / 10_000)
 
-    ratios, rows = {}, []
+    tags = provenance_tags(cfg["run_name"], git_commit("."))
+    rows = []
     for composite in COMPOSITES:
         vegetation = vegetation_bands[composite]
         near = (settlement == 1) & (ndimage.distance_transform_edt(vegetation != 1, sampling=cell) <= NEAR_M)
         for radius, ratio in edge_ratio(settlement, vegetation, radii, cell).items():
             name = f"{composite}__{radius}"
-            ratios[name] = ratio
+            # Written as it is made, so England never holds all six at once.
+            path = write_bands(
+                run_dir / "exploration" / f"edge_ratio__{size_name}__{name}.tif", {name: ratio}, grid, "float32", None, tags
+            )
+            copy_style(Path(cfg["python"]["style_dir"]) / "edge_ratio.qml", path)
+            print(f"Wrote {path}")
             share = read_bands(layers / "focal_share.vrt", [name])[0][name]
             for index, label in enumerate(SIZE_LABELS):
                 cells = near & (size_class == index)
@@ -88,15 +94,9 @@ def main():
                     "share_50pct_and_ratio_1.5": (high_share & (ratio[cells] >= RATIO_MIN)).mean(),
                 })
 
-    tags = provenance_tags(cfg["run_name"], git_commit("."))
-    for name, ratio in ratios.items():
-        path = write_bands(
-            run_dir / "exploration" / f"edge_ratio__{size_name}__{name}.tif", {name: ratio}, grid, "float32", None, tags
-        )
-        copy_style(Path(cfg["python"]["style_dir"]) / "edge_ratio.qml", path)
-        print(f"Wrote {path}")
     table = pd.DataFrame(rows).round(3)
     table_path = Path(cfg["output_dir"]) / cfg["run_name"] / f"edge_ratio_by_settlement_size__{size_name}.csv"
+    table_path.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(table_path, index=False)
     print(table.to_string(index=False))
     print(f"\nWrote {table_path}")
