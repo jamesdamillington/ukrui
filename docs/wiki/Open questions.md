@@ -35,6 +35,8 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Which multiple-testing correction, and whether a held-out set is also needed
 - Satellite burned area as an independent check
 - Pruning or structuring the parameter sweep (432 combinations for one measure)
+- Whether LSOAs suit interfaces at settlement edges, or other zones are needed too (MAUP; draft plan, to be discussed)
+- Edge density, or edge length with zone area alongside
 
 ## [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")
 

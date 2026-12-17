@@ -30,6 +30,37 @@ A standard random train/test split is not appropriate because of spatial autocor
 - [Which multiple-testing correction, and is a held-out set (unused during selection) also needed?]{open by="James Millington"}
 - [How should the parameter sweep be pruned or structured, given that one neighbourhood measure (settlement within reach of vegetation) now has 720 combinations (432 from 2026-12-02, when the fourth ember set was added; 324 after 0 ha was dropped from the minimum settlement sizes on 2026-12-08; 432 again after 0.4 ha was added on 2026-12-14; 720 since 250 and 500 m reach were added on 2026-12-16), above the ~100-200 assumed here?]{open by="James Millington" email=james.millington@kcl.ac.uk} Noted 2026-12-01 when the neighbourhood stage was designed ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")).
 
+## Zones and the MAUP
+
+[Are LSOAs suitable zones for capturing interfaces at settlement edges, or should non-administrative zones be used as well, and which?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised by James Millington on 2026-12-17 (in a Claude Code session): LSOA boundaries might follow settlement edges, an instance of the modifiable areal unit problem (MAUP). To be discussed further; nothing below is decided. Sub-types are classified per cell, so zones affect reporting and validation, not the RUI map.
+
+**First look, London SE, 2026-12-17** (`src/ukrui/zone_alignment.py`, `analysis/zone_boundary_alignment.py`; not yet run for England). The edge of settlements of at least 5 ha was compared with the same edge moved 250-1,000 m in random directions. Results for `veg_all`; `veg_no_arable` is similar.
+
+| Share of the edge | Actual | Moved |
+| --- | --- | --- |
+| Settlement and vegetation in different LSOAs | 8.2% | 4.0% |
+| Within 50 m of a boundary | 33% | 30% |
+| Within 100 m of a boundary | 47% | 46% |
+
+- **Alignment is weak.** Boundaries follow edges about twice as often as chance, but over 90% of the edge has both sides in one LSOA.
+- **Size matters more.** The middle 90% of LSOAs run from 9 to 863 ha, and the largest is 8,019 ha. The same edge can dominate one LSOA and vanish in another, and larger zones hold more fires simply by being larger.
+
+**Draft plan** (suggested by Claude, for discussion):
+
+1. England: keep LSOAs, because the IRS data are counts per LSOA and cannot be split reliably into other zones. Repeat at MSOA level to test scale.
+2. London, where LFB incidents are points: rank definitions using LSOAs, regular grids of two or three sizes, and buffers around fires and matched control points. Similar rankings would support the LSOA results, though London may not represent rural areas.
+3. Edge segments (about 1 km of edge with the land in reach on both sides): reporting only, because they change with the definition and so cannot compare definitions fairly.
+4. Run the alignment check for England.
+
+[Should edge enter as density (edge length / zone area) or as length with area alongside?]{open by="James Millington" email=james.millington@kcl.ac.uk} James Millington asked on 2026-12-17 whether density could replace total length. Points to weigh:
+
+- Density makes zones of different size comparable, so it suits maps and descriptive tables.
+- It does not remove the MAUP. A village edge in a very large LSOA is diluted to almost nothing, and the chance of at least one fire still grows with zone area.
+- A model with log edge length and log zone area as separate terms includes density as a special case (equal and opposite coefficients), so the data can show whether density is enough. Zones with no edge need separate handling, as log(0) is undefined.
+- Edge length / settlement area, already planned for the classic rule, measures something else: how exposed the settlement is, not how much interface the zone holds.
+
+Storing raw edge length and areas per zone keeps every option open.
+
 ## Independent checks
 
 - [Should satellite burned area (EFFIS perimeters, Copernicus burned area) be used as an independent check on incident locations?]{open by="James Millington"}
