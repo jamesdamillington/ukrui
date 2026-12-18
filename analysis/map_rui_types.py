@@ -15,6 +15,8 @@ vegetation gets the first type it passes:
               max_island_ha);
     isolated  default isolated rule (src/ukrui/isolated.py);
     intermix  default intermix rule (src/ukrui/intermix.py);
+    intermix  also any smaller settlement than CLASSIC_MIN_SETTLEMENT_HA
+              (one map per value);
     classic   within d of a vegetation patch of at least CLASSIC_PATCH_HA
               (src/ukrui/classic.py);
     other     within d of vegetation, but only of smaller patches (classic
@@ -24,7 +26,7 @@ Vegetation within d takes the type of the nearest settlement cell (decided
 Thresholds not yet chosen take the middle of their sweep; all are
 provisional until the fire sweep.
 
-Writes <derived_dir>/<run>/exploration/rui_types__<composite>__d<reach>m.tif
+Writes <derived_dir>/<run>/exploration/rui_types__<composite>__d<reach>m__classic<S>ha.tif
 (codes: settlement 1 island, 2 isolated, 3 intermix, 4 classic, 5 other;
 vegetation 11-15 likewise; 0 elsewhere) and <output_dir>/<run>/rui_types_area.csv.
 """
@@ -44,11 +46,15 @@ from ukrui.distances import surface_distance
 from ukrui.intermix import label_vegetation
 from ukrui.io import copy_style, read_bands, write_bands
 from ukrui.outputs import git_commit, provenance_tags
+from ukrui.patches import patch_area, patch_ids
 
 REACH_M = 100
 ENCLOSURE_MIN = 0.75  # swept 0.7, 0.75, 0.8
 FLOOR_MIN = 0.25  # swept 0, 0.25, 0.5
 CLASSIC_PATCH_HA = 50  # smallest of large_patch_ha; any patch is code 5
+# Minimum settlement size for classic (2026-12-18): one map per value, to
+# choose a default; smaller settlements in reach become intermix.
+CLASSIC_MIN_SETTLEMENT_HA = [20, 50, 100]
 TYPES = ["island", "isolated", "intermix", "classic", "other"]
 VEGETATION_OFFSET = 10  # vegetation codes = settlement codes + 10
 
@@ -82,6 +88,12 @@ def main():
     cell, cell_ha = grid.transform.a, grid.transform.a**2 / 10_000
     barrier = read_bands(layers / "masks_base.vrt", ["barrier"])[0]["barrier"]
     isolated = default_isolated(layers, nb)
+    # Area of each settlement cell's settlement, from built patches before
+    # barrier road lines are cut out (as for the isolated rule).
+    built, _ = read_bands(layers / "roads.vrt", ["built"])
+    built_ids, n_built = patch_ids(built["built"], nb["patch_directions"])
+    settlement_area = patch_area(built_ids, n_built, cell_ha)
+    del built, built_ids
     sides = pd.read_csv(layers / "vegetation_patch_sides.csv")
     island_settlement_ha = nb["island_min_settlement_ha"][0]
     radius = f"r{nb['intermix']['default']['radius_m']:g}m"
@@ -110,36 +122,44 @@ def main():
 
         in_reach = (settlement == 1) & (any_distance <= REACH_M)
         is_intermix = default_intermix(settlement, any_distance, share, ratio, REACH_M, nb["intermix"])
-        del share, ratio
-        # Label order: the first condition met wins.
-        labels = np.select(
-            [island_distance <= REACH_M, isolated, is_intermix, large_distance <= REACH_M, np.True_],
-            [1, 2, 3, 4, 5], 0,
-        )
-        labels = np.where(in_reach, labels, 0).astype(np.uint8)
-        del island_distance, is_intermix, large_distance
+        near_island, near_large = island_distance <= REACH_M, large_distance <= REACH_M
+        del share, ratio, island_distance, large_distance
 
-        nearest = label_vegetation(labels, settlement, vegetation, barrier, cell, REACH_M, **options)
-        vegetation_codes = np.where(is_island & (vegetation == 1), 1, nearest)
-        coded = np.where(labels > 0, labels,
-                         np.where(vegetation_codes > 0, vegetation_codes + VEGETATION_OFFSET, 0)).astype(np.uint8)
-        del nearest, vegetation_codes, is_island
+        for min_ha in CLASSIC_MIN_SETTLEMENT_HA:
+            # Settlements too small for classic (and not island or isolated)
+            # are intermix: the edge ratio cannot call a small place mixed.
+            small = settlement_area < min_ha
+            # Label order: the first condition met wins.
+            labels = np.select(
+                [near_island, isolated, is_intermix | small, near_large, np.True_], [1, 2, 3, 4, 5], 0,
+            )
+            labels = np.where(in_reach, labels, 0).astype(np.uint8)
 
-        path = write_bands(exploration / f"rui_types__{composite}__d{REACH_M:g}m.tif",
-                           {f"rui_types__{composite}": coded}, grid, "uint8", 0, tags)
-        copy_style(Path(cfg["python"]["style_dir"]) / "rui_types.qml", path)
-        counts = np.bincount(coded.ravel(), minlength=VEGETATION_OFFSET + len(TYPES) + 1) * cell_ha
-        for code, name in enumerate(TYPES, start=1):
-            rows.append({"composite": composite, "type": name, "settlement_ha": round(counts[code]),
-                         "vegetation_ha": round(counts[code + VEGETATION_OFFSET])})
-        print(f"Wrote {path}")
+            nearest = label_vegetation(labels, settlement, vegetation, barrier, cell, REACH_M, **options)
+            vegetation_codes = np.where(is_island & (vegetation == 1), 1, nearest)
+            coded = np.where(labels > 0, labels,
+                             np.where(vegetation_codes > 0, vegetation_codes + VEGETATION_OFFSET, 0)).astype(np.uint8)
+            del nearest, vegetation_codes, labels
+
+            name = f"rui_types__{composite}__d{REACH_M:g}m__classic{min_ha:g}ha"
+            path = write_bands(exploration / f"{name}.tif", {name: coded}, grid, "uint8", 0, tags)
+            copy_style(Path(cfg["python"]["style_dir"]) / "rui_types.qml", path)
+            counts = np.bincount(coded.ravel(), minlength=VEGETATION_OFFSET + len(TYPES) + 1) * cell_ha
+            for code, type_name in enumerate(TYPES, start=1):
+                rows.append({"composite": composite, "classic_min_settlement_ha": min_ha, "type": type_name,
+                             "settlement_ha": round(counts[code]),
+                             "vegetation_ha": round(counts[code + VEGETATION_OFFSET])})
+            print(f"Wrote {path}")
+            del coded
 
     table = pd.DataFrame(rows)
     table_path = Path(cfg["output_dir"]) / cfg["run_name"] / "rui_types_area.csv"
     table.to_csv(table_path, index=False)
     print(f"Wrote {table_path}\n")
-    print(table.pivot(index="type", columns="composite", values=["settlement_ha", "vegetation_ha"])
-          .loc[TYPES].to_string())
+    for value in ["settlement_ha", "vegetation_ha"]:
+        print(f"\n{value}")
+        print(table.pivot_table(index="type", columns=["composite", "classic_min_settlement_ha"], values=value)
+              .loc[TYPES].to_string())
 
 
 if __name__ == "__main__":
