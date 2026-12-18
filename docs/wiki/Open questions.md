@@ -21,7 +21,6 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - Whether the final isolated rule leaves out settlements less than 2 km from one of 100 ha or more (swept, off by default; James thinks it may well be used)
 - Keeping airfields out of intermix (e.g. masking them with a separate dataset)
 - Whether to build the sub-types on two axes, setting (urban, village, isolated) crossed with form, rather than as four parallel types (next session's topic)
-- Keeping major roads (e.g. the M25) out of settlement
 
 ## [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")
 

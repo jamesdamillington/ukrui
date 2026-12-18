@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), major roads kept out of settlement by relabelling built road cells between settlements as road (OS Open Roads), not a shape or width filter
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a side of a vegetation patch on a major road counts as what lies straight across it (up to 100 m); patches facing each other across major roads form groups, and a patch is an interface island if it passes the island test on its own or its group passes it (replaces road-line sides as open land, earlier the same day, and a two-pass rule)
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), the maximum island size is swept at 500, 1,000 and 2,500 ha; maps use 2,500 ha
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), built land that is not settlement counts as open land in enclosure, counted apart as `minor_built_sides` (leaving it out, tried the same day, was reverted)
