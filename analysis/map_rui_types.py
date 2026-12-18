@@ -19,15 +19,16 @@ vegetation gets the first type it passes:
               (one map per value);
     classic   within d of a vegetation patch of at least CLASSIC_PATCH_HA
               (src/ukrui/classic.py);
-    other     within d of vegetation, but only of smaller patches (classic
-              only with no minimum patch size).
+    not RUI   within d of vegetation, but only of smaller patches that are
+              not islands (decided 2026-12-18: not RUI; classic only with
+              no minimum patch size).
 Vegetation within d takes the type of the nearest settlement cell (decided
 2026-12-16), except that every cell of an island patch is island.
 Thresholds not yet chosen take the middle of their sweep; all are
 provisional until the fire sweep.
 
 Writes <derived_dir>/<run>/exploration/rui_types__<composite>__d<reach>m__classic<S>ha.tif
-(codes: settlement 1 island, 2 isolated, 3 intermix, 4 classic, 5 other;
+(codes: settlement 1 island, 2 isolated, 3 intermix, 4 classic, 5 not RUI;
 vegetation 11-15 likewise; 0 elsewhere) and <output_dir>/<run>/rui_types_area.csv.
 """
 
@@ -55,7 +56,7 @@ CLASSIC_PATCH_HA = 50  # smallest of large_patch_ha; any patch is code 5
 # Minimum settlement size for classic (2026-12-18): one map per value, to
 # choose a default; smaller settlements in reach become intermix.
 CLASSIC_MIN_SETTLEMENT_HA = [20, 50, 100]
-TYPES = ["island", "isolated", "intermix", "classic", "other"]
+TYPES = ["island", "isolated", "intermix", "classic", "not_rui"]
 VEGETATION_OFFSET = 10  # vegetation codes = settlement codes + 10
 
 
@@ -64,9 +65,12 @@ def island_patch_ids(sides: pd.DataFrame, composite: str, settlement_ha: float, 
     definition, enclosure and island floor)."""
     p = sides[(sides.composite == composite) & (sides.min_settlement_ha == settlement_ha)]
     s, o, b = p.settlement_sides, p.other_sides, p.barrier_sides
+    # Sides on built land that is not settlement (since 2026-12-18): out of
+    # enclosure, in the floor's denominator.
+    m = p.minor_built_sides if "minor_built_sides" in p else 0
     # Patches bordered only by barrier/NoData have no enclosure (NaN): not islands.
     enclosure = s / (s + o).where(s + o > 0)
-    floor = s / (s + o + b).where(s + o + b > 0)
+    floor = s / (s + o + b + m).where(s + o + b + m > 0)
     keep = (enclosure >= ENCLOSURE_MIN) & (floor >= FLOOR_MIN) & (p.area_ha <= max_ha)
     return p.patch_id[keep].to_numpy()
 

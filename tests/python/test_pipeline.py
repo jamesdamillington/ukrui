@@ -364,7 +364,7 @@ def test_enclosure_step_writes_the_island_table(tmp_path, layers):
     n = int(ids.max())
     sides = perimeter_sides_by_id(ids, n, read_one(settlement)[1], read_one(paths["barrier"])[1])
     assert list(one.columns) == ["composite", "min_settlement_ha", "patch_id", "area_ha", "settlement_sides",
-                                 "other_sides", "barrier_sides"]
+                                 "minor_built_sides", "other_sides", "barrier_sides"]
     assert one["patch_id"].tolist() == list(range(1, n + 1))
     np.testing.assert_array_equal(one["settlement_sides"], sides["settlement"][1:])
     np.testing.assert_array_equal(one["barrier_sides"], sides["barrier"][1:])

@@ -321,7 +321,7 @@ def test_perimeter_sides_add_up_to_the_perimeter_with_nodata_and_raster_edges():
     inside = (np.bincount(ids[:, 1:][(ids[:, 1:] > 0) & (ids[:, 1:] == ids[:, :-1])], minlength=n + 1)
               + np.bincount(ids[1:, :][(ids[1:, :] > 0) & (ids[1:, :] == ids[:-1, :])], minlength=n + 1))
     perimeter = 4 * cells - 2 * inside
-    total = sides["settlement"] + sides["other"] + sides["barrier"]
+    total = sides["settlement"] + sides["minor_built"] + sides["other"] + sides["barrier"]
     np.testing.assert_array_equal(total[1:], perimeter[1:])
 
 
@@ -329,3 +329,36 @@ def test_perimeter_sides_need_disjoint_layers():
     classes = [[4, 20]]
     with pytest.raises(ValueError):
         perimeter_sides_by_id(np.array([[1, 1]], np.int32), 1, mask_of(classes, [20]), mask_of(classes, [14]))
+
+
+def test_built_land_that_is_not_settlement_is_left_out_of_enclosure():
+    # A 2 x 2 park: settlement (20) on its north and west sides, a small
+    # built patch (21, below the minimum size) on its east side and arable
+    # (3) on its south side. Settlement = class 20 only, standing in for
+    # built patches of at least the minimum size.
+    classes = [
+        [3, 20, 20, 3],
+        [20, 4, 4, 21],
+        [20, 4, 4, 21],
+        [3, 3, 3, 3],
+    ]
+    settlement = mask_of(classes, [20])
+    barrier = mask_of(classes, [14])
+    built = mask_of(classes, [20, 21])
+    ids, n = patch_ids(mask_of(classes, [4]))
+
+    sides = perimeter_sides_by_id(ids, n, settlement, barrier, built)
+    assert [sides[k][1] for k in ("settlement", "minor_built", "other", "barrier")] == [4, 2, 2, 0]
+    # Enclosure leaves the small built sides out: 4 / (4 + 2).
+    assert enclosure_by_id(ids, n, settlement, barrier, built)[1] == pytest.approx(4 / 6)
+    # Without built_mask they count as other land, as before: 4 / (4 + 4).
+    assert enclosure_by_id(ids, n, settlement, barrier)[1] == 0.5
+    assert perimeter_sides_by_id(ids, n, settlement, barrier)["minor_built"][1] == 0
+
+
+def test_built_mask_must_share_the_grid():
+    classes = [[4, 20]]
+    ids, n = patch_ids(mask_of(classes, [4]))
+    with pytest.raises(ValueError, match="built_mask"):
+        perimeter_sides_by_id(ids, n, mask_of(classes, [20]), mask_of(classes, [14]),
+                              built_mask=np.zeros((2, 2), np.uint8))

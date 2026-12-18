@@ -506,6 +506,10 @@ rule enclosure:
         ids=layer("patch_ids_vegetation", "{composite}"),
         settlement=layer("settlement_masks", "settlement_{min_ha}ha"),
         barrier=layer("masks_base", "barrier"),
+        # All built land: sides on built land that is not settlement (small
+        # built patches, relabelled major roads) are left out of enclosure
+        # (decided 2026-12-18).
+        built=layer("masks_base", "built"),
     output:
         enclosure=layer("enclosure_vegetation", "{composite}__settlement_{min_ha}ha"),
         # Island table: area and perimeter sides of each patch (R applies the
@@ -517,7 +521,7 @@ rule enclosure:
         benchmark("enclosure", "{composite}__settlement_{min_ha}ha")
     shell:
         "{STEP} enclosure --ids {input.ids:q} --settlement {input.settlement:q} --barrier {input.barrier:q} "
-        "--layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output.enclosure:q} "
+        "--built {input.built:q} --layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output.enclosure:q} "
         "--sides-output {output.sides:q} --composite {wildcards.composite} --min-settlement-ha {wildcards.min_ha} "
         "{TAG_ARGS}"
 

@@ -302,13 +302,15 @@ def _read_patch_ids(path: str | Path):
 def enclosure_step(
     ids_path: str | Path, settlement_path: str | Path, barrier_path: str | Path, layer: str,
     output: str | Path, tags: dict, sides_output: str | Path | None = None,
-    table_columns: dict | None = None,
+    table_columns: dict | None = None, built_path: str | Path | None = None,
 ) -> Path:
     """Enclosure of each vegetation patch by settlement of one minimum size.
 
     With sides_output, also writes the island table: one row per patch with
     patch_id, area_ha and its perimeter sides by what lies beyond them
-    (settlement_sides, other_sides, barrier_sides; perimeter_sides_by_id()),
+    (settlement_sides, minor_built_sides, other_sides, barrier_sides;
+    perimeter_sides_by_id()). With built_path (all built land), built land
+    that is not settlement is minor_built and left out of enclosure.
     preceded by table_columns (e.g. composite and min_settlement_ha). The
     island rules (enclosure threshold, minimum settlement share of the
     whole perimeter, max_island_ha) are applied to it in R."""
@@ -316,7 +318,11 @@ def enclosure_step(
     settlement, settlement_grid = _read_layer(settlement_path)
     barrier, barrier_grid = _read_layer(barrier_path)
     grid = check_same_grid(ids_grid, settlement_grid, barrier_grid)
-    sides = perimeter_sides_by_id(ids, n, settlement, barrier)
+    built = None
+    if built_path is not None:
+        built, built_grid = _read_layer(built_path)
+        check_same_grid(grid, built_grid)
+    sides = perimeter_sides_by_id(ids, n, settlement, barrier, built)
     enclosure = enclosure_from_sides(sides).astype(np.float32)[ids]
     path = write_bands(output, {layer: enclosure}, grid, "float32", None, tags=tags)
     if sides_output is not None:
