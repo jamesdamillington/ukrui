@@ -46,7 +46,8 @@ ha) within 100 m surface reach of vegetation take the first type they
 pass, in the order interface island, isolated interface, intermix,
 classic interface. Vegetation within reach takes the type of the nearest
 settlement, and every cell of an interface island (a vegetation patch
-enclosed by settlement) is island; other vegetation is shown in green.
+enclosed by settlement; patches facing each other across a major road are
+judged together) is island; other vegetation is shown in green.
 The top panel counts improved grassland but not arable land
 as vegetation; the bottom panel counts arable too. With arable included,
 much of rural Essex becomes intermix, and London's parks and green spaces
@@ -95,6 +96,7 @@ Python environment from [environment.yml](environment.yml) (exact lock in
 conda activate ukrui
 pip install --no-deps -e .
 snakemake --cores 4 --resources mem_mb=12000      # raster stage, default run
+python analysis/map_rui_types.py                   # provisional RUI type maps
 python -m pytest tests/python
 ```
 

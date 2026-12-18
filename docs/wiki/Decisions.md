@@ -8,6 +8,16 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a side of a vegetation patch on a major road counts as what lies straight across it (up to 100 m); patches facing each other across major roads form groups, and a patch is an interface island if it passes the island test on its own or its group passes it (replaces road-line sides as open land, earlier the same day, and a two-pass rule)
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), the maximum island size is swept at 500, 1,000 and 2,500 ha; maps use 2,500 ha
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), built land that is not settlement counts as open land in enclosure, counted apart as `minor_built_sides` (leaving it out, tried the same day, was reverted)
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), settlements in reach under a minimum size (swept 20, 50, 100 ha; 50 ha provisional) are intermix; classic interface needs at least that size
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), classic interface is tested with no minimum vegetation patch size and with minimums of 50, 100 and 500 ha
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), settlement whose only nearby patches are under the classic minimum and not islands is not RUI; its codes (5, 15) stay in the exploratory rasters as a diagnostic only
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a Schug-style rule is built as a separate, fixed benchmark
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), three rule sets are compared against fires (Schug-style WUI, the four FC sub-types, setting x form), by LSOA and by uniform zones
+- 2026-12-18, decided: [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), Phase 1 covers all of England, with London SE as its first test area; Phase 2 is a later project, also for England
+- 2026-12-18, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), uniform zones (grid cells or hexagons) are compared with LSOAs within Phase 1
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), the default intermix rule is provisional for England until the fire sweep
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), isolated interface: under 20 ha and more than 5 km from a town of at least 200 ha (300 ha earlier the same day); distance swept at 2, 5 and 10 km, town size at 100, 200 and 300 ha; with and without leaving out settlements under 2 km from one of 100 ha or more (default without); villages of 20-100 ha not included
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), sub-type rules and thresholds chosen on London SE to be properly assessed for all of England

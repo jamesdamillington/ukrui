@@ -110,12 +110,17 @@ list(
   ),
   # Island table (2026-12-15): area and perimeter sides of each vegetation
   # patch (composite, min_settlement_ha, patch_id, area_ha,
-  # settlement_sides, minor_built_sides (2026-12-18), other_sides,
-  # barrier_sides). Enclosure = settlement / (settlement + minor_built +
-  # other): small built patches count as open land; a side facing a major
-  # road counts as what lies across the road (2026-12-18);
-  # settlement share of the whole perimeter = settlement / all sides. The
-  # island rules are applied here.
+  # settlement_sides, minor_built_sides, other_sides, barrier_sides,
+  # road_vegetation_sides; the last two kinds added 2026-12-18). A side
+  # facing a major road counts as what lies straight across it (up to
+  # 100 m); road_vegetation_sides face another vegetation patch. The island
+  # rule (Python reference: src/ukrui/islands.py; wiki RUI definition): a
+  # patch is an island if it passes on its own, with enclosure =
+  # settlement / (settlement + minor_built + other + road_vegetation),
+  # floor = settlement / all sides and area <= max_island_ha; or if its
+  # group of patches joined across roads (connected components of
+  # vegetation_patch_road_pairs) passes, with the road sides between
+  # members left out and areas summed. To be ported to R for the sweep.
   tar_target(
     vegetation_patch_sides_file,
     file.path(neighbourhood_dir, "vegetation_patch_sides.csv"),
@@ -124,6 +129,18 @@ list(
   tar_target(
     vegetation_patch_sides,
     readr::read_csv(vegetation_patch_sides_file, show_col_types = FALSE)
+  ),
+  # Road pairs (2026-12-18): for each patch, the vegetation patches its road
+  # sides look across to (composite, min_settlement_ha, patch_id,
+  # across_patch_id, sides); the edges of the island groups.
+  tar_target(
+    vegetation_patch_road_pairs_file,
+    file.path(neighbourhood_dir, "vegetation_patch_road_pairs.csv"),
+    format = "file"
+  ),
+  tar_target(
+    vegetation_patch_road_pairs,
+    readr::read_csv(vegetation_patch_road_pairs_file, show_col_types = FALSE)
   ),
   # Area of each vegetation patch within each zone (composite, zone id,
   # patch_id, area_ha; cells weighted by zone coverage). Join to
