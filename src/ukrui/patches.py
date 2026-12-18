@@ -183,7 +183,8 @@ _ROOK_PAIRS = [
 
 def enclosure_by_id(
     vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray,
-    built_mask: np.ndarray | None = None,
+    built_mask: np.ndarray | None = None, road_line_mask: np.ndarray | None = None,
+    road_lines_open: bool = True,
 ) -> np.ndarray:
     """Enclosure of each vegetation patch by settlement, indexed by patch id.
 
@@ -203,8 +204,15 @@ def enclosure_by_id(
           strips between towns and their bypasses islands, adding about a
           third to island area on London SE; reverted the same day. It is
           counted separately (minor_built) so the choice can be revisited;
-        - barrier or NoData: left out of both (decided 2026-12-07), so
-          vegetation between housing and a river reads as enclosed;
+        - barrier road line (with road_line_mask): denominator only by
+          default (road_lines_open, decided 2026-12-18), as a bypass runs
+          through countryside; left out like other barriers with
+          road_lines_open=False. A switch to sweep: open removes strips
+          between towns and bypasses (south St Albans) but also commons
+          along urban dual carriageways (Wimbledon and Putney Commons);
+        - other barrier (water, rock, sediment) or NoData: left out of both
+          (decided 2026-12-07), so vegetation between housing and a river
+          reads as enclosed;
         - beyond the raster edge: treated as NoData, left out.
 
     ASSUMPTION: settlement and barrier cells are never vegetation (decided
@@ -218,60 +226,70 @@ def enclosure_by_id(
         n: number of vegetation patches.
         settlement: uint8 settlement mask for one minimum size; its 255 cells
             define NoData.
-        barrier_mask: uint8 barrier mask (water, rock, sediment).
+        barrier_mask: uint8 barrier mask (water, rock, sediment, and barrier
+            road lines when roads are on).
         built_mask: optional uint8 mask of all built land (masks_base
             built, LCM Urban and Suburban, before roads are relabelled).
+        road_line_mask: optional uint8 mask of barrier road lines (roads
+            barrier_line); its cells are counted as road_line, not barrier.
+        road_lines_open: count road_line sides as open land (default) or
+            leave them out like other barriers.
 
     Returns:
         float64 array of length n + 1: enclosure (0-1) of patch i, NaN for
         id 0 and for patches with no counted side (bordered only by barrier
         and NoData).
     """
-    return enclosure_from_sides(perimeter_sides_by_id(vegetation_ids, n, settlement, barrier_mask, built_mask))
+    sides = perimeter_sides_by_id(vegetation_ids, n, settlement, barrier_mask, built_mask, road_line_mask)
+    return enclosure_from_sides(sides, road_lines_open)
 
 
-def enclosure_from_sides(sides: dict[str, np.ndarray]) -> np.ndarray:
+def enclosure_from_sides(sides: dict[str, np.ndarray], road_lines_open: bool = True) -> np.ndarray:
     """Enclosure by patch id from perimeter_sides_by_id() counts:
-    settlement / (settlement + minor_built + other), NaN for id 0 and for
-    patches with no counted side."""
+    settlement / (settlement + minor_built + other [+ road_line]), with
+    road_line included when road_lines_open; NaN for id 0 and for patches
+    with no counted side."""
+    open_sides = sides["minor_built"] + sides["other"] + (sides["road_line"] if road_lines_open else 0)
     with np.errstate(invalid="ignore", divide="ignore"):
-        enclosure = sides["settlement"] / (sides["settlement"] + sides["minor_built"] + sides["other"])
+        enclosure = sides["settlement"] / (sides["settlement"] + open_sides)
     enclosure[0] = np.nan
     return enclosure
 
 
 def perimeter_sides_by_id(
     vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray,
-    built_mask: np.ndarray | None = None,
+    built_mask: np.ndarray | None = None, road_line_mask: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
     """Perimeter sides of each vegetation patch by what lies beyond them,
-    indexed by patch id, for the island rules (computed in R from these
-    counts):
+    indexed by patch id, for the island rules (applied in R and in
+    analysis/map_rui_types.py from these counts):
         - settlement: a settlement cell;
         - minor_built: built land that is not settlement (with built_mask:
           built patches below the minimum settlement size, and major-road
           cells relabelled from built land); always 0 without built_mask;
+        - road_line: a barrier road line cell (with road_line_mask); always
+          0 without it, when such cells count as barrier;
         - other: any other valid, non-barrier cell outside the patch;
-        - barrier: a barrier cell (rivers, rock, barrier roads), a NoData
+        - barrier: any other barrier cell (rivers, rock, sediment), a NoData
           cell or the raster edge.
-    Enclosure is settlement / (settlement + minor_built + other)
-    (enclosure_by_id()); minor_built is counted apart only so that leaving
-    it out can be revisited (see enclosure_by_id()). The minimum settlement share of the whole perimeter for
-    islands (decided 2026-12-15) is settlement / (settlement + other +
-    barrier + minor_built), so a field boxed in by motorways and a little
-    housing, or among scattered hamlets, is not an island.
+    Enclosure is settlement / (settlement + minor_built + other), plus
+    road_line by default (enclosure_by_id()). The minimum settlement share
+    of the whole perimeter for islands (decided 2026-12-15) is settlement /
+    all sides, so a field boxed in by motorways and a little housing, or
+    among scattered hamlets, is not an island.
 
     Same inputs and assumptions as enclosure_by_id(); raises ValueError if
     the grids differ or vegetation overlaps settlement or barrier.
 
     Returns:
-        {"settlement", "minor_built", "other", "barrier"}: int64 arrays of
-        length n + 1; element 0 (not a patch) is meaningless.
+        {"settlement", "minor_built", "road_line", "other", "barrier"}: int64
+        arrays of length n + 1; element 0 (not a patch) is meaningless.
     """
     if not (vegetation_ids.shape == settlement.shape == barrier_mask.shape):
         raise ValueError("vegetation_ids, settlement and barrier_mask must share the same grid.")
-    if built_mask is not None and built_mask.shape != settlement.shape:
-        raise ValueError("built_mask must share the grid of the other layers.")
+    for name, extra in (("built_mask", built_mask), ("road_line_mask", road_line_mask)):
+        if extra is not None and extra.shape != settlement.shape:
+            raise ValueError(f"{name} must share the grid of the other layers.")
     is_vegetation = vegetation_ids > 0
     if np.any(is_vegetation & ((settlement == 1) | (barrier_mask == 1))):
         raise ValueError(
@@ -287,12 +305,18 @@ def perimeter_sides_by_id(
     else:
         is_minor_built = is_valid_open & (built_mask == 1)
     is_other = is_valid_open & ~is_minor_built
+    if road_line_mask is None:
+        is_road_line = np.zeros_like(is_settlement)
+    else:
+        # Road line cells are removed from vegetation and (after the size
+        # filter) from settlement, so they are never either; NoData wins.
+        is_road_line = (road_line_mask == 1) & (settlement != MASK_NODATA) & ~is_vegetation & ~is_settlement
     # A vegetation cell's rook neighbour that is vegetation is in the same
     # patch, so every other neighbour is a perimeter side.
-    is_barrier = ~is_vegetation & ~is_settlement & ~is_valid_open
+    is_barrier = ~is_vegetation & ~is_settlement & ~is_valid_open & ~is_road_line
 
-    names = ("settlement", "minor_built", "other", "barrier")
-    beyond_masks = (is_settlement, is_minor_built, is_other, is_barrier)
+    names = ("settlement", "minor_built", "road_line", "other", "barrier")
+    beyond_masks = (is_settlement, is_minor_built, is_road_line, is_other, is_barrier)
     counts = {name: np.zeros(n + 1, dtype=np.int64) for name in names}
     for cell, neighbour in _ROOK_PAIRS:
         ids = vegetation_ids[cell]
@@ -306,13 +330,14 @@ def perimeter_sides_by_id(
 
 def vegetation_enclosure(
     vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray,
-    built_mask: np.ndarray | None = None,
+    built_mask: np.ndarray | None = None, road_line_mask: np.ndarray | None = None,
+    road_lines_open: bool = True,
 ) -> np.ndarray:
     """Enclosure of each cell's patch: float32 on patch cells, NaN elsewhere.
 
     See enclosure_by_id() for the rules.
     """
-    by_id = enclosure_by_id(vegetation_ids, n, settlement, barrier_mask, built_mask)
+    by_id = enclosure_by_id(vegetation_ids, n, settlement, barrier_mask, built_mask, road_line_mask, road_lines_open)
     return by_id.astype(np.float32)[vegetation_ids]
 
 

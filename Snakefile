@@ -511,18 +511,24 @@ rule enclosure:
         # island table (minor_built); enclosure still counts them as open
         # land (leaving them out was reverted on 2026-12-18).
         built=layer("masks_base", "built"),
+        # Barrier road lines: their sides are counted apart (road_line) so
+        # the island rules can treat them as open land (default) or leave
+        # them out like rivers (decided 2026-12-18).
+        road_lines=[layer("roads", "barrier_line")] if ROADS["barrier"] else [],
     output:
         enclosure=layer("enclosure_vegetation", "{composite}__settlement_{min_ha}ha"),
         # Island table: area and perimeter sides of each patch (R applies the
         # island rules to it).
         sides=out(NB_DIR / "layers" / "vegetation_patch_sides", "{composite}__settlement_{min_ha}ha", ".csv"),
+    params:
+        road_lines=lambda wc, input: f"--road-lines '{input.road_lines[0]}'" if input.road_lines else "",
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("enclosure", "{composite}__settlement_{min_ha}ha")
     shell:
         "{STEP} enclosure --ids {input.ids:q} --settlement {input.settlement:q} --barrier {input.barrier:q} "
-        "--built {input.built:q} --layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output.enclosure:q} "
+        "--built {input.built:q} {params.road_lines} --layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output.enclosure:q} "
         "--sides-output {output.sides:q} --composite {wildcards.composite} --min-settlement-ha {wildcards.min_ha} "
         "{TAG_ARGS}"
 

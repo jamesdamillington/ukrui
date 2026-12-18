@@ -110,10 +110,12 @@ list(
   ),
   # Island table (2026-12-15): area and perimeter sides of each vegetation
   # patch (composite, min_settlement_ha, patch_id, area_ha,
-  # settlement_sides, minor_built_sides (2026-12-18), other_sides,
-  # barrier_sides). Enclosure = settlement / (settlement + minor_built +
-  # other): minor built land (small built patches, relabelled major roads)
-  # counts as open land (leaving it out was reverted on 2026-12-18);
+  # settlement_sides, minor_built_sides, road_line_sides (both
+  # 2026-12-18), other_sides, barrier_sides). Enclosure = settlement /
+  # (settlement + minor_built + other + road_line): minor built land (small
+  # built patches, relabelled major roads) counts as open land (leaving it
+  # out was reverted on 2026-12-18); road line sides are open land or left
+  # out like rivers (config island_road_lines_open, swept);
   # settlement share of the whole perimeter = settlement / all sides. The
   # island rules are applied here.
   tar_target(

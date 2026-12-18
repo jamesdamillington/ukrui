@@ -158,6 +158,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--barrier", type=Path, required=True)
     sub.add_argument("--layer", required=True)
     sub.add_argument("--built", type=Path, help="all built land: sides on built land that is not settlement are counted apart (minor_built)")
+    sub.add_argument("--road-lines", type=Path, help="barrier road lines: their sides are counted apart (road_line)")
     sub.add_argument("--sides-output", type=Path, help="island table: area and perimeter sides of each patch (CSV)")
     sub.add_argument("--composite", help="composite column of the island table")
     sub.add_argument("--min-settlement-ha", type=float, help="min_settlement_ha column of the island table")
@@ -240,7 +241,7 @@ def main(argv: list[str] | None = None) -> Path:
                                                    ("min_settlement_ha", args.min_settlement_ha)) if value is not None}
         return pipeline.enclosure_step(args.ids, args.settlement, args.barrier, args.layer, args.output, tags,
                                        sides_output=args.sides_output, table_columns=columns,
-                                       built_path=args.built)
+                                       built_path=args.built, road_line_path=args.road_lines)
     if args.step == "patch-areas":
         return pipeline.patch_areas_step(args.ids, args.zones, args.id_field, args.composite, args.output)
     if args.step == "concat-tables":

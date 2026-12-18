@@ -301,11 +301,21 @@ neighbourhood:
   # composite (about 40 s each on the London clip). Removing this key would
   # mean computing enclosure for every min_settlement_ha value.
   island_min_settlement_ha: [5]
-  # Maximum interface island area in ha (25 km2), applied at the
-  # classification step: larger enclosed patches are not islands. Also keeps
-  # the countryside out, which under veg_all is one huge patch bordered only
-  # by built land (decided 2026-12-08). Not swept.
-  max_island_ha: 2500
+  # Maximum interface island area in ha, applied at the classification
+  # step: larger enclosed patches are not islands. 2500 (25 km2, decided
+  # 2026-12-08) also keeps the countryside out, which under veg_all is one
+  # huge patch bordered only by built land. Swept from 2026-12-18: 1000
+  # drops Richmond Park (1,334 ha with Ham), 500 also Dagenham's 610 ha
+  # patch, so the sweep tests whether large enclosed open spaces behave
+  # like islands in the fire data. Maps use the largest.
+  max_island_ha: [500, 1000, 2500]
+  # Barrier road line sides of a vegetation patch in enclosure (decided
+  # 2026-12-18; island table column road_line_sides): true = open land, as
+  # a bypass runs through countryside (strips between towns and bypasses,
+  # e.g. south St Albans, are not islands); false = left out like rivers
+  # (commons along urban dual carriageways, e.g. Wimbledon and Putney
+  # Commons, stay islands). Swept; maps use the first.
+  island_road_lines_open: [true, false]
   # Surface-spread reach d in metres (sweep): a settlement cell is in reach if
   # its distance to vegetation, measured around water, is at most d.
   # 75-125 m is the OS-style urban-edge buffer range. 250 and 500 m (added

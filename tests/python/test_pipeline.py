@@ -364,7 +364,7 @@ def test_enclosure_step_writes_the_island_table(tmp_path, layers):
     n = int(ids.max())
     sides = perimeter_sides_by_id(ids, n, read_one(settlement)[1], read_one(paths["barrier"])[1])
     assert list(one.columns) == ["composite", "min_settlement_ha", "patch_id", "area_ha", "settlement_sides",
-                                 "minor_built_sides", "other_sides", "barrier_sides"]
+                                 "minor_built_sides", "road_line_sides", "other_sides", "barrier_sides"]
     assert one["patch_id"].tolist() == list(range(1, n + 1))
     np.testing.assert_array_equal(one["settlement_sides"], sides["settlement"][1:])
     np.testing.assert_array_equal(one["barrier_sides"], sides["barrier"][1:])
@@ -377,6 +377,31 @@ def test_enclosure_step_writes_the_island_table(tmp_path, layers):
 
     both = pd.read_csv(concat_tables_step(tables, tmp_path / "all.csv"))
     assert len(both) == 2 * n and set(both["composite"]) == {"veg", "veg_copy"}
+
+
+def test_enclosure_step_counts_road_line_sides_apart(tmp_path, layers):
+    import pandas as pd
+    from ukrui.patches import enclosure_from_sides, perimeter_sides_by_id
+    from ukrui.pipeline import enclosure_step, settlement_step, vegetation_patches_step
+
+    _, paths = layers
+    settlement = settlement_step(paths["built"], 0, "s", tmp_path / "s.tif", TAGS)
+    ids_path, _ = vegetation_patches_step(paths["veg"], "veg", tmp_path / "ids.tif", tmp_path / "area.tif", TAGS)
+    # The barrier layer stands in for the road lines: all its sides move
+    # from barrier to road_line.
+    table = tmp_path / "t.csv"
+    enclosure_step(ids_path, settlement, paths["barrier"], "veg__s", tmp_path / "e.tif", TAGS,
+                   sides_output=table, road_line_path=paths["barrier"])
+    ids = read_one(ids_path)[1].astype(np.int32)
+    barrier = read_one(paths["barrier"])[1]
+    expected = perimeter_sides_by_id(ids, int(ids.max()), read_one(settlement)[1], barrier, road_line_mask=barrier)
+    got = pd.read_csv(table)
+    np.testing.assert_array_equal(got["road_line_sides"], expected["road_line"][1:])
+    np.testing.assert_array_equal(got["barrier_sides"], expected["barrier"][1:])
+    assert got["road_line_sides"].sum() > 0
+    # The raster counts road line sides as open land (the default).
+    enclosure = read_one(tmp_path / "e.tif")[1]
+    np.testing.assert_allclose(enclosure[ids == 1][0], enclosure_from_sides(expected)[1])
 
 
 def test_patch_areas_step_writes_a_long_table_with_the_composite(tmp_path):

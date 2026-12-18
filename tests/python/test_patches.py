@@ -321,7 +321,7 @@ def test_perimeter_sides_add_up_to_the_perimeter_with_nodata_and_raster_edges():
     inside = (np.bincount(ids[:, 1:][(ids[:, 1:] > 0) & (ids[:, 1:] == ids[:, :-1])], minlength=n + 1)
               + np.bincount(ids[1:, :][(ids[1:, :] > 0) & (ids[1:, :] == ids[:-1, :])], minlength=n + 1))
     perimeter = 4 * cells - 2 * inside
-    total = sides["settlement"] + sides["minor_built"] + sides["other"] + sides["barrier"]
+    total = sides["settlement"] + sides["minor_built"] + sides["road_line"] + sides["other"] + sides["barrier"]
     np.testing.assert_array_equal(total[1:], perimeter[1:])
 
 
@@ -363,3 +363,36 @@ def test_built_mask_must_share_the_grid():
     with pytest.raises(ValueError, match="built_mask"):
         perimeter_sides_by_id(ids, n, mask_of(classes, [20]), mask_of(classes, [14]),
                               built_mask=np.zeros((2, 2), np.uint8))
+
+
+def test_road_line_sides_are_open_land_by_default_and_can_be_left_out():
+    # A strip of grass (4) between a town (20) on its west side and a
+    # bypass road line (15, part of the barrier mask) on its east side, with
+    # a river cell (14) at its south-east corner.
+    classes = [
+        [20, 4, 4, 15],
+        [20, 4, 4, 15],
+        [20, 4, 4, 14],
+    ]
+    settlement = mask_of(classes, [20])
+    barrier = mask_of(classes, [14, 15])
+    road_line = mask_of(classes, [15])
+    ids, n = patch_ids(mask_of(classes, [4]))
+
+    sides = perimeter_sides_by_id(ids, n, settlement, barrier, road_line_mask=road_line)
+    # 3 settlement; 2 road line; 1 river; 2 + 2 raster edge (top, bottom).
+    assert [sides[k][1] for k in ("settlement", "minor_built", "road_line", "other", "barrier")] == [3, 0, 2, 0, 5]
+    # Default: road line sides are open land, 3 / (3 + 2).
+    assert enclosure_by_id(ids, n, settlement, barrier, road_line_mask=road_line)[1] == pytest.approx(0.6)
+    # Switched off: left out like the river, as without road_line_mask.
+    assert enclosure_by_id(ids, n, settlement, barrier, road_line_mask=road_line, road_lines_open=False)[1] == 1.0
+    assert enclosure_by_id(ids, n, settlement, barrier)[1] == 1.0
+    assert perimeter_sides_by_id(ids, n, settlement, barrier)["road_line"][1] == 0
+
+
+def test_road_line_mask_must_share_the_grid():
+    classes = [[4, 20]]
+    ids, n = patch_ids(mask_of(classes, [4]))
+    with pytest.raises(ValueError, match="road_line_mask"):
+        perimeter_sides_by_id(ids, n, mask_of(classes, [20]), mask_of(classes, [14]),
+                              road_line_mask=np.zeros((2, 2), np.uint8))
