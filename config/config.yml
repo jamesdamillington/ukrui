@@ -309,13 +309,15 @@ neighbourhood:
   # patch, so the sweep tests whether large enclosed open spaces behave
   # like islands in the fire data. Maps use the largest.
   max_island_ha: [500, 1000, 2500]
-  # Barrier road line sides of a vegetation patch in enclosure (decided
-  # 2026-12-18; island table column road_line_sides): true = open land, as
-  # a bypass runs through countryside (strips between towns and bypasses,
-  # e.g. south St Albans, are not islands); false = left out like rivers
-  # (commons along urban dual carriageways, e.g. Wimbledon and Putney
-  # Commons, stay islands). Swept; maps use the first.
-  island_road_lines_open: [true, false]
+  # Major-road sides of a vegetation patch in enclosure (decided
+  # 2026-12-18; roads on only): a side facing a road (barrier line or
+  # relabelled road cell) counts as what lies straight across it, looking
+  # up to this many metres: settlement (a park beside a city dual
+  # carriageway is enclosed), the same patch (road through the patch: not
+  # perimeter), water/NoData (barrier), or anything else, or still road,
+  # as open land (a strip between a town and its bypass is not enclosed).
+  # 100 m crosses a dual carriageway at an angle to the grid.
+  island_road_across_m: 100
   # Surface-spread reach d in metres (sweep): a settlement cell is in reach if
   # its distance to vegetation, measured around water, is at most d.
   # 75-125 m is the OS-style urban-edge buffer range. 250 and 500 m (added

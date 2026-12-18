@@ -181,10 +181,15 @@ _ROOK_PAIRS = [
 ]
 
 
+# Rook steps (row, column), in the order of _ROOK_PAIRS: the neighbour of a
+# cell is one step away in this direction.
+_ROOK_STEPS = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+
 def enclosure_by_id(
     vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray,
-    built_mask: np.ndarray | None = None, road_line_mask: np.ndarray | None = None,
-    road_lines_open: bool = True,
+    built_mask: np.ndarray | None = None, road_mask: np.ndarray | None = None,
+    road_across_cells: int = 4,
 ) -> np.ndarray:
     """Enclosure of each vegetation patch by settlement, indexed by patch id.
 
@@ -197,20 +202,23 @@ def enclosure_by_id(
         - settlement cell: numerator and denominator;
         - other valid, non-barrier cell: denominator only (e.g. arable next
           to a veg_seminatural patch);
-        - built land that is not settlement (built patches below the
-          minimum settlement size, and major-road cells relabelled from
-          built land): denominator only, like other land. Leaving it out
-          (tried on 2026-12-18) rescued a few parks beside roads but made
-          strips between towns and their bypasses islands, adding about a
-          third to island area on London SE; reverted the same day. It is
-          counted separately (minor_built) so the choice can be revisited;
-        - barrier road line (with road_line_mask): denominator only by
-          default (road_lines_open, decided 2026-12-18), as a bypass runs
-          through countryside; left out like other barriers with
-          road_lines_open=False. A switch to sweep: open removes strips
-          between towns and bypasses (south St Albans) but also commons
-          along urban dual carriageways (Wimbledon and Putney Commons);
-        - other barrier (water, rock, sediment) or NoData: left out of both
+        - built land that is not settlement and not road (built patches
+          below the minimum settlement size): denominator only, like other
+          land (leaving it out was tried and reverted on 2026-12-18);
+        - major road (with road_mask: barrier road lines and major-road
+          cells relabelled from built land): the side counts as what lies
+          straight across the road (decided 2026-12-18), found by stepping
+          on in the same direction through road cells, up to
+          road_across_cells cells: settlement counts as settlement (a park
+          beside a city dual carriageway is still enclosed); the same patch
+          means the road runs through the patch, so the side is not
+          perimeter; water, NoData or the raster edge is barrier; anything
+          else (another vegetation patch, arable, other land), or still
+          road after road_across_cells, is other land (a strip between a
+          town and its bypass is not enclosed). Without road_mask, road
+          cells count by their own class (barrier lines as barrier,
+          relabelled road cells as other land);
+        - barrier (water, rock, sediment) or NoData: left out of both
           (decided 2026-12-07), so vegetation between housing and a river
           reads as enclosed;
         - beyond the raster edge: treated as NoData, left out.
@@ -230,64 +238,63 @@ def enclosure_by_id(
             road lines when roads are on).
         built_mask: optional uint8 mask of all built land (masks_base
             built, LCM Urban and Suburban, before roads are relabelled).
-        road_line_mask: optional uint8 mask of barrier road lines (roads
-            barrier_line); its cells are counted as road_line, not barrier.
-        road_lines_open: count road_line sides as open land (default) or
-            leave them out like other barriers.
+        road_mask: optional uint8 mask, 1 on major-road cells (roads
+            barrier_line and road).
+        road_across_cells: most road cells crossed when looking across a
+            road (4 = 100 m at 25 m, a dual carriageway at an angle).
 
     Returns:
         float64 array of length n + 1: enclosure (0-1) of patch i, NaN for
         id 0 and for patches with no counted side (bordered only by barrier
         and NoData).
     """
-    sides = perimeter_sides_by_id(vegetation_ids, n, settlement, barrier_mask, built_mask, road_line_mask)
-    return enclosure_from_sides(sides, road_lines_open)
+    sides = perimeter_sides_by_id(vegetation_ids, n, settlement, barrier_mask, built_mask, road_mask, road_across_cells)
+    return enclosure_from_sides(sides)
 
 
-def enclosure_from_sides(sides: dict[str, np.ndarray], road_lines_open: bool = True) -> np.ndarray:
+def enclosure_from_sides(sides: dict[str, np.ndarray]) -> np.ndarray:
     """Enclosure by patch id from perimeter_sides_by_id() counts:
-    settlement / (settlement + minor_built + other [+ road_line]), with
-    road_line included when road_lines_open; NaN for id 0 and for patches
-    with no counted side."""
-    open_sides = sides["minor_built"] + sides["other"] + (sides["road_line"] if road_lines_open else 0)
+    settlement / (settlement + minor_built + other), NaN for id 0 and for
+    patches with no counted side."""
     with np.errstate(invalid="ignore", divide="ignore"):
-        enclosure = sides["settlement"] / (sides["settlement"] + open_sides)
+        enclosure = sides["settlement"] / (sides["settlement"] + sides["minor_built"] + sides["other"])
     enclosure[0] = np.nan
     return enclosure
 
 
 def perimeter_sides_by_id(
     vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray,
-    built_mask: np.ndarray | None = None, road_line_mask: np.ndarray | None = None,
+    built_mask: np.ndarray | None = None, road_mask: np.ndarray | None = None,
+    road_across_cells: int = 4,
 ) -> dict[str, np.ndarray]:
     """Perimeter sides of each vegetation patch by what lies beyond them,
     indexed by patch id, for the island rules (applied in R and in
     analysis/map_rui_types.py from these counts):
-        - settlement: a settlement cell;
-        - minor_built: built land that is not settlement (with built_mask:
-          built patches below the minimum settlement size, and major-road
-          cells relabelled from built land); always 0 without built_mask;
-        - road_line: a barrier road line cell (with road_line_mask); always
-          0 without it, when such cells count as barrier;
-        - other: any other valid, non-barrier cell outside the patch;
-        - barrier: any other barrier cell (rivers, rock, sediment), a NoData
-          cell or the raster edge.
-    Enclosure is settlement / (settlement + minor_built + other), plus
-    road_line by default (enclosure_by_id()). The minimum settlement share
-    of the whole perimeter for islands (decided 2026-12-15) is settlement /
-    all sides, so a field boxed in by motorways and a little housing, or
-    among scattered hamlets, is not an island.
+        - settlement: a settlement cell, or one straight across a road;
+        - minor_built: built land that is neither settlement nor road
+          (with built_mask: built patches below the minimum settlement
+          size); always 0 without built_mask;
+        - other: any other valid, non-barrier cell outside the patch, or
+          one straight across a road (see enclosure_by_id());
+        - barrier: a barrier cell (rivers, rock), a NoData cell or the
+          raster edge, directly or straight across a road.
+    Sides on a road that runs through the patch itself are not counted.
+    Enclosure is settlement / (settlement + minor_built + other)
+    (enclosure_by_id()). The minimum settlement share of the whole
+    perimeter for islands (decided 2026-12-15) is settlement / all sides,
+    so a field boxed in by motorways and a little housing, or among
+    scattered hamlets, is not an island.
 
     Same inputs and assumptions as enclosure_by_id(); raises ValueError if
     the grids differ or vegetation overlaps settlement or barrier.
 
     Returns:
-        {"settlement", "minor_built", "road_line", "other", "barrier"}: int64
-        arrays of length n + 1; element 0 (not a patch) is meaningless.
+        {"settlement", "minor_built", "other", "barrier"}: int64 arrays of
+        length n + 1; element 0 (not a patch) is meaningless.
     """
     if not (vegetation_ids.shape == settlement.shape == barrier_mask.shape):
         raise ValueError("vegetation_ids, settlement and barrier_mask must share the same grid.")
-    for name, extra in (("built_mask", built_mask), ("road_line_mask", road_line_mask)):
+    for name, extra in (("built_mask", built_mask), ("road_mask", road_mask)):
         if extra is not None and extra.shape != settlement.shape:
             raise ValueError(f"{name} must share the grid of the other layers.")
     is_vegetation = vegetation_ids > 0
@@ -298,25 +305,25 @@ def perimeter_sides_by_id(
         )
 
     is_settlement = settlement == 1
+    # Road cells (never vegetation or settlement; NoData wins): counted by
+    # what lies across them, below, not by their own class.
+    if road_mask is None:
+        is_road = np.zeros_like(is_settlement)
+    else:
+        is_road = (road_mask == 1) & (settlement != MASK_NODATA) & ~is_vegetation & ~is_settlement
     # Valid, not barrier, not vegetation, not settlement.
     is_valid_open = (settlement != MASK_NODATA) & (barrier_mask != 1) & ~is_vegetation & ~is_settlement
     if built_mask is None:
         is_minor_built = np.zeros_like(is_settlement)
     else:
-        is_minor_built = is_valid_open & (built_mask == 1)
-    is_other = is_valid_open & ~is_minor_built
-    if road_line_mask is None:
-        is_road_line = np.zeros_like(is_settlement)
-    else:
-        # Road line cells are removed from vegetation and (after the size
-        # filter) from settlement, so they are never either; NoData wins.
-        is_road_line = (road_line_mask == 1) & (settlement != MASK_NODATA) & ~is_vegetation & ~is_settlement
+        is_minor_built = is_valid_open & (built_mask == 1) & ~is_road
+    is_other = is_valid_open & ~is_minor_built & ~is_road
     # A vegetation cell's rook neighbour that is vegetation is in the same
     # patch, so every other neighbour is a perimeter side.
-    is_barrier = ~is_vegetation & ~is_settlement & ~is_valid_open & ~is_road_line
+    is_barrier = ~is_vegetation & ~is_settlement & ~is_valid_open & ~is_road
 
-    names = ("settlement", "minor_built", "road_line", "other", "barrier")
-    beyond_masks = (is_settlement, is_minor_built, is_road_line, is_other, is_barrier)
+    names = ("settlement", "minor_built", "other", "barrier")
+    beyond_masks = (is_settlement, is_minor_built, is_other, is_barrier)
     counts = {name: np.zeros(n + 1, dtype=np.int64) for name in names}
     for cell, neighbour in _ROOK_PAIRS:
         ids = vegetation_ids[cell]
@@ -325,19 +332,60 @@ def perimeter_sides_by_id(
     # Sides on the raster edge, beyond the buffered clip: like NoData.
     for edge in (vegetation_ids[0, :], vegetation_ids[-1, :], vegetation_ids[:, 0], vegetation_ids[:, -1]):
         counts["barrier"] += np.bincount(edge, minlength=n + 1)
+    if is_road.any():
+        _add_road_sides(counts, vegetation_ids, is_road, is_settlement, is_barrier, road_across_cells)
     return counts
+
+
+def _add_road_sides(
+    counts: dict[str, np.ndarray], vegetation_ids: np.ndarray, is_road: np.ndarray,
+    is_settlement: np.ndarray, is_barrier: np.ndarray, road_across_cells: int,
+) -> None:
+    """Add each vegetation side that faces a road cell to counts, by the
+    first non-road cell straight across the road (enclosure_by_id())."""
+    n_rows, n_cols = vegetation_ids.shape
+    padded_road = np.pad(is_road, 1)
+    n = len(counts["settlement"]) - 1
+    for d_row, d_col in _ROOK_STEPS:
+        # Vegetation cells whose neighbour in this direction is road: few,
+        # so the walk across works on their indices only.
+        faces_road = (vegetation_ids > 0) & padded_road[1 + d_row:1 + d_row + n_rows, 1 + d_col:1 + d_col + n_cols]
+        rows, cols = np.nonzero(faces_road)
+        patch = vegetation_ids[rows, cols]
+        side = np.full(len(rows), "other", dtype=object)
+        open_ = np.ones(len(rows), dtype=bool)  # still on road, unresolved
+        for step in range(2, road_across_cells + 2):
+            r, c = rows + step * d_row, cols + step * d_col
+            inside = (r >= 0) & (r < n_rows) & (c >= 0) & (c < n_cols)
+            # Off the raster edge: like NoData.
+            side[open_ & ~inside] = "barrier"
+            open_ &= inside
+            at = np.flatnonzero(open_)
+            rr, cc = r[at], c[at]
+            still_road = is_road[rr, cc]
+            beyond_ids = vegetation_ids[rr, cc]
+            done = at[~still_road]
+            kind = np.full(len(at), "other", dtype=object)
+            kind[is_barrier[rr, cc]] = "barrier"
+            kind[is_settlement[rr, cc]] = "settlement"
+            # The road runs through this patch: not a perimeter side.
+            kind[beyond_ids == patch[at]] = "inside"
+            side[done] = kind[~still_road]
+            open_[done] = False
+        for name in ("settlement", "other", "barrier"):
+            counts[name] += np.bincount(patch[side == name], minlength=n + 1)
 
 
 def vegetation_enclosure(
     vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray,
-    built_mask: np.ndarray | None = None, road_line_mask: np.ndarray | None = None,
-    road_lines_open: bool = True,
+    built_mask: np.ndarray | None = None, road_mask: np.ndarray | None = None,
+    road_across_cells: int = 4,
 ) -> np.ndarray:
     """Enclosure of each cell's patch: float32 on patch cells, NaN elsewhere.
 
     See enclosure_by_id() for the rules.
     """
-    by_id = enclosure_by_id(vegetation_ids, n, settlement, barrier_mask, built_mask, road_line_mask, road_lines_open)
+    by_id = enclosure_by_id(vegetation_ids, n, settlement, barrier_mask, built_mask, road_mask, road_across_cells)
     return by_id.astype(np.float32)[vegetation_ids]
 
 

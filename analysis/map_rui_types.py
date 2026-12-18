@@ -62,9 +62,7 @@ TYPES = ["island", "isolated", "intermix", "classic", "not_rui"]
 VEGETATION_OFFSET = 10  # vegetation codes = settlement codes + 10
 
 
-def island_patch_ids(
-    sides: pd.DataFrame, composite: str, settlement_ha: float, max_ha: float, road_lines_open: bool = True,
-) -> np.ndarray:
+def island_patch_ids(sides: pd.DataFrame, composite: str, settlement_ha: float, max_ha: float) -> np.ndarray:
     """Ids of vegetation patches that are interface islands (wiki: RUI
     definition, enclosure and island floor)."""
     p = sides[(sides.composite == composite) & (sides.min_settlement_ha == settlement_ha)]
@@ -73,13 +71,12 @@ def island_patch_ids(
     # enclosure and the floor (leaving them out of enclosure was tried and
     # reverted on 2026-12-18).
     m = p.minor_built_sides if "minor_built_sides" in p else 0
-    # Barrier road line sides (2026-12-18): open land, or left out like
-    # rivers (config island_road_lines_open). Always in the floor.
-    r = p.road_line_sides if "road_line_sides" in p else 0
-    counted = s + o + m + (r if road_lines_open else 0)
+    # Road sides are already counted as what lies across the road (enclosure
+    # step, 2026-12-18).
+    counted = s + o + m
     # Patches bordered only by barrier/NoData have no enclosure (NaN): not islands.
     enclosure = s / counted.where(counted > 0)
-    floor = s / (s + o + b + m + r).where(s + o + b + m + r > 0)
+    floor = s / (s + o + b + m).where(s + o + b + m > 0)
     keep = (enclosure >= ENCLOSURE_MIN) & (floor >= FLOOR_MIN) & (p.area_ha <= max_ha)
     return p.patch_id[keep].to_numpy()
 
@@ -127,8 +124,7 @@ def main():
         # Island vegetation, and surface distance from it.
         ids = layer("patch_ids_vegetation", composite)
         ids = np.nan_to_num(ids, nan=0).astype(np.int64) if ids.dtype.kind == "f" else ids.astype(np.int64)
-        is_island = np.isin(ids, island_patch_ids(sides, composite, island_settlement_ha, max(nb["max_island_ha"]),
-                                                    road_lines_open=nb["island_road_lines_open"][0]))
+        is_island = np.isin(ids, island_patch_ids(sides, composite, island_settlement_ha, max(nb["max_island_ha"])))
         target = is_island.astype(np.uint8)
         target[vegetation == MASK_NODATA] = MASK_NODATA
         island_distance = surface_distance(target, barrier, cell, REACH_M, **options)
