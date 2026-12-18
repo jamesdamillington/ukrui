@@ -12,8 +12,9 @@ The project builds candidate RUI definitions as reproducible rules with
 parameters that can be swept, then compares them against fire records
 from 2013 onwards.
 
-Work is exploratory and in progress. Phase 1 covers Greater London and
-the six fire and rescue service areas around it; Phase 2 covers England.
+Work is exploratory and in progress. Phase 1 covers England, with Greater
+London and the six fire and rescue service areas around it as a first test
+area; Phase 2 is a later project, also for England.
 All thresholds shown here are provisional.
 
 ## Research questions

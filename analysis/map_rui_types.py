@@ -23,7 +23,8 @@ vegetation gets the first type it passes:
               not islands (decided 2026-12-18: not RUI; classic only with
               no minimum patch size).
 Vegetation within d takes the type of the nearest settlement cell (decided
-2026-12-16), except that every cell of an island patch is island.
+2026-12-16); island vegetation too, only within d (2026-12-18; every
+cell of an island patch was island before).
 Thresholds not yet chosen take the middle of their sweep; all are
 provisional until the fire sweep.
 
@@ -140,10 +141,13 @@ def main():
             labels = np.where(in_reach, labels, 0).astype(np.uint8)
 
             nearest = label_vegetation(labels, settlement, vegetation, barrier, cell, REACH_M, **options)
-            vegetation_codes = np.where(is_island & (vegetation == 1), 1, nearest)
+            # Island vegetation is also shown only within d (changed
+            # 2026-12-18; was every cell of an island patch). No override is
+            # needed: every settlement within d of an island patch is island,
+            # so island-patch cells within d are nearest to island settlement.
             coded = np.where(labels > 0, labels,
-                             np.where(vegetation_codes > 0, vegetation_codes + VEGETATION_OFFSET, 0)).astype(np.uint8)
-            del nearest, vegetation_codes, labels
+                             np.where(nearest > 0, nearest + VEGETATION_OFFSET, 0)).astype(np.uint8)
+            del nearest, labels
 
             name = f"rui_types__{composite}__d{REACH_M:g}m__classic{min_ha:g}ha"
             path = write_bands(exploration / f"{name}.tif", {name: coded}, grid, "uint8", 0, tags)
