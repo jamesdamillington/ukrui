@@ -98,6 +98,8 @@ Candidate supporting data, not yet adopted:
 - [Can the damage-area bands stand in for the NFCC 1 ha criterion?]{open by="James Millington"}
 - [Which OUTDOOR_LOCATION_TYPE and PropertyType values define a vegetation fire?]{open by="James Millington"}
 
+**Fires missing from the IRS.** The IRS records only fires that fire and rescue services attend. Fires put out by land managers alone are missing, and no law requires a landowner to report a fire on their land (FC *Wildfire investigation project report*, April 2023). The FC asks for a cross-sector incident database "to provide a true picture of wildfire impact in England" (FC written evidence to the EFRA wildfire inquiry, CWR0180, 2026-05-14). The gap is likely largest on remote moorland and forest estates, so isolated interface may be under-recorded compared with other sub-types. Satellite burned area could help find such fires (see [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9")).
+
 **London Fire Brigade.** Incident records with coordinates, property type, AddressQualifier and pump minutes ([London Datastore](https://data.london.gov.uk/dataset/london-fire-brigade-incident-records-em8xy "cite")), linked to per-appliance [mobilisation records](https://data.london.gov.uk/dataset/london-fire-brigade-mobilisation-records-24r65 "cite") for appliance-hours. LFB records no damage area, so the 1 ha criterion is unavailable for this tier.
 
 - [How precise is AddressQualifier for outdoor fires?]{open by="James Millington"}
@@ -105,3 +107,5 @@ Candidate supporting data, not yet adopted:
 **Geocoded incidents beyond London.** Access to geocoded incident data from fire and rescue services outside LFB is likely to need a formal data-access agreement (James Millington, 2026-12-01). Until one is in place, the England tier is limited to the LSOA-level IRS FoI data.
 
 **Reference fire sites.** Wennington and Dagenham (both 19 July 2022) and Wanstead Flats (16 July 2018) are held in `config/config.yml` as approximate start or centre points for visual checks. They are not a validation dataset: there are no burned-area perimeters.
+
+[Which other 2022 fires should be added as reference sites?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised on 2026-12-18; James is looking for them. The Langdale fire (North Yorkshire, August 2025), cited in the FC evidence, is outside the 2013-2023 window.

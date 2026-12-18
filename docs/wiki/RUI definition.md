@@ -40,6 +40,12 @@ More detail came in Gazzard, Amato, Dolman and Newman-Thacker, *From risk to rea
 - **Slide 10 (Action 6):** wildfire risk is to be defined nationally (a future Wildfire Risk Map for England) and locally, with RUI sub-types informing Wildfire Management Zones.
 - **Slide 11 (Action 7):** once the RUI type is known, its component parts are considered at nested scales from structure to curtilage to settlement. These parts are structures, attached and detached combustibles, vehicles, and garden vegetation (trees, plants, lawns, hedges). In the diagram, rural vegetation lies outside the RUI and borders it.
 
+The FC's full written evidence to the EFRA wildfire inquiry (CWR0180, 14 May 2026; copy in `docs/pdfs/`, read 2026-12-18), on which the slides were based, adds nothing on the sub-types. It names them once, as a planning tool ("effectively defining the Rural Urban Interface (RUI), including new sub-types"), with no definitions or criteria. Other points that bear on this work:
+
+- **Size of the RUI.** It reports that Ordnance Survey's work on the location of the RUI in England suggests the area needing fuel management is beyond what land managers can resource. A very large RUI has little operational use, which favours choosing definitions by fit to fires rather than by coverage.
+- **Urban vegetation.** RUI management should run "from remote moorlands to green spaces within our cities", and the FC's remit now includes street trees and urban woodland. Trees in gardens and streets lie within LCM built land, so they are invisible here.
+- **Values at risk.** The planned England Wildfire Risk Map is to identify "values at risk" (public health, critical national infrastructure), which is wider than the population and housing in RQ3; a possible extension of the exposure analysis.
+
 ## Schug et al. 2023 and how we test it
 
 Schug et al. map the global WUI at 10 m from ESA WorldCover land cover and GHS-BUILT-S building area, following the US Federal Register definition as operationalised by Radeloff ([Schug et al. 2023, Methods](https://doi.org/10.1038/s41586-023-06320-0 "cite"), read 2026-12-14; PDF in `docs/pdfs/`). They distinguish two types, where we have four:

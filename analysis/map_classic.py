@@ -9,7 +9,7 @@ The test is in src/ukrui/classic.py: settlement within surface reach d of a
 vegetation patch of at least L ha, L = any patch (surface_distance_vegetation)
 or config large_patch_ha. Isolated and intermix settlement (default rules)
 come first in the label order and are shown separately; islands are not yet
-taken out. Composites are those with edge ratio layers (as for intermix).
+taken out. All vegetation composites (config vegetation_composites).
 
 Writes to <derived_dir>/<run>/exploration/:
     classic__<composite>__d<reach>m.tif   settlement cells: 1 vegetation
@@ -34,7 +34,6 @@ from ukrui.intermix import intermix_levels
 from ukrui.io import check_same_grid, copy_style, read_bands, write_bands
 from ukrui.outputs import git_commit, provenance_tags
 
-COMPOSITES = ["veg_no_arable", "veg_all"]
 
 
 def default_intermix(settlement, distance, share, ratio, reach_m, intermix):
@@ -66,7 +65,7 @@ def main():
     radius = f"r{intermix['default']['radius_m']:g}m"
 
     rows = []
-    for composite in COMPOSITES:
+    for composite in cfg["neighbourhood"]["vegetation_composites"]:
         any_distance = read_bands(layers / "surface_distance_vegetation.vrt", [composite])[0][composite]
         names = [f"{composite}__{large_patch_layer_name(ha)}" for ha in large_ha]
         large, large_grid = read_bands(layers / "surface_distance_large_patch.vrt", names)

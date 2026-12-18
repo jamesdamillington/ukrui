@@ -16,9 +16,20 @@ An NFCC-qualifying wildfire meets at least one of: 1 ha or more burned, 4 or mor
 
 - [Are the NFCC resource criteria an outcome filter, or a parameter tested in their own right (do definitions explain high-resource fires better than all qualifying fires)?]{open by="James Millington"}
 
+[Should outcomes be split by season?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised on 2026-12-18. Spring fires burn dead grass and heather before green-up, and CCRA3 projects more spring days of high fire weather, which the Met Office thinks the models underpredict (Forestry Commission written evidence to the EFRA wildfire inquiry, CWR0180, 2026-05-14). Arable burns mainly in late summer, when crops have grown and dried, and at harvest (James Millington, in a Claude Code session, 2026-12-18); NFU Mutual farm-fire claims rose sharply in the dry summer of 2018 (FC *Wildfire investigation project report*, April 2023). Seasons may therefore favour different vegetation composites, while LCM is fixed through the year.
+
+[Do broad composites such as `veg_all` explain fires on extreme fire-weather days, and narrower ones fires on ordinary days?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised on 2026-12-18. On 19 July 2022 fuels across the country dried out together (the FC evidence calls it "harmonisation"), and 14 major incidents were declared. Testable by splitting fires by fire weather or date.
+
+Splitting fires by season or date leaves fewer fires in each split, which limits what can be tested, more so with many candidate definitions; testing across the whole of England, not only London SE, keeps the numbers up (James Millington, in a Claude Code session, 2026-12-18).
+
+Small fires take a large share of firefighting resource. Fires under 1 ha accounted for nearly 250,000 of about 540,000 hours of FRS time at wildfires in England from 2009/10 to 2020/21, and 86.6% of the nearly 13,000 fires meeting the national wildfire criteria in those years were small (FC investigation report, citing the FC's wildfire statistics for England). Appliance-hours, the secondary outcome, will therefore be dominated by many small fires rather than a few large ones.
+
 ## Ignition pressure
 
-Census and deprivation variables enter as ignition-pressure covariates, so that a definition is not rewarded simply for picking out places where many people are near vegetation. Which covariates, and in what model, is not yet set.
+Census and deprivation variables enter as ignition-pressure covariates, so that a definition is not rewarded simply for picking out places where many people are near vegetation. Which covariates, and in what model, is not yet set. Two points from the FC *Wildfire investigation project report* (April 2023) bear on the choice:
+
+- **Roads and access points.** In a case study of IRS fires around Swinley Forest, most fires were 0-100 m from built-up areas, 0-50 m from roads and 0-50 m from footpath access points (McMorrow et al. 2014), though the recorded locations are not guaranteed. This suggests roads and access points as covariates, and independently supports a reach of about 100 m. These drivers act within tens of metres, which bears on the choice of zones (see Zones and the MAUP).
+- **Cause cannot filter fires.** IRS causes come from basic (Tier 1) investigations that need only a probable cause, and the shares of deliberate, accidental and unknown fires vary widely between authors and datasets; the cause of many fires is simply not known (James Millington, in a Claude Code session, 2026-12-18).
 
 ## Guarding against over-fitting
 
@@ -52,6 +63,12 @@ A standard random train/test split is not appropriate because of spatial autocor
 3. Edge segments (about 1 km of edge with the land in reach on both sides): reporting only, because they change with the definition and so cannot compare definitions fairly.
 4. Run the alignment check for England.
 
+[If infrastructure drivers such as roads and access points are tested, should regular zones (hexagons or grid cells) replace LSOAs where fire locations allow?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised by James Millington on 2026-12-18 (in a Claude Code session). The reasoning, as set out by Claude:
+
+- **For regular zones.** These drivers act within tens of metres, so a per-LSOA road length or density averages over zones of 9 to 863 ha and blurs the mechanism (an ecological fallacy risk). LSOA size follows population, so counts of fires, road length and access points all grow with zone area; equal-area cells give every zone the same exposure and a regular neighbour structure for spatial models and block cross-validation. Hexagons have equal distances to all six neighbours and no orientation bias; square cells nest exactly in the 25 m raster.
+- **Against.** The England tier is fire counts per LSOA and cannot be moved to cells without fire locations, and census covariates exist only by OA or LSOA, so cells would need apportioning. Cells are therefore possible only where fire points exist (London, point 2 above) or with geocoded data from other services.
+- **Within LSOAs**, the mechanism can be approximated by measures that build in the distance, such as vegetation within 50 m of a road and within reach of settlement.
+
 [Should edge enter as density (edge length / zone area) or as length with area alongside?]{open by="James Millington" email=james.millington@kcl.ac.uk} James Millington asked on 2026-12-17 whether density could replace total length. Points to weigh:
 
 - Density makes zones of different size comparable, so it suits maps and descriptive tables.
@@ -63,7 +80,7 @@ Storing raw edge length and areas per zone keeps every option open.
 
 ## Independent checks
 
-- [Should satellite burned area (EFFIS perimeters, Copernicus burned area) be used as an independent check on incident locations?]{open by="James Millington"}
+- [Should satellite burned area (EFFIS perimeters, Copernicus burned area) be used as an independent check on incident locations?]{open by="James Millington"} It could also find fires that never reach the IRS, such as those put out by land managers alone (James Millington, in a Claude Code session, 2026-12-18; see [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")).
 
 The reference sites (Wennington and Dagenham 2022, Wanstead Flats 2018) are for visual checks of candidate vegetation definitions, not validation: three points with no perimeters.
 

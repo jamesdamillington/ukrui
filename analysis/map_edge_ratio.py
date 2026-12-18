@@ -31,7 +31,6 @@ from ukrui.edge_ratio import edge_ratio
 from ukrui.io import check_same_grid, copy_style, read_bands, write_bands
 from ukrui.outputs import git_commit, provenance_tags
 
-COMPOSITES = ["veg_no_arable", "veg_all"]
 NEAR_M = 100
 SHARE_MIN = 0.5
 RATIO_MIN = 1.5  # placeholder
@@ -57,12 +56,15 @@ def main():
 
     cfg = load_run_config("config/config.yml", args.run)
     radii = cfg["neighbourhood"]["focal_radius_m"]
+    # Every vegetation composite (veg_seminatural added 2026-12-18, so that
+    # classic interface can take intermix out for all three).
+    composites = cfg["neighbourhood"]["vegetation_composites"]
     run_dir = Path(cfg["derived_dir"]) / cfg["run_name"]
     layers = run_dir / "neighbourhood"
     size_name = f"settlement_{args.settlement_ha:g}ha"
 
     settlement_bands, grid = read_bands(layers / "settlement_masks.vrt", [size_name])
-    vegetation_bands, vegetation_grid = read_bands(layers / "masks_vegetation.vrt", COMPOSITES)
+    vegetation_bands, vegetation_grid = read_bands(layers / "masks_vegetation.vrt", composites)
     check_same_grid(grid, vegetation_grid)
     settlement = settlement_bands[size_name]
     cell = abs(grid.transform.a)
@@ -70,12 +72,12 @@ def main():
 
     tags = provenance_tags(cfg["run_name"], git_commit("."))
     rows = []
-    for composite in COMPOSITES:
+    for composite in composites:
         vegetation = vegetation_bands[composite]
         near = (settlement == 1) & (ndimage.distance_transform_edt(vegetation != 1, sampling=cell) <= NEAR_M)
         for radius, ratio in edge_ratio(settlement, vegetation, radii, cell).items():
             name = f"{composite}__{radius}"
-            # Written as it is made, so England never holds all six at once.
+            # Written as it is made, so England never holds them all at once.
             path = write_bands(
                 run_dir / "exploration" / f"edge_ratio__{size_name}__{name}.tif", {name: ratio}, grid, "float32", None, tags
             )
