@@ -14,7 +14,7 @@ empty cells around them (a plain mode would drop them).
 
 Colours (validated all-pairs for colour vision deficiency with the dataviz
 skill's validate_palette.js, 2026-12-18): one hue per type, settlement at
-full strength and vegetation as a light tint of the same hue; not RUI grey.
+full strength and vegetation as a light tint of the same hue.
 
 Writes docs/images/rui_types_london_essex.png.
 """
@@ -49,8 +49,8 @@ TYPES = {  # settlement code: (label, hue); vegetation code = code + 10
     2: ("Isolated interface", "#00b894"),
     3: ("Intermix", "#f2a600"),
     4: ("Classic interface", "#ec4647"),
-    5: ("Not RUI (small vegetation only)", "#8c8c8c"),
 }
+NOT_RUI_CODES = [5, 15]
 TINT = 0.5  # share of white mixed into the hue for vegetation cells
 LAND = "#f2f2f2"  # study area outside the RUI and its vegetation
 OUTSIDE = "#ffffff"
@@ -100,6 +100,10 @@ def read_panel(path, vegetation_path, area, bounds):
         if src.transform != rasterio.open(path).transform:
             raise ValueError("vegetation mask and RUI map must share the grid")
         vegetation = src.read(1, window=window)
+    # Not RUI (settlement 5, vegetation 15; decided 2026-12-18) is not shown:
+    # its settlement is drawn as land and its vegetation as other vegetation.
+    # The rasters keep the codes as a diagnostic of what the rules miss.
+    codes = np.where(np.isin(codes, NOT_RUI_CODES), 0, codes)
     display = block_mode_nonzero(codes, BLOCK, n_codes=15)
     # Blocks with no RUI code that are mostly vegetation.
     is_background = (display == 0) & (block_share(vegetation, BLOCK) >= 0.5)
@@ -118,11 +122,13 @@ def read_panel(path, vegetation_path, area, bounds):
 
 
 def colour_map():
-    """Colours for display codes 0-17: 0 land, 1-5 settlement, 11-15
-    vegetation in reach, 16 other vegetation, 17 outside the study area."""
+    """Colours for display codes 0-17: 0 land, 1-4 settlement, 11-14
+    vegetation in reach, 16 other vegetation, 17 outside the study area
+    (codes 5-10 and 15 do not occur)."""
     colours = [LAND] + [hue for _, hue in TYPES.values()]
-    colours += [LAND] * 5  # codes 6-10 unused
+    colours += [LAND] * 6  # codes 5-10
     colours += [tint(hue, TINT) for _, hue in TYPES.values()]
+    colours += [LAND]  # code 15
     colours += [BACKGROUND_VEGETATION, OUTSIDE]
     return ListedColormap(colours)
 
@@ -163,7 +169,7 @@ def main():
 
     # Legend fills column by column: settlement left, vegetation right.
     handles = [Patch(facecolor=hue, label=f"{label}: settlement") for label, hue in TYPES.values()]
-    handles.append(Patch(visible=False, label=" "))  # spacer: columns of 6
+    handles.append(Patch(visible=False, label=" "))  # spacer: columns of 5
     handles += [
         Patch(facecolor=tint(hue, TINT), label=f"{label}: vegetation")
         for label, hue in TYPES.values()

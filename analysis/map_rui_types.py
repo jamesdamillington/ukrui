@@ -30,6 +30,8 @@ provisional until the fire sweep.
 Writes <derived_dir>/<run>/exploration/rui_types__<composite>__d<reach>m__classic<S>ha.tif
 (codes: settlement 1 island, 2 isolated, 3 intermix, 4 classic, 5 not RUI;
 vegetation 11-15 likewise; 0 elsewhere) and <output_dir>/<run>/rui_types_area.csv.
+Not RUI (5, 15) is kept only as a diagnostic of what the four rules miss
+(2026-12-18): summaries, maps and the fire sweep treat it as outside the RUI.
 """
 
 import argparse
