@@ -364,7 +364,7 @@ def test_enclosure_step_writes_the_island_table(tmp_path, layers):
     n = int(ids.max())
     sides = perimeter_sides_by_id(ids, n, read_one(settlement)[1], read_one(paths["barrier"])[1])
     assert list(one.columns) == ["composite", "min_settlement_ha", "patch_id", "area_ha", "settlement_sides",
-                                 "minor_built_sides", "other_sides", "barrier_sides"]
+                                 "minor_built_sides", "other_sides", "barrier_sides", "road_vegetation_sides"]
     assert one["patch_id"].tolist() == list(range(1, n + 1))
     np.testing.assert_array_equal(one["settlement_sides"], sides["settlement"][1:])
     np.testing.assert_array_equal(one["barrier_sides"], sides["barrier"][1:])
@@ -390,14 +390,18 @@ def test_enclosure_step_counts_road_sides_by_what_lies_across(tmp_path, layers):
     # The barrier layer stands in for a road layer.
     table = tmp_path / "t.csv"
     enclosure_step(ids_path, settlement, paths["barrier"], "veg__s", tmp_path / "e.tif", TAGS,
-                   sides_output=table, road_paths=[paths["barrier"]], road_across_m=50)
+                   sides_output=table, road_paths=[paths["barrier"]], road_across_m=50,
+                   pairs_output=tmp_path / "pairs.csv", table_columns={"composite": "veg"})
     ids = read_one(ids_path)[1].astype(np.int32)
     barrier = read_one(paths["barrier"])[1]
     across_cells = int(50 // GRID.cell_size)
     expected = perimeter_sides_by_id(ids, int(ids.max()), read_one(settlement)[1], barrier,
                                      road_mask=barrier, road_across_cells=across_cells)
     got = pd.read_csv(table)
-    for name in ("settlement", "other", "barrier"):
+    pairs = pd.read_csv(tmp_path / "pairs.csv")
+    assert list(pairs.columns) == ["composite", "patch_id", "across_patch_id", "sides"]
+    assert pairs["sides"].sum() == got["road_vegetation_sides"].sum()
+    for name in ("settlement", "other", "barrier", "road_vegetation"):
         np.testing.assert_array_equal(got[f"{name}_sides"], expected[name][1:])
     enclosure = read_one(tmp_path / "e.tif")[1]
     np.testing.assert_allclose(enclosure[ids == 1][0], enclosure_from_sides(expected)[1])

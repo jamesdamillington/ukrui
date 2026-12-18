@@ -321,7 +321,8 @@ def test_perimeter_sides_add_up_to_the_perimeter_with_nodata_and_raster_edges():
     inside = (np.bincount(ids[:, 1:][(ids[:, 1:] > 0) & (ids[:, 1:] == ids[:, :-1])], minlength=n + 1)
               + np.bincount(ids[1:, :][(ids[1:, :] > 0) & (ids[1:, :] == ids[:-1, :])], minlength=n + 1))
     perimeter = 4 * cells - 2 * inside
-    total = sides["settlement"] + sides["minor_built"] + sides["other"] + sides["barrier"]
+    total = (sides["settlement"] + sides["minor_built"] + sides["other"] + sides["road_vegetation"]
+             + sides["barrier"])
     np.testing.assert_array_equal(total[1:], perimeter[1:])
 
 
@@ -420,3 +421,24 @@ def test_road_mask_must_share_the_grid():
     with pytest.raises(ValueError, match="road_mask"):
         perimeter_sides_by_id(ids, n, mask_of(classes, [20]), mask_of(classes, [14]),
                               road_mask=np.zeros((2, 2), np.uint8))
+
+
+def test_another_vegetation_patch_across_a_road_is_counted_with_its_id():
+    # Park A (4, west) and park B (4, east) either side of a road (15), each
+    # with town (20) to north and south.
+    classes = [
+        [20, 20, 20, 20, 20],
+        [4, 4, 15, 4, 4],
+        [20, 20, 20, 20, 20],
+    ]
+    settlement = mask_of(classes, [20])
+    barrier = mask_of(classes, [14])
+    road = mask_of(classes, [15])
+    ids, n = patch_ids(mask_of(classes, [4]))
+    sides, pairs = perimeter_sides_by_id(ids, n, settlement, barrier, road_mask=road, return_road_pairs=True)
+    a, b = ids[1, 0], ids[1, 4]
+    assert sides["road_vegetation"][a] == 1 and sides["road_vegetation"][b] == 1
+    assert sides["other"][a] == 0
+    assert sorted(map(tuple, pairs[["patch_id", "across_patch_id", "sides"]].to_numpy())) == sorted([(a, b, 1), (b, a, 1)])
+    # In the enclosure raster it counts as open land: 4 / (4 + 1).
+    assert enclosure_by_id(ids, n, settlement, barrier, road_mask=road)[a] == pytest.approx(0.8)

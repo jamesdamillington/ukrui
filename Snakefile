@@ -167,6 +167,9 @@ STACK = out(NB_DIR, "{file}", ".vrt")
 LABELS = out(NB_DIR, "vegetation_patch_labels", ".csv")
 # Island table: one row per composite, island settlement size and patch.
 PATCH_SIDES = out(NB_DIR, "vegetation_patch_sides", ".csv")
+# Sides looking across a major road onto another vegetation patch, by patch
+# pair: the island rule's second pass (ukrui.islands, decided 2026-12-18).
+ROAD_PAIRS = out(NB_DIR, "vegetation_patch_road_pairs", ".csv")
 COMPOSITION = out(Path(CFG["output_dir"]) / RUN, "zone_composition", ".csv")
 # Area of each vegetation patch within each zone, all composites (R joins it
 # to PATCH_SIDES to sum island area per zone for each candidate definition).
@@ -201,6 +204,7 @@ rule all:
         expand(STACK, file=STACKS),
         LABELS,
         PATCH_SIDES,
+        ROAD_PAIRS,
         COMPOSITION,
         PATCH_AREA,
 
@@ -519,6 +523,7 @@ rule enclosure:
         # Island table: area and perimeter sides of each patch (R applies the
         # island rules to it).
         sides=out(NB_DIR / "layers" / "vegetation_patch_sides", "{composite}__settlement_{min_ha}ha", ".csv"),
+        pairs=out(NB_DIR / "layers" / "vegetation_patch_road_pairs", "{composite}__settlement_{min_ha}ha", ".csv"),
     params:
         roads=lambda wc, input: (" ".join(f"--road '{path}'" for path in input.roads)
                                  + f" --road-across-m {NB['island_road_across_m']}") if input.roads else "",
@@ -529,7 +534,7 @@ rule enclosure:
     shell:
         "{STEP} enclosure --ids {input.ids:q} --settlement {input.settlement:q} --barrier {input.barrier:q} "
         "--built {input.built:q} {params.roads} --layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output.enclosure:q} "
-        "--sides-output {output.sides:q} --composite {wildcards.composite} --min-settlement-ha {wildcards.min_ha} "
+        "--sides-output {output.sides:q} --pairs-output {output.pairs:q} --composite {wildcards.composite} --min-settlement-ha {wildcards.min_ha} "
         "{TAG_ARGS}"
 
 
@@ -539,6 +544,18 @@ rule combine_patch_sides:
                composite=COMPOSITES, min_ha=ISLAND_SETTLEMENT_HA),
     output:
         PATCH_SIDES,
+    resources:
+        mem_mb=SMALL_MB,
+    shell:
+        "{STEP} concat-tables --tables {input:q} --output {output:q}"
+
+
+rule combine_road_pairs:
+    input:
+        expand(out(NB_DIR / "layers" / "vegetation_patch_road_pairs", "{composite}__settlement_{min_ha}ha", ".csv"),
+               composite=COMPOSITES, min_ha=ISLAND_SETTLEMENT_HA),
+    output:
+        ROAD_PAIRS,
     resources:
         mem_mb=SMALL_MB,
     shell:

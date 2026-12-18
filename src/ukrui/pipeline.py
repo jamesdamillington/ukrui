@@ -304,20 +304,26 @@ def enclosure_step(
     output: str | Path, tags: dict, sides_output: str | Path | None = None,
     table_columns: dict | None = None, built_path: str | Path | None = None,
     road_paths: list[str | Path] | None = None, road_across_m: float = 100,
+    pairs_output: str | Path | None = None,
 ) -> Path:
     """Enclosure of each vegetation patch by settlement of one minimum size.
 
     With sides_output, also writes the island table: one row per patch with
     patch_id, area_ha and its perimeter sides by what lies beyond them
-    (settlement_sides, minor_built_sides, other_sides, barrier_sides;
-    perimeter_sides_by_id()). With built_path (all built land), built land
+    (settlement_sides, minor_built_sides, other_sides, barrier_sides,
+    road_vegetation_sides; perimeter_sides_by_id()). With pairs_output,
+    also writes the road pair table: road_vegetation sides by the patch
+    seen across the road (patch_id, across_patch_id, sides), for the
+    island rule's second pass (ukrui.islands). With built_path (all built land), built land
     that is not settlement is counted as minor_built (still open land in
     enclosure). With road_paths (major-road layers: roads barrier_line and
     road), a side facing a road counts as what lies straight across it,
-    looking up to road_across_m (perimeter_sides_by_id()).
+    looking up to road_across_m (perimeter_sides_by_id()). Both tables are
     preceded by table_columns (e.g. composite and min_settlement_ha). The
     island rules (enclosure threshold, minimum settlement share of the
-    whole perimeter, max_island_ha) are applied to it in R."""
+    whole perimeter, max_island_ha, two passes) are applied to them by
+    ukrui.islands. The enclosure raster counts road_vegetation sides as
+    open land."""
     ids, n, ids_grid = _read_patch_ids(ids_path)
     settlement, settlement_grid = _read_layer(settlement_path)
     barrier, barrier_grid = _read_layer(barrier_path)
@@ -334,7 +340,8 @@ def enclosure_step(
             check_same_grid(grid, road_grid)
             road[values == 1] = 1
     across_cells = int(road_across_m // grid.cell_size)
-    sides = perimeter_sides_by_id(ids, n, settlement, barrier, built, road, across_cells)
+    sides, pairs = perimeter_sides_by_id(ids, n, settlement, barrier, built, road, across_cells,
+                                         return_road_pairs=True)
     enclosure = enclosure_from_sides(sides).astype(np.float32)[ids]
     path = write_bands(output, {layer: enclosure}, grid, "float32", None, tags=tags)
     if sides_output is not None:
@@ -347,6 +354,11 @@ def enclosure_step(
         sides_output = Path(sides_output)
         sides_output.parent.mkdir(parents=True, exist_ok=True)
         table.to_csv(sides_output, index=False)
+    if pairs_output is not None:
+        pairs = pd.DataFrame({**{name: value for name, value in (table_columns or {}).items()}, **pairs})
+        pairs_output = Path(pairs_output)
+        pairs_output.parent.mkdir(parents=True, exist_ok=True)
+        pairs.to_csv(pairs_output, index=False)
     return path
 
 

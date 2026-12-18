@@ -212,8 +212,11 @@ def enclosure_by_id(
           road_across_cells cells: settlement counts as settlement (a park
           beside a city dual carriageway is still enclosed); the same patch
           means the road runs through the patch, so the side is not
-          perimeter; water, NoData or the raster edge is barrier; anything
-          else (another vegetation patch, arable, other land), or still
+          perimeter; water, NoData or the raster edge is barrier; another
+          vegetation patch is road_vegetation, open land here and in the
+          enclosure raster, but enclosing in the island rule if that patch
+          is itself an island (two passes, analysis/map_rui_types.py;
+          decided 2026-12-18); anything else (arable, other land), or still
           road after road_across_cells, is other land (a strip between a
           town and its bypass is not enclosed). Without road_mask, road
           cells count by their own class (barrier lines as barrier,
@@ -254,10 +257,12 @@ def enclosure_by_id(
 
 def enclosure_from_sides(sides: dict[str, np.ndarray]) -> np.ndarray:
     """Enclosure by patch id from perimeter_sides_by_id() counts:
-    settlement / (settlement + minor_built + other), NaN for id 0 and for
-    patches with no counted side."""
+    settlement / (settlement + minor_built + other + road_vegetation), NaN
+    for id 0 and for patches with no counted side. Vegetation across a road
+    counts as open land here; the island rule may count it as enclosing."""
+    open_sides = sides["minor_built"] + sides["other"] + sides.get("road_vegetation", 0)
     with np.errstate(invalid="ignore", divide="ignore"):
-        enclosure = sides["settlement"] / (sides["settlement"] + sides["minor_built"] + sides["other"])
+        enclosure = sides["settlement"] / (sides["settlement"] + open_sides)
     enclosure[0] = np.nan
     return enclosure
 
@@ -265,8 +270,8 @@ def enclosure_from_sides(sides: dict[str, np.ndarray]) -> np.ndarray:
 def perimeter_sides_by_id(
     vegetation_ids: np.ndarray, n: int, settlement: np.ndarray, barrier_mask: np.ndarray,
     built_mask: np.ndarray | None = None, road_mask: np.ndarray | None = None,
-    road_across_cells: int = 4,
-) -> dict[str, np.ndarray]:
+    road_across_cells: int = 4, return_road_pairs: bool = False,
+) -> dict[str, np.ndarray] | tuple[dict[str, np.ndarray], pd.DataFrame]:
     """Perimeter sides of each vegetation patch by what lies beyond them,
     indexed by patch id, for the island rules (applied in R and in
     analysis/map_rui_types.py from these counts):
@@ -275,7 +280,10 @@ def perimeter_sides_by_id(
           (with built_mask: built patches below the minimum settlement
           size); always 0 without built_mask;
         - other: any other valid, non-barrier cell outside the patch, or
-          one straight across a road (see enclosure_by_id());
+          one straight across a road that is not vegetation (see
+          enclosure_by_id());
+        - road_vegetation: a cell of another vegetation patch straight
+          across a road;
         - barrier: a barrier cell (rivers, rock), a NoData cell or the
           raster edge, directly or straight across a road.
     Sides on a road that runs through the patch itself are not counted.
@@ -289,8 +297,12 @@ def perimeter_sides_by_id(
     the grids differ or vegetation overlaps settlement or barrier.
 
     Returns:
-        {"settlement", "minor_built", "other", "barrier"}: int64 arrays of
-        length n + 1; element 0 (not a patch) is meaningless.
+        {"settlement", "minor_built", "other", "road_vegetation", "barrier"}:
+        int64 arrays of length n + 1; element 0 (not a patch) is
+        meaningless. With return_road_pairs, also a table of the
+        road_vegetation sides by the patch seen across the road
+        (patch_id, across_patch_id, sides), for the island rule's second
+        pass.
     """
     if not (vegetation_ids.shape == settlement.shape == barrier_mask.shape):
         raise ValueError("vegetation_ids, settlement and barrier_mask must share the same grid.")
@@ -324,7 +336,7 @@ def perimeter_sides_by_id(
 
     names = ("settlement", "minor_built", "other", "barrier")
     beyond_masks = (is_settlement, is_minor_built, is_other, is_barrier)
-    counts = {name: np.zeros(n + 1, dtype=np.int64) for name in names}
+    counts = {name: np.zeros(n + 1, dtype=np.int64) for name in (*names, "road_vegetation")}
     for cell, neighbour in _ROOK_PAIRS:
         ids = vegetation_ids[cell]
         for name, beyond in zip(names, beyond_masks):
@@ -332,20 +344,23 @@ def perimeter_sides_by_id(
     # Sides on the raster edge, beyond the buffered clip: like NoData.
     for edge in (vegetation_ids[0, :], vegetation_ids[-1, :], vegetation_ids[:, 0], vegetation_ids[:, -1]):
         counts["barrier"] += np.bincount(edge, minlength=n + 1)
+    pairs = pd.DataFrame({"patch_id": [], "across_patch_id": [], "sides": []}, dtype=np.int64)
     if is_road.any():
-        _add_road_sides(counts, vegetation_ids, is_road, is_settlement, is_barrier, road_across_cells)
-    return counts
+        pairs = _add_road_sides(counts, vegetation_ids, is_road, is_settlement, is_barrier, road_across_cells)
+    return (counts, pairs) if return_road_pairs else counts
 
 
 def _add_road_sides(
     counts: dict[str, np.ndarray], vegetation_ids: np.ndarray, is_road: np.ndarray,
     is_settlement: np.ndarray, is_barrier: np.ndarray, road_across_cells: int,
-) -> None:
+) -> pd.DataFrame:
     """Add each vegetation side that faces a road cell to counts, by the
-    first non-road cell straight across the road (enclosure_by_id())."""
+    first non-road cell straight across the road (enclosure_by_id()), and
+    return the road_vegetation sides by patch pair."""
     n_rows, n_cols = vegetation_ids.shape
     padded_road = np.pad(is_road, 1)
     n = len(counts["settlement"]) - 1
+    pair_parts = []
     for d_row, d_col in _ROOK_STEPS:
         # Vegetation cells whose neighbour in this direction is road: few,
         # so the walk across works on their indices only.
@@ -353,6 +368,7 @@ def _add_road_sides(
         rows, cols = np.nonzero(faces_road)
         patch = vegetation_ids[rows, cols]
         side = np.full(len(rows), "other", dtype=object)
+        across = np.zeros(len(rows), dtype=np.int64)  # patch seen across the road
         open_ = np.ones(len(rows), dtype=bool)  # still on road, unresolved
         for step in range(2, road_across_cells + 2):
             r, c = rows + step * d_row, cols + step * d_col
@@ -368,12 +384,20 @@ def _add_road_sides(
             kind = np.full(len(at), "other", dtype=object)
             kind[is_barrier[rr, cc]] = "barrier"
             kind[is_settlement[rr, cc]] = "settlement"
-            # The road runs through this patch: not a perimeter side.
+            # Another vegetation patch across the road (judged by the island
+            # rule); the road runs through this patch: not a perimeter side.
+            kind[beyond_ids > 0] = "road_vegetation"
             kind[beyond_ids == patch[at]] = "inside"
             side[done] = kind[~still_road]
+            across[done] = beyond_ids[~still_road]
             open_[done] = False
-        for name in ("settlement", "other", "barrier"):
+        for name in ("settlement", "other", "barrier", "road_vegetation"):
             counts[name] += np.bincount(patch[side == name], minlength=n + 1)
+        seen = side == "road_vegetation"
+        pair_parts.append(pd.DataFrame({"patch_id": patch[seen], "across_patch_id": across[seen]}))
+    pairs = pd.concat(pair_parts, ignore_index=True)
+    return (pairs.groupby(["patch_id", "across_patch_id"]).size().rename("sides").reset_index()
+            .astype(np.int64))
 
 
 def vegetation_enclosure(

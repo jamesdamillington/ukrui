@@ -12,7 +12,8 @@ vegetation gets the first type it passes:
     island    within d of a vegetation patch that is an interface island
               (enclosure by settlements of at least 5 ha >= ENCLOSURE_MIN,
               settlement share of all its sides >= FLOOR_MIN, area at most
-              max_island_ha);
+              max_island_ha; patches joined across major roads are also
+              tested as one group: ukrui.islands);
     isolated  default isolated rule (src/ukrui/isolated.py);
     intermix  default intermix rule (src/ukrui/intermix.py);
     intermix  also any smaller settlement than CLASSIC_MIN_SETTLEMENT_HA
@@ -47,6 +48,7 @@ from ukrui.classic import large_patch_layer_name
 from ukrui.config import load_run_config
 from ukrui.distances import surface_distance
 from ukrui.intermix import label_vegetation
+from ukrui.islands import island_patch_ids
 from ukrui.io import copy_style, read_bands, write_bands
 from ukrui.outputs import git_commit, provenance_tags
 from ukrui.patches import patch_area, patch_ids
@@ -60,25 +62,6 @@ CLASSIC_PATCH_HA = 50  # smallest of large_patch_ha; any patch is code 5
 CLASSIC_MIN_SETTLEMENT_HA = [20, 50, 100]
 TYPES = ["island", "isolated", "intermix", "classic", "not_rui"]
 VEGETATION_OFFSET = 10  # vegetation codes = settlement codes + 10
-
-
-def island_patch_ids(sides: pd.DataFrame, composite: str, settlement_ha: float, max_ha: float) -> np.ndarray:
-    """Ids of vegetation patches that are interface islands (wiki: RUI
-    definition, enclosure and island floor)."""
-    p = sides[(sides.composite == composite) & (sides.min_settlement_ha == settlement_ha)]
-    s, o, b = p.settlement_sides, p.other_sides, p.barrier_sides
-    # Sides on built land that is not settlement count as open land, in
-    # enclosure and the floor (leaving them out of enclosure was tried and
-    # reverted on 2026-12-18).
-    m = p.minor_built_sides if "minor_built_sides" in p else 0
-    # Road sides are already counted as what lies across the road (enclosure
-    # step, 2026-12-18).
-    counted = s + o + m
-    # Patches bordered only by barrier/NoData have no enclosure (NaN): not islands.
-    enclosure = s / counted.where(counted > 0)
-    floor = s / (s + o + b + m).where(s + o + b + m > 0)
-    keep = (enclosure >= ENCLOSURE_MIN) & (floor >= FLOOR_MIN) & (p.area_ha <= max_ha)
-    return p.patch_id[keep].to_numpy()
 
 
 def main():
@@ -105,6 +88,10 @@ def main():
     settlement_area = patch_area(built_ids, n_built, cell_ha)
     del built, built_ids
     sides = pd.read_csv(layers / "vegetation_patch_sides.csv")
+    # Sides looking across a major road onto another patch (groups across
+    # roads, ukrui.islands, 2026-12-18); older runs have no such table.
+    pairs_path = layers / "vegetation_patch_road_pairs.csv"
+    road_pairs = pd.read_csv(pairs_path) if pairs_path.exists() else None
     island_settlement_ha = nb["island_min_settlement_ha"][0]
     radius = f"r{nb['intermix']['default']['radius_m']:g}m"
 
@@ -124,7 +111,8 @@ def main():
         # Island vegetation, and surface distance from it.
         ids = layer("patch_ids_vegetation", composite)
         ids = np.nan_to_num(ids, nan=0).astype(np.int64) if ids.dtype.kind == "f" else ids.astype(np.int64)
-        is_island = np.isin(ids, island_patch_ids(sides, composite, island_settlement_ha, max(nb["max_island_ha"])))
+        is_island = np.isin(ids, island_patch_ids(sides, road_pairs, composite, island_settlement_ha,
+                                                    ENCLOSURE_MIN, FLOOR_MIN, max(nb["max_island_ha"])))
         target = is_island.astype(np.uint8)
         target[vegetation == MASK_NODATA] = MASK_NODATA
         island_distance = surface_distance(target, barrier, cell, REACH_M, **options)

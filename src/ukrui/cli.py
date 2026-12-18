@@ -163,6 +163,8 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--road-across-m", type=float, default=100,
                      help="with --road: how far across a road to look, in metres")
     sub.add_argument("--sides-output", type=Path, help="island table: area and perimeter sides of each patch (CSV)")
+    sub.add_argument("--pairs-output", type=Path,
+                     help="road pair table: sides looking across a road onto another patch (CSV)")
     sub.add_argument("--composite", help="composite column of the island table")
     sub.add_argument("--min-settlement-ha", type=float, help="min_settlement_ha column of the island table")
 
@@ -245,7 +247,7 @@ def main(argv: list[str] | None = None) -> Path:
         return pipeline.enclosure_step(args.ids, args.settlement, args.barrier, args.layer, args.output, tags,
                                        sides_output=args.sides_output, table_columns=columns,
                                        built_path=args.built, road_paths=args.road,
-                                       road_across_m=args.road_across_m)
+                                       road_across_m=args.road_across_m, pairs_output=args.pairs_output)
     if args.step == "patch-areas":
         return pipeline.patch_areas_step(args.ids, args.zones, args.id_field, args.composite, args.output)
     if args.step == "concat-tables":
