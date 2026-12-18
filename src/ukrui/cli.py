@@ -94,6 +94,16 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--block-barrier-corners", action=argparse.BooleanOptionalAction, required=True)
     sub.add_argument("--layer", required=True)
 
+    sub = step("large-patch-distance", "surface-spread distance to vegetation patches of at least --min-ha")
+    sub.add_argument("--vegetation", type=Path, required=True)
+    sub.add_argument("--patch-area", type=Path, required=True)
+    sub.add_argument("--barrier", type=Path, required=True)
+    sub.add_argument("--min-ha", type=float, required=True)
+    sub.add_argument("--max-distance-m", type=float, required=True)
+    sub.add_argument("--nodata-barrier", action=argparse.BooleanOptionalAction, required=True)
+    sub.add_argument("--block-barrier-corners", action=argparse.BooleanOptionalAction, required=True)
+    sub.add_argument("--layer", required=True)
+
     sub = step("straight-distance", "straight-line distance to one mask")
     sub.add_argument("--target", type=Path, required=True)
     sub.add_argument("--layer", required=True)
@@ -199,6 +209,11 @@ def main(argv: list[str] | None = None) -> Path:
         return pipeline.surface_distance_step(args.target, args.barrier, args.max_distance_m, args.layer,
                                               args.output, tags, nodata_barrier=args.nodata_barrier,
                                               block_corners=args.block_barrier_corners)
+    if args.step == "large-patch-distance":
+        return pipeline.large_patch_distance_step(args.vegetation, args.patch_area, args.barrier, args.min_ha,
+                                                  args.max_distance_m, args.layer, args.output, tags,
+                                                  nodata_barrier=args.nodata_barrier,
+                                                  block_corners=args.block_barrier_corners)
     if args.step == "straight-distance":
         return pipeline.straight_distance_step(args.target, args.layer, args.output, tags)
     if args.step == "focal-share":

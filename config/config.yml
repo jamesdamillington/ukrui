@@ -339,9 +339,13 @@ neighbourhood:
   # to report vegetation area in large patches. Never used to drop vegetation.
   # Schug et al. use 5 km2 = 500 ha (US-derived). Was large_patch_km2
   # [0.5, 1.0, 5.0] until 2026-12-08 (same values). Also the minimum patch
-  # size for classic interface; 5 and 10 ha added 2026-12-16 to test smaller
-  # patches (Dagenham's was about 125 ha under veg_all).
-  large_patch_ha: [5, 10, 50, 100, 500]
+  # size for classic interface, which is also tested with no minimum (any
+  # patch, from surface_distance_vegetation; Pereira et al. 2018). 5 and 10 ha
+  # were added 2026-12-16 and dropped 2026-12-18: not a "large" patch, and the
+  # no-minimum case covers small green spaces. Dagenham's patch was about
+  # 125 ha under veg_all. Each value adds one surface distance layer per
+  # composite (classic interface), capped at the largest reach_distance_m.
+  large_patch_ha: [50, 100, 500]
   # Isolated interface (definition in src/ukrui/isolated.py), applied before
   # intermix: small settlements far from any town, by straight-line distance.
   # Decided 2026-12-16 from maps of England.

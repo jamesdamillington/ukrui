@@ -42,6 +42,7 @@ from ukrui.config import LCM_CLASS_CODES, expand_composite_groups, load_run_conf
 from ukrui.outputs import git_commit, output_file
 from ukrui.focal import focal_radius_name
 from ukrui.patches import settlement_layer_name
+from ukrui.classic import large_patch_layer_name
 import json
 
 from ukrui.resources import clip_cells, composition_mem_mb, focal_mem_mb, layer_mem_mb, roads_mem_mb, study_area_mem_mb
@@ -85,6 +86,10 @@ COMPOSITES = list(SETS["vegetation"])
 EMBER_SETS = list(SETS["ember"])
 MIN_SETTLEMENT_HA = NB["min_settlement_ha"]
 ISLAND_SETTLEMENT_HA = NB["island_min_settlement_ha"]
+# Minimum vegetation patch sizes for classic interface, and the cap on their
+# distance layers: the largest reach d, as they are only compared with d.
+LARGE_PATCH_HA = NB["large_patch_ha"]
+LARGE_PATCH_CAP_M = max(NB["reach_distance_m"])
 if not set(ISLAND_SETTLEMENT_HA) <= set(MIN_SETTLEMENT_HA):
     raise ValueError("island_min_settlement_ha must be a subset of min_settlement_ha.")
 
@@ -128,6 +133,9 @@ STACKS = {
     # (relabel_built) and barrier road lines (barrier).
     **({"roads": ROAD_BANDS} if ROAD_BANDS else {}),
     "surface_distance_vegetation": COMPOSITES,
+    # Surface distance to vegetation in patches of at least L ha (classic
+    # interface): one layer per composite and L, capped at the largest d.
+    "surface_distance_large_patch": [f"{c}__{large_patch_layer_name(ha)}" for c in COMPOSITES for ha in LARGE_PATCH_HA],
     "straight_distance_ember": EMBER_SETS,
     # Surface distance from settlement, read at vegetation cells (vegetation
     # within d of settlement). One layer per settlement size, not per
@@ -321,6 +329,28 @@ rule surface_distance:
         "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
         "--max-distance-m {params.max_distance_m} {params.nodata_barrier} {params.block_corners} "
         "--layer {wildcards.composite} --output {output:q} {TAG_ARGS}"
+
+
+rule surface_distance_large_patch:
+    input:
+        vegetation=layer("masks_vegetation", "{composite}"),
+        area=layer("patch_area_vegetation", "{composite}"),
+        barrier=layer("masks_base", "barrier"),
+    output:
+        layer("surface_distance_large_patch", "{composite}__patch_{min_ha}ha"),
+    params:
+        max_distance_m=LARGE_PATCH_CAP_M,
+        nodata_barrier="--nodata-barrier" if NB["nodata_barrier"] else "--no-nodata-barrier",
+        block_corners="--block-barrier-corners" if NB["block_barrier_corners"] else "--no-block-barrier-corners",
+    resources:
+        mem_mb=LAYER_MB,
+    benchmark:
+        benchmark("surface_distance_large_patch", "{composite}__{min_ha}ha")
+    shell:
+        "{STEP} large-patch-distance --vegetation {input.vegetation:q} --patch-area {input.area:q} "
+        "--barrier {input.barrier:q} --min-ha {wildcards.min_ha} --max-distance-m {params.max_distance_m} "
+        "{params.nodata_barrier} {params.block_corners} --layer {wildcards.composite}__patch_{wildcards.min_ha}ha "
+        "--output {output:q} {TAG_ARGS}"
 
 
 rule surface_distance_settlement:

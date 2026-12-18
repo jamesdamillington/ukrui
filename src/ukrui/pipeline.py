@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from ukrui import MASK_NODATA
+from ukrui.classic import large_patch_mask
 from ukrui.clip import LCM_BAND_NAMES, buffer_study_area, clip_raster, select_zones, study_area
 from ukrui.distances import straight_distance, surface_distance
 from ukrui.edges import urban_edge
@@ -158,6 +159,24 @@ def surface_distance_step(
     target, target_grid = _read_layer(target_path)
     barrier, barrier_grid = _read_layer(barrier_path)
     grid = check_same_grid(target_grid, barrier_grid)
+    distance = surface_distance(target, barrier, grid.cell_size, max_distance_m, nodata_barrier, block_corners)
+    return write_bands(output, {layer: distance}, grid, "float32", None, tags=tags)
+
+
+def large_patch_distance_step(
+    vegetation_path: str | Path, area_path: str | Path, barrier_path: str | Path, min_ha: float,
+    max_distance_m: float, layer: str, output: str | Path, tags: dict, nodata_barrier: bool = True,
+    block_corners: bool = True,
+) -> Path:
+    """Surface distance to vegetation in patches of at least min_ha, for the
+    classic interface test (src/ukrui/classic.py). Same path search as
+    surface_distance_step(); max_distance_m is the largest reach d, since
+    these distances are only compared with d."""
+    vegetation, vegetation_grid = _read_layer(vegetation_path)
+    area, area_grid = _read_layer(area_path)
+    barrier, barrier_grid = _read_layer(barrier_path)
+    grid = check_same_grid(check_same_grid(vegetation_grid, area_grid), barrier_grid)
+    target = large_patch_mask(vegetation, area, min_ha)
     distance = surface_distance(target, barrier, grid.cell_size, max_distance_m, nodata_barrier, block_corners)
     return write_bands(output, {layer: distance}, grid, "float32", None, tags=tags)
 

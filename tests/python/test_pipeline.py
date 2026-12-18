@@ -86,7 +86,7 @@ from ukrui.distances import straight_distance, surface_distance
 from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
 from ukrui.pipeline import (
     combine_labels_step, enclosure_step, labels_step, settlement_step, straight_distance_step,
-    surface_distance_step, vegetation_patches_step,
+    surface_distance_step, vegetation_patches_step, large_patch_distance_step,
 )
 
 
@@ -109,6 +109,29 @@ def read_one(path):
     bands, grid = read_bands(path)
     (name, array), = bands.items()
     return name, array, grid
+
+
+def test_large_patch_distance_step_measures_to_large_patches_only(tmp_path):
+    # Settlement-side cell at column 0, a one-cell patch at column 1, a
+    # 50 ha patch from column 4: distance to it is 100 m, not 25 m.
+    grid = Grid(6, 2, Affine(25, 0, 0, 0, -25, 50), CRS.from_epsg(27700))
+    shape = (grid.height, grid.width)
+    vegetation = np.zeros(shape, np.uint8)
+    vegetation[:, 1] = 1
+    vegetation[:, 4:] = 1
+    area = np.full(shape, np.nan, np.float32)
+    area[:, 1] = 0.0625
+    area[:, 4:] = 50
+    paths = {}
+    for name, array, dtype, nodata in [("veg", vegetation, "uint8", 255), ("area", area, "float32", None),
+                                       ("barrier", np.zeros(shape, np.uint8), "uint8", 255)]:
+        paths[name] = write_bands(tmp_path / f"{name}.tif", {name: array}, grid, dtype, nodata, tags=TAGS)
+    output = large_patch_distance_step(paths["veg"], paths["area"], paths["barrier"], 50, 500,
+                                       "veg__patch_50ha", tmp_path / "d.tif", TAGS)
+    name, array, _ = read_one(output)
+    assert name == "veg__patch_50ha"
+    assert array[0, 0] == 100
+    assert array[0, 4] == 0
 
 
 def test_distance_steps_equal_the_direct_calls(tmp_path, layers):
