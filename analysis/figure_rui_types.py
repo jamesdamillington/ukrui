@@ -47,8 +47,15 @@ TYPES = {  # settlement code: (label, hue); vegetation code = code + 10
     5: ("Not RUI (small vegetation only)", "#8c8c8c"),
 }
 TINT = 0.5  # share of white mixed into the hue for vegetation cells
-LAND = "#f2f2f2"  # study area outside the RUI
+LAND = "#f2f2f2"  # study area outside the RUI and its vegetation
 OUTSIDE = "#ffffff"
+# Vegetation of the panel's composite beyond reach of settlement. Shown so
+# that the narrow fringes of most types are seen against the vegetation
+# behind them (island patches are labelled whole, so without it islands
+# look like most of the vegetation). Muted and darker than the tints: a
+# light green is too close to the isolated tint (validate_palette.js).
+BACKGROUND_VEGETATION = "#8fa07a"
+BACKGROUND_CODE, OUTSIDE_CODE = 16, 17
 
 
 def tint(hex_colour, share_white):
@@ -70,13 +77,28 @@ def block_mode_nonzero(codes, block, n_codes):
     return np.where(counts.max(axis=0) > 0, counts.argmax(axis=0) + 1, 0)
 
 
-def read_panel(path, area):
-    """Read the map over the area's bounds, aggregate it and mask outside."""
+def block_share(mask, block):
+    """Share of cells equal to 1 in each block x block window."""
+    rows, cols = (mask.shape[0] // block) * block, (mask.shape[1] // block) * block
+    windows = mask[:rows, :cols].reshape(rows // block, block, cols // block, block)
+    return (windows == 1).mean(axis=(1, 3))
+
+
+def read_panel(path, vegetation_path, area):
+    """Read the map over the area's bounds, aggregate it, add background
+    vegetation where no RUI code applies, and mask outside the area."""
     with rasterio.open(path) as src:
         window = from_bounds(*area.total_bounds, transform=src.transform).round_offsets().round_lengths()
         codes = src.read(1, window=window)
         transform = src.window_transform(window)
+    with rasterio.open(vegetation_path) as src:
+        if src.transform != rasterio.open(path).transform:
+            raise ValueError("vegetation mask and RUI map must share the grid")
+        vegetation = src.read(1, window=window)
     display = block_mode_nonzero(codes, BLOCK, n_codes=15)
+    # Blocks with no RUI code that are mostly vegetation.
+    is_background = (display == 0) & (block_share(vegetation, BLOCK) >= 0.5)
+    display = np.where(is_background, BACKGROUND_CODE, display)
     display_transform = transform * transform.scale(BLOCK, BLOCK)
     outside = geometry_mask(
         area.geometry, out_shape=display.shape, transform=display_transform
@@ -91,12 +113,12 @@ def read_panel(path, area):
 
 
 def colour_map():
-    """Colours for display codes 0-16: 0 land, 1-5 settlement, 11-15
-    vegetation, 16 outside the study area."""
+    """Colours for display codes 0-17: 0 land, 1-5 settlement, 11-15
+    vegetation in reach, 16 other vegetation, 17 outside the study area."""
     colours = [LAND] + [hue for _, hue in TYPES.values()]
     colours += [LAND] * 5  # codes 6-10 unused
     colours += [tint(hue, TINT) for _, hue in TYPES.values()]
-    colours += [OUTSIDE]
+    colours += [BACKGROUND_VEGETATION, OUTSIDE]
     return ListedColormap(colours)
 
 
@@ -106,6 +128,7 @@ def main():
     args = parser.parse_args()
     cfg = load_run_config(run=args.run)
     exploration = Path(cfg["derived_dir"]) / args.run / "exploration"
+    vegetation_dir = Path(cfg["derived_dir"]) / args.run / "neighbourhood" / "layers" / "masks_vegetation"
 
     frs = gpd.read_file(FRS_FILE)
     area = frs[frs["FRA22NM"].isin(FRS_NAMES)]
@@ -113,10 +136,10 @@ def main():
     fig, axes = plt.subplots(2, 1, figsize=(8, 11.5), layout="constrained")
     for ax, (composite, title) in zip(axes, COMPOSITES.items()):
         path = exploration / f"rui_types__{composite}__d100m__classic50ha.tif"
-        display, outside, extent = read_panel(path, area)
-        display = np.where(outside, 16, display)
+        display, outside, extent = read_panel(path, vegetation_dir / f"{composite}.tif", area)
+        display = np.where(outside, OUTSIDE_CODE, display)
         ax.imshow(
-            display, cmap=colour_map(), vmin=-0.5, vmax=16.5,
+            display, cmap=colour_map(), vmin=-0.5, vmax=OUTSIDE_CODE + 0.5,
             extent=extent, interpolation="nearest",
         )
         # Outline of the two areas together, simplified: the full-resolution
@@ -129,10 +152,12 @@ def main():
 
     # Legend fills column by column: settlement left, vegetation right.
     handles = [Patch(facecolor=hue, label=f"{label}: settlement") for label, hue in TYPES.values()]
+    handles.append(Patch(visible=False, label=" "))  # spacer: columns of 6
     handles += [
         Patch(facecolor=tint(hue, TINT), label=f"{label}: vegetation")
         for label, hue in TYPES.values()
     ]
+    handles.append(Patch(facecolor=BACKGROUND_VEGETATION, label="Other vegetation (panel's composite)"))
     fig.legend(
         handles=handles, loc="outside lower center", ncol=2, frameon=False, fontsize=8.5
     )

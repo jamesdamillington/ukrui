@@ -44,7 +44,9 @@ testing against fires. Settlement cells (built patches of at least 0.4
 ha) within 100 m surface reach of vegetation take the first type they
 pass, in the order interface island, isolated interface, intermix,
 classic interface. Vegetation within reach takes the type of the nearest
-settlement. The top panel counts improved grassland but not arable land
+settlement, and every cell of an interface island (a vegetation patch
+enclosed by settlement) is island; other vegetation is shown in green.
+The top panel counts improved grassland but not arable land
 as vegetation; the bottom panel counts arable too. With arable included,
 much of rural Essex becomes intermix, and London's parks and green spaces
 are interface islands under both. The rules and their parameters are set

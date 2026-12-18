@@ -17,7 +17,7 @@ A record of methods decisions and open questions for a solo research project on 
 
 - **Sub-type rules in progress.** `veg_no_arable` replaced `veg_improved_arable` and both London SE and England were rerun. A default intermix rule is set from London SE maps (500 m window, 60% vegetation, edge ratio 2), with vegetation taking the sub-type of the nearest settlement; the isolated rule is set from maps of England (under 20 ha, over 5 km from a town of 200 ha). Intermix is now mapped for all of England and stands as provisional, with airfields a known error. Next is the classic interface rule and its LSOA table.
 - **Raster stage in Python.** The raster stage runs in Python (`src/ukrui`, run by Snakemake) and replaced the R pipeline on 2026-12-14, after reproducing its outputs except where R's straight distances overestimate. R's `_targets.R` reads the Python outputs for the analysis still to come. There are 217 Python tests (2026-12-16), plus R tests.
-- **Neighbourhood layers complete.** All the planned neighbourhood layers are built for London SE (Phase 1) and England:
+- **Neighbourhood layers complete.** All the planned neighbourhood layers are built for London SE (the first test area) and England:
   - the 5 km buffered clip, zone composition and masks;
   - surface-spread distances to vegetation and from settlement, and straight-line distances to ember sources;
   - settlement masks at 0.4, 1, 5 and 25 ha;
@@ -32,6 +32,8 @@ A record of methods decisions and open questions for a solo research project on 
 
 ## Recent decisions
 
+- 2026-12-18: Phase 1 covers all of England, with London SE as its first test area; Phase 2 is a later project, also for England ([Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"))
+- 2026-12-18: uniform zones (grid cells or hexagons) are compared with LSOAs within Phase 1 ([Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"))
 - 2026-12-16: improved grassland stays in the vegetation definition and arable is tested separately from it, because WUI studies generally do not count arable as fuel ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-16: sub-types are assigned to paired settlement and vegetation layers, each test stored separately and labelled in the order island, isolated, intermix, classic ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-15: A-road dual carriageways follow the motorway rules; road cells surrounded by settlement stay settlement; major roads are barriers within settlements too. Open: road and rail corridors as a possible intermix sub-type or fifth RUI type ([Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"))
@@ -45,7 +47,7 @@ A record of methods decisions and open questions for a solo research project on 
 - 2026-12-14: the clip keeps every cell the buffer touches, as R did ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")); rasters, study areas and zones must be in metric CRSs ([Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"))
 - 2026-12-13: zones use full-resolution (BFC) LSOA 2021 boundaries ([Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"))
 - 2026-12-13: interface islands use enclosure by 5 ha settlements, swept at 0.7, 0.75 and 0.8; vegetation wedges connected to the countryside are intermix ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-13: Phase 1 extent is Greater London plus the bordering fire and rescue service areas, clipped with a 5 km polygon buffer ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-13: the first test area (London SE, then called the Phase 1 extent) is Greater London plus the bordering fire and rescue service areas, clipped with a 5 km polygon buffer ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 
 All [decisions](Decisions.md "id=01M8REABK3JVV79NDN2HS4V1FQ").
 

@@ -19,10 +19,10 @@ Revised on 2026-12-18 from the 2026-11-30 draft: RQ1 now asks how well existing 
 
 ## Phases
 
-[Zones are LSOA 2021 (England); Phase 1 covers Greater London and surrounding counties, Phase 2 all of England.]{decided by="James Millington" on=2026-12-01}
+[Zones are LSOA 2021 (England). Phase 1 covers all of England, with Greater London and the six bordering fire and rescue service areas (London SE) as a first test area; Phase 2 is a later project, also for England.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-18 over="Phase 1 London and surrounding counties, Phase 2 England"} This corrects the 2026-12-01 wording, which had Phase 1 as London and the surrounding counties only.
 
-- **Phase 1:** Greater London and surrounding counties, LCM 2022 throughout, LSOA 2021 zones. The surrounding area is the fire and rescue service areas bordering London (decided 2026-12-13, see [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")).
-- **Phase 2:** England, year-matched LCM (2007, 2015, 2019, 2022), possibly other zonings.
+- **Phase 1:** England, LCM 2022 throughout, LSOA 2021 zones; London SE used first to develop and check rules (extent decided 2026-12-13, see [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ")). Uniform zones (grid cells or hexagons) are compared with LSOAs within Phase 1 (see [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9")).
+- **Phase 2 (later project):** England, year-matched LCM (2007, 2015, 2019, 2022), possibly other zonings.
 
 ## Approach
 
