@@ -1,13 +1,14 @@
-"""README figure: RUI types for London and Essex under two vegetation composites.
+"""README figure: RUI types for north and east London and south Essex under
+two vegetation composites.
 
 Reads the exploratory four-type maps written by analysis/map_rui_types.py
 (rui_types__<composite>__d100m__classic50ha.tif) and draws one panel per
-composite, clipped to the London and Essex fire and rescue service areas.
+composite, over north and east London and south Essex (BOUNDS).
 Run from the project root:
 
     python analysis/figure_rui_types.py [--run london_se_rui_2022]
 
-The 25 m maps are aggregated to 100 m blocks for display: each block shows
+The 25 m maps are aggregated to 50 m blocks for display: each block shows
 its most common non-zero code, so thin settlement edges are not lost to the
 empty cells around them (a plain mode would drop them).
 
@@ -29,6 +30,7 @@ from matplotlib.colors import ListedColormap, to_rgb
 from matplotlib.patches import Patch
 from rasterio.features import geometry_mask
 from rasterio.windows import from_bounds
+from shapely.geometry import box
 
 from ukrui.config import load_run_config
 
@@ -37,8 +39,11 @@ COMPOSITES = {
     "veg_all": "All vegetation, incl. arable (veg_all)",
 }
 FRS_FILE = Path("data/Boundaries/FRS/FRA_DEC_2022_England_BFC.shp")
-FRS_NAMES = ["London Fire and Emergency Planning Authority", "Essex"]
-BLOCK = 4  # 4 x 25 m = 100 m display cells
+# North and east London and south Essex (BNG metres: xmin, ymin, xmax, ymax),
+# matched by eye to a 1:400,000 QGIS view (2026-12-18). Land outside the
+# fire and rescue service areas (sea, estuary) is left white.
+BOUNDS = (512_000, 174_000, 607_000, 232_000)
+BLOCK = 2  # 2 x 25 m = 50 m display cells
 TYPES = {  # settlement code: (label, hue); vegetation code = code + 10
     1: ("Interface island", "#6a4ce2"),
     2: ("Isolated interface", "#00b894"),
@@ -84,11 +89,11 @@ def block_share(mask, block):
     return (windows == 1).mean(axis=(1, 3))
 
 
-def read_panel(path, vegetation_path, area):
-    """Read the map over the area's bounds, aggregate it, add background
+def read_panel(path, vegetation_path, area, bounds):
+    """Read the map over the bounds, aggregate it, add background
     vegetation where no RUI code applies, and mask outside the area."""
     with rasterio.open(path) as src:
-        window = from_bounds(*area.total_bounds, transform=src.transform).round_offsets().round_lengths()
+        window = from_bounds(*bounds, transform=src.transform).round_offsets().round_lengths()
         codes = src.read(1, window=window)
         transform = src.window_transform(window)
     with rasterio.open(vegetation_path) as src:
@@ -131,22 +136,28 @@ def main():
     vegetation_dir = Path(cfg["derived_dir"]) / args.run / "neighbourhood" / "layers" / "masks_vegetation"
 
     frs = gpd.read_file(FRS_FILE)
-    area = frs[frs["FRA22NM"].isin(FRS_NAMES)]
+    area = frs.clip(box(*BOUNDS))
 
-    fig, axes = plt.subplots(2, 1, figsize=(8, 11.5), layout="constrained")
+    fig, axes = plt.subplots(2, 1, figsize=(8, 12), layout="constrained")
     for ax, (composite, title) in zip(axes, COMPOSITES.items()):
         path = exploration / f"rui_types__{composite}__d100m__classic50ha.tif"
-        display, outside, extent = read_panel(path, vegetation_dir / f"{composite}.tif", area)
+        display, outside, extent = read_panel(path, vegetation_dir / f"{composite}.tif", area, BOUNDS)
         display = np.where(outside, OUTSIDE_CODE, display)
         ax.imshow(
             display, cmap=colour_map(), vmin=-0.5, vmax=OUTSIDE_CODE + 0.5,
             extent=extent, interpolation="nearest",
         )
-        # Outline of the two areas together, simplified: the full-resolution
+        # Fire and rescue service boundaries, simplified: the full-resolution
         # coastline is so intricate in the estuary creeks that it draws as
         # solid blobs at this scale.
-        outline = area.dissolve().simplify(250).boundary
-        outline.plot(ax=ax, color="#999999", linewidth=0.5)
+        area.simplify(100).boundary.plot(ax=ax, color="#999999", linewidth=0.5)
+        # 10 km scale bar, bottom left.
+        x0, y0 = BOUNDS[0] + 2_000, BOUNDS[1] + 2_000
+        ax.plot([x0, x0 + 10_000], [y0, y0], color="#333333", linewidth=2)
+        ax.text(x0 + 5_000, y0 + 800, "10 km", ha="center", va="bottom", fontsize=8, color="#333333",
+                bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 1})
+        ax.set_xlim(BOUNDS[0], BOUNDS[2])
+        ax.set_ylim(BOUNDS[1], BOUNDS[3])
         ax.set_title(title, loc="left", fontsize=11)
         ax.set_axis_off()
 
@@ -162,13 +173,13 @@ def main():
         handles=handles, loc="outside lower center", ncol=2, frameon=False, fontsize=8.5
     )
     fig.suptitle(
-        "Provisional RUI types, London and Essex (LCM 2022, 25 m shown at 100 m)",
+        "Provisional RUI types, north and east London and south Essex\n(LCM 2022, 25 m shown at 50 m)",
         fontsize=12,
     )
 
     out = Path("docs/images/rui_types_london_essex.png")
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, dpi=150)
+    fig.savefig(out, dpi=200)
     print(f"wrote {out}")
 
 

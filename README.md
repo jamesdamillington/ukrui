@@ -37,9 +37,10 @@ All thresholds shown here are provisional.
 
 ## Example output
 
-![Provisional RUI types for London and Essex under two vegetation composites](docs/images/rui_types_london_essex.png)
+![Provisional RUI types for north and east London and south Essex under two vegetation composites](docs/images/rui_types_london_essex.png)
 
-Provisional RUI types for London and Essex from LCM 2022, before any
+Provisional RUI types for north and east London and south Essex from
+LCM 2022, before any
 testing against fires. Settlement cells (built patches of at least 0.4
 ha) within 100 m surface reach of vegetation take the first type they
 pass, in the order interface island, isolated interface, intermix,
