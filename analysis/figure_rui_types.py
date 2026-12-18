@@ -1,0 +1,151 @@
+"""README figure: RUI types for London and Essex under two vegetation composites.
+
+Reads the exploratory four-type maps written by analysis/map_rui_types.py
+(rui_types__<composite>__d100m__classic50ha.tif) and draws one panel per
+composite, clipped to the London and Essex fire and rescue service areas.
+Run from the project root:
+
+    python analysis/figure_rui_types.py [--run london_se_rui_2022]
+
+The 25 m maps are aggregated to 100 m blocks for display: each block shows
+its most common non-zero code, so thin settlement edges are not lost to the
+empty cells around them (a plain mode would drop them).
+
+Colours (validated all-pairs for colour vision deficiency with the dataviz
+skill's validate_palette.js, 2026-12-18): one hue per type, settlement at
+full strength and vegetation as a light tint of the same hue; not RUI grey.
+
+Writes docs/images/rui_types_london_essex.png.
+"""
+
+import argparse
+from pathlib import Path
+
+import geopandas as gpd
+import matplotlib.pyplot as plt
+import numpy as np
+import rasterio
+from matplotlib.colors import ListedColormap, to_rgb
+from matplotlib.patches import Patch
+from rasterio.features import geometry_mask
+from rasterio.windows import from_bounds
+
+from ukrui.config import load_run_config
+
+COMPOSITES = {
+    "veg_no_arable": "Vegetation without arable (veg_no_arable)",
+    "veg_all": "All vegetation, incl. arable (veg_all)",
+}
+FRS_FILE = Path("data/Boundaries/FRS/FRA_DEC_2022_England_BFC.shp")
+FRS_NAMES = ["London Fire and Emergency Planning Authority", "Essex"]
+BLOCK = 4  # 4 x 25 m = 100 m display cells
+TYPES = {  # settlement code: (label, hue); vegetation code = code + 10
+    1: ("Interface island", "#6a4ce2"),
+    2: ("Isolated interface", "#00b894"),
+    3: ("Intermix", "#f2a600"),
+    4: ("Classic interface", "#ec4647"),
+    5: ("Not RUI (small vegetation only)", "#8c8c8c"),
+}
+TINT = 0.5  # share of white mixed into the hue for vegetation cells
+LAND = "#f2f2f2"  # study area outside the RUI
+OUTSIDE = "#ffffff"
+
+
+def tint(hex_colour, share_white):
+    """Mix a colour with white; share_white = 0 keeps the colour."""
+    rgb = np.array(to_rgb(hex_colour))
+    return tuple(rgb + (1 - rgb) * share_white)
+
+
+def block_mode_nonzero(codes, block, n_codes):
+    """Most common non-zero code in each block x block window (0 if none).
+
+    Rows and columns that do not fill a whole block are dropped.
+    """
+    rows, cols = (codes.shape[0] // block) * block, (codes.shape[1] // block) * block
+    windows = codes[:rows, :cols].reshape(rows // block, block, cols // block, block)
+    counts = np.stack(
+        [(windows == code).sum(axis=(1, 3)) for code in range(1, n_codes + 1)]
+    )
+    return np.where(counts.max(axis=0) > 0, counts.argmax(axis=0) + 1, 0)
+
+
+def read_panel(path, area):
+    """Read the map over the area's bounds, aggregate it and mask outside."""
+    with rasterio.open(path) as src:
+        window = from_bounds(*area.total_bounds, transform=src.transform).round_offsets().round_lengths()
+        codes = src.read(1, window=window)
+        transform = src.window_transform(window)
+    display = block_mode_nonzero(codes, BLOCK, n_codes=15)
+    display_transform = transform * transform.scale(BLOCK, BLOCK)
+    outside = geometry_mask(
+        area.geometry, out_shape=display.shape, transform=display_transform
+    )
+    extent = (
+        display_transform.c,
+        display_transform.c + display.shape[1] * display_transform.a,
+        display_transform.f + display.shape[0] * display_transform.e,
+        display_transform.f,
+    )
+    return display, outside, extent
+
+
+def colour_map():
+    """Colours for display codes 0-16: 0 land, 1-5 settlement, 11-15
+    vegetation, 16 outside the study area."""
+    colours = [LAND] + [hue for _, hue in TYPES.values()]
+    colours += [LAND] * 5  # codes 6-10 unused
+    colours += [tint(hue, TINT) for _, hue in TYPES.values()]
+    colours += [OUTSIDE]
+    return ListedColormap(colours)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run", default="london_se_rui_2022")
+    args = parser.parse_args()
+    cfg = load_run_config(run=args.run)
+    exploration = Path(cfg["derived_dir"]) / args.run / "exploration"
+
+    frs = gpd.read_file(FRS_FILE)
+    area = frs[frs["FRA22NM"].isin(FRS_NAMES)]
+
+    fig, axes = plt.subplots(2, 1, figsize=(8, 11.5), layout="constrained")
+    for ax, (composite, title) in zip(axes, COMPOSITES.items()):
+        path = exploration / f"rui_types__{composite}__d100m__classic50ha.tif"
+        display, outside, extent = read_panel(path, area)
+        display = np.where(outside, 16, display)
+        ax.imshow(
+            display, cmap=colour_map(), vmin=-0.5, vmax=16.5,
+            extent=extent, interpolation="nearest",
+        )
+        # Outline of the two areas together, simplified: the full-resolution
+        # coastline is so intricate in the estuary creeks that it draws as
+        # solid blobs at this scale.
+        outline = area.dissolve().simplify(250).boundary
+        outline.plot(ax=ax, color="#999999", linewidth=0.5)
+        ax.set_title(title, loc="left", fontsize=11)
+        ax.set_axis_off()
+
+    # Legend fills column by column: settlement left, vegetation right.
+    handles = [Patch(facecolor=hue, label=f"{label}: settlement") for label, hue in TYPES.values()]
+    handles += [
+        Patch(facecolor=tint(hue, TINT), label=f"{label}: vegetation")
+        for label, hue in TYPES.values()
+    ]
+    fig.legend(
+        handles=handles, loc="outside lower center", ncol=2, frameon=False, fontsize=8.5
+    )
+    fig.suptitle(
+        "Provisional RUI types, London and Essex (LCM 2022, 25 m shown at 100 m)",
+        fontsize=12,
+    )
+
+    out = Path("docs/images/rui_types_london_essex.png")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=150)
+    print(f"wrote {out}")
+
+
+if __name__ == "__main__":
+    main()

@@ -8,12 +8,14 @@ The project characterises the UK rural-urban interface (RUI) relevant to wildfir
 
 The end product is a schema for testing which combinations of thresholds and adjacency rules best match UK fires since 2013, judged not only by area burned or properties lost but also by firefighting resource used.
 
-## Research questions (draft, 2026-11-30)
+## Research questions (draft, revised 2026-12-18)
 
-- **RQ1 Operationalisation:** how can the four RUI sub-types be turned into reproducible rules from national land cover data, and how sensitive is the RUI to parameter choices? See [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5").
-- **RQ2 Validation:** which RUI definitions best explain where fires occurred in England 2013-2023, after accounting for ignition pressure, and do rankings differ for all vegetation fires, NFCC-qualifying fires and high-resource fires? See [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9").
-- **RQ3 Exposure:** how much population and housing lies in each sub-type, and how does exposure vary with deprivation and demographics?
-- **RQ4 (Phase 2 or later) Change:** how has the RUI changed since 2007, and has fire activity tracked it?
+Revised on 2026-12-18 from the 2026-11-30 draft: RQ1 now asks how well existing definitions suit the UK and what more flexible ones could replace them (it asked only how to turn the four sub-types into rules); RQ2 adds robustness to the zones used; RQ3 adds critical infrastructure and other values at risk. Season and fire weather stay as sensitivity analyses rather than research questions, because existing WUI and RUI definitions do not include them; arable land, whose fire relevance varies through the year, is covered by RQ1's question of which land counts as vegetation.
+
+- **RQ1 Operationalisation:** how well do existing WUI and RUI definitions suit UK land cover and settlement patterns, what more flexible definitions could be used instead, and how sensitive is the RUI to parameter choices, including which land counts as vegetation (for example arable and improved grassland)? See [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5").
+- **RQ2 Validation:** which definitions best explain where fires occurred in England 2013-2023, after accounting for ignition pressure; do the rankings differ for all vegetation fires, NFCC-qualifying fires and high-resource fires; and do they hold when the zones change (LSOAs, regular grid cells)? See [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9").
+- **RQ3 Exposure:** how much population, housing, critical infrastructure and other values at risk lie in each RUI type, and how does exposure vary with deprivation and demographics?
+- **RQ4 Change:** how has the RUI changed since 2007, and has fire activity tracked it? (Phase 2 or later.)
 
 ## Phases
 
