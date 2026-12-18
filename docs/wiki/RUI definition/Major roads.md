@@ -39,7 +39,7 @@ Motorway cells inside a filled gap count as within the settlement. This test nev
 
 **5. The motorway can stop ground fire.** As an option that can be switched on or off, the motorway is a line one cell wide that surface fire can't cross, both between settlements and within them. Fire can't slip through diagonally where two road cells only touch at a corner. Fire crossing on embers is handled separately by spotting, as for rivers. *(Decided as a switch; not yet built.)*
 
-**Barrier details (decided 2026-12-15):** road-line cells count as barrier even where LCM maps vegetation under them; barrier roads split vegetation patches; their sides are left out of enclosure, as for rivers; bridges and viaducts are not represented (open data only, a known limitation). **Still to decide:** which road lines are barriers: motorways and A roads only, or more.
+**Barrier details (decided 2026-12-15):** road-line cells count as barrier even where LCM maps vegetation under them; barrier roads split vegetation patches; their sides are left out of enclosure, as for rivers (until 2026-12-18; now judged by what lies across the road, see RUI definition); bridges and viaducts are not represented (open data only, a known limitation). **Still to decide:** which road lines are barriers: motorways and A roads only, or more.
 
 ## The problem
 
