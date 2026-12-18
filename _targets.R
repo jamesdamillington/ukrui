@@ -111,10 +111,11 @@ list(
   # Island table (2026-12-15): area and perimeter sides of each vegetation
   # patch (composite, min_settlement_ha, patch_id, area_ha,
   # settlement_sides, minor_built_sides (2026-12-18), other_sides,
-  # barrier_sides). Enclosure = settlement / (settlement + other), so
-  # minor built land (small built patches, relabelled major roads) is left
-  # out like barrier; settlement share of the whole perimeter =
-  # settlement / all sides. The island rules are applied here.
+  # barrier_sides). Enclosure = settlement / (settlement + minor_built +
+  # other): minor built land (small built patches, relabelled major roads)
+  # counts as open land (leaving it out was reverted on 2026-12-18);
+  # settlement share of the whole perimeter = settlement / all sides. The
+  # island rules are applied here.
   tar_target(
     vegetation_patch_sides_file,
     file.path(neighbourhood_dir, "vegetation_patch_sides.csv"),

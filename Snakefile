@@ -507,8 +507,9 @@ rule enclosure:
         settlement=layer("settlement_masks", "settlement_{min_ha}ha"),
         barrier=layer("masks_base", "barrier"),
         # All built land: sides on built land that is not settlement (small
-        # built patches, relabelled major roads) are left out of enclosure
-        # (decided 2026-12-18).
+        # built patches, relabelled major roads) are counted apart in the
+        # island table (minor_built); enclosure still counts them as open
+        # land (leaving them out was reverted on 2026-12-18).
         built=layer("masks_base", "built"),
     output:
         enclosure=layer("enclosure_vegetation", "{composite}__settlement_{min_ha}ha"),

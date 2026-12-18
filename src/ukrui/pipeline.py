@@ -310,7 +310,8 @@ def enclosure_step(
     patch_id, area_ha and its perimeter sides by what lies beyond them
     (settlement_sides, minor_built_sides, other_sides, barrier_sides;
     perimeter_sides_by_id()). With built_path (all built land), built land
-    that is not settlement is minor_built and left out of enclosure.
+    that is not settlement is counted as minor_built (still open land in
+    enclosure).
     preceded by table_columns (e.g. composite and min_settlement_ha). The
     island rules (enclosure threshold, minimum settlement share of the
     whole perimeter, max_island_ha) are applied to it in R."""

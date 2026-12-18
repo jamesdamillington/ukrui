@@ -67,11 +67,12 @@ def island_patch_ids(sides: pd.DataFrame, composite: str, settlement_ha: float, 
     definition, enclosure and island floor)."""
     p = sides[(sides.composite == composite) & (sides.min_settlement_ha == settlement_ha)]
     s, o, b = p.settlement_sides, p.other_sides, p.barrier_sides
-    # Sides on built land that is not settlement (since 2026-12-18): out of
-    # enclosure, in the floor's denominator.
+    # Sides on built land that is not settlement count as open land, in
+    # enclosure and the floor (leaving them out of enclosure was tried and
+    # reverted on 2026-12-18).
     m = p.minor_built_sides if "minor_built_sides" in p else 0
     # Patches bordered only by barrier/NoData have no enclosure (NaN): not islands.
-    enclosure = s / (s + o).where(s + o > 0)
+    enclosure = s / (s + o + m).where(s + o + m > 0)
     floor = s / (s + o + b + m).where(s + o + b + m > 0)
     keep = (enclosure >= ENCLOSURE_MIN) & (floor >= FLOOR_MIN) & (p.area_ha <= max_ha)
     return p.patch_id[keep].to_numpy()

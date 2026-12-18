@@ -331,7 +331,7 @@ def test_perimeter_sides_need_disjoint_layers():
         perimeter_sides_by_id(np.array([[1, 1]], np.int32), 1, mask_of(classes, [20]), mask_of(classes, [14]))
 
 
-def test_built_land_that_is_not_settlement_is_left_out_of_enclosure():
+def test_built_land_that_is_not_settlement_is_counted_apart_but_stays_in_enclosure():
     # A 2 x 2 park: settlement (20) on its north and west sides, a small
     # built patch (21, below the minimum size) on its east side and arable
     # (3) on its south side. Settlement = class 20 only, standing in for
@@ -349,9 +349,10 @@ def test_built_land_that_is_not_settlement_is_left_out_of_enclosure():
 
     sides = perimeter_sides_by_id(ids, n, settlement, barrier, built)
     assert [sides[k][1] for k in ("settlement", "minor_built", "other", "barrier")] == [4, 2, 2, 0]
-    # Enclosure leaves the small built sides out: 4 / (4 + 2).
-    assert enclosure_by_id(ids, n, settlement, barrier, built)[1] == pytest.approx(4 / 6)
-    # Without built_mask they count as other land, as before: 4 / (4 + 4).
+    # The small built sides are counted apart but stay in enclosure's
+    # denominator (leaving them out was reverted on 2026-12-18): 4 / (4 + 4),
+    # the same as without built_mask, when they count as other land.
+    assert enclosure_by_id(ids, n, settlement, barrier, built)[1] == 0.5
     assert enclosure_by_id(ids, n, settlement, barrier)[1] == 0.5
     assert perimeter_sides_by_id(ids, n, settlement, barrier)["minor_built"][1] == 0
 

@@ -157,7 +157,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--settlement", type=Path, required=True)
     sub.add_argument("--barrier", type=Path, required=True)
     sub.add_argument("--layer", required=True)
-    sub.add_argument("--built", type=Path, help="all built land: sides on built land that is not settlement are left out of enclosure")
+    sub.add_argument("--built", type=Path, help="all built land: sides on built land that is not settlement are counted apart (minor_built)")
     sub.add_argument("--sides-output", type=Path, help="island table: area and perimeter sides of each patch (CSV)")
     sub.add_argument("--composite", help="composite column of the island table")
     sub.add_argument("--min-settlement-ha", type=float, help="min_settlement_ha column of the island table")

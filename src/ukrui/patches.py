@@ -196,11 +196,13 @@ def enclosure_by_id(
         - settlement cell: numerator and denominator;
         - other valid, non-barrier cell: denominator only (e.g. arable next
           to a veg_seminatural patch);
-        - built land that is not settlement (with built_mask: built
-          patches below the minimum settlement size, and major-road cells
-          relabelled from built land): left out of both (decided
-          2026-12-18), as neither is countryside; without built_mask it
-          counts as other, as before;
+        - built land that is not settlement (built patches below the
+          minimum settlement size, and major-road cells relabelled from
+          built land): denominator only, like other land. Leaving it out
+          (tried on 2026-12-18) rescued a few parks beside roads but made
+          strips between towns and their bypasses islands, adding about a
+          third to island area on London SE; reverted the same day. It is
+          counted separately (minor_built) so the choice can be revisited;
         - barrier or NoData: left out of both (decided 2026-12-07), so
           vegetation between housing and a river reads as enclosed;
         - beyond the raster edge: treated as NoData, left out.
@@ -230,10 +232,10 @@ def enclosure_by_id(
 
 def enclosure_from_sides(sides: dict[str, np.ndarray]) -> np.ndarray:
     """Enclosure by patch id from perimeter_sides_by_id() counts:
-    settlement / (settlement + other), NaN for id 0 and for patches with no
-    counted side."""
+    settlement / (settlement + minor_built + other), NaN for id 0 and for
+    patches with no counted side."""
     with np.errstate(invalid="ignore", divide="ignore"):
-        enclosure = sides["settlement"] / (sides["settlement"] + sides["other"])
+        enclosure = sides["settlement"] / (sides["settlement"] + sides["minor_built"] + sides["other"])
     enclosure[0] = np.nan
     return enclosure
 
@@ -252,10 +254,9 @@ def perimeter_sides_by_id(
         - other: any other valid, non-barrier cell outside the patch;
         - barrier: a barrier cell (rivers, rock, barrier roads), a NoData
           cell or the raster edge.
-    Enclosure is settlement / (settlement + other) (enclosure_by_id()):
-    minor_built is left out, like barrier (decided 2026-12-18), so a park
-    beside a dual carriageway or a few small buildings still reads as
-    enclosed. The minimum settlement share of the whole perimeter for
+    Enclosure is settlement / (settlement + minor_built + other)
+    (enclosure_by_id()); minor_built is counted apart only so that leaving
+    it out can be revisited (see enclosure_by_id()). The minimum settlement share of the whole perimeter for
     islands (decided 2026-12-15) is settlement / (settlement + other +
     barrier + minor_built), so a field boxed in by motorways and a little
     housing, or among scattered hamlets, is not an island.
