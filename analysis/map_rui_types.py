@@ -1,0 +1,146 @@
+"""First map of all four RUI sub-types, on settlement and vegetation cells.
+
+Exploratory (2026-12-18): one provisional value per parameter, to see the
+four types together before the fire sweep. Run after snakemake and
+analysis/map_edge_ratio.py, from the project root:
+
+    python analysis/map_rui_types.py [--run london_se_rui_2022]
+
+Label order (decided 2026-12-16): island, isolated, intermix, classic. A
+settlement cell (patches of at least 0.4 ha) within surface reach d of
+vegetation gets the first type it passes:
+    island    within d of a vegetation patch that is an interface island
+              (enclosure by settlements of at least 5 ha >= ENCLOSURE_MIN,
+              settlement share of all its sides >= FLOOR_MIN, area at most
+              max_island_ha);
+    isolated  default isolated rule (src/ukrui/isolated.py);
+    intermix  default intermix rule (src/ukrui/intermix.py);
+    classic   within d of a vegetation patch of at least CLASSIC_PATCH_HA
+              (src/ukrui/classic.py);
+    other     within d of vegetation, but only of smaller patches (classic
+              only with no minimum patch size).
+Vegetation within d takes the type of the nearest settlement cell (decided
+2026-12-16), except that every cell of an island patch is island.
+Thresholds not yet chosen take the middle of their sweep; all are
+provisional until the fire sweep.
+
+Writes <derived_dir>/<run>/exploration/rui_types__<composite>__d<reach>m.tif
+(codes: settlement 1 island, 2 isolated, 3 intermix, 4 classic, 5 other;
+vegetation 11-15 likewise; 0 elsewhere) and <output_dir>/<run>/rui_types_area.csv.
+"""
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from map_classic import default_intermix
+from map_intermix import SETTLEMENT, default_isolated
+from ukrui import MASK_NODATA
+from ukrui.classic import large_patch_layer_name
+from ukrui.config import load_run_config
+from ukrui.distances import surface_distance
+from ukrui.intermix import label_vegetation
+from ukrui.io import copy_style, read_bands, write_bands
+from ukrui.outputs import git_commit, provenance_tags
+
+REACH_M = 100
+ENCLOSURE_MIN = 0.75  # swept 0.7, 0.75, 0.8
+FLOOR_MIN = 0.25  # swept 0, 0.25, 0.5
+CLASSIC_PATCH_HA = 50  # smallest of large_patch_ha; any patch is code 5
+TYPES = ["island", "isolated", "intermix", "classic", "other"]
+VEGETATION_OFFSET = 10  # vegetation codes = settlement codes + 10
+
+
+def island_patch_ids(sides: pd.DataFrame, composite: str, settlement_ha: float, max_ha: float) -> np.ndarray:
+    """Ids of vegetation patches that are interface islands (wiki: RUI
+    definition, enclosure and island floor)."""
+    p = sides[(sides.composite == composite) & (sides.min_settlement_ha == settlement_ha)]
+    s, o, b = p.settlement_sides, p.other_sides, p.barrier_sides
+    # Patches bordered only by barrier/NoData have no enclosure (NaN): not islands.
+    enclosure = s / (s + o).where(s + o > 0)
+    floor = s / (s + o + b).where(s + o + b > 0)
+    keep = (enclosure >= ENCLOSURE_MIN) & (floor >= FLOOR_MIN) & (p.area_ha <= max_ha)
+    return p.patch_id[keep].to_numpy()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--run", help="config run (default: the config's default_run)")
+    args = parser.parse_args()
+
+    cfg = load_run_config("config/config.yml", args.run)
+    nb = cfg["neighbourhood"]
+    run_dir = Path(cfg["derived_dir"]) / cfg["run_name"]
+    layers, exploration = run_dir / "neighbourhood", run_dir / "exploration"
+    tags = provenance_tags(cfg["run_name"], git_commit("."))
+    options = {"nodata_barrier": nb["nodata_barrier"], "block_corners": nb["block_barrier_corners"]}
+
+    bands, grid = read_bands(layers / "settlement_masks.vrt", [SETTLEMENT])
+    settlement = bands[SETTLEMENT]
+    cell, cell_ha = grid.transform.a, grid.transform.a**2 / 10_000
+    barrier = read_bands(layers / "masks_base.vrt", ["barrier"])[0]["barrier"]
+    isolated = default_isolated(layers, nb)
+    sides = pd.read_csv(layers / "vegetation_patch_sides.csv")
+    island_settlement_ha = nb["island_min_settlement_ha"][0]
+    radius = f"r{nb['intermix']['default']['radius_m']:g}m"
+
+    rows = []
+    for composite in nb["vegetation_composites"]:
+        def layer(file, band):
+            return read_bands(layers / f"{file}.vrt", [band])[0][band]
+
+        vegetation = layer("masks_vegetation", composite)
+        any_distance = layer("surface_distance_vegetation", composite)
+        large_distance = layer("surface_distance_large_patch",
+                               f"{composite}__{large_patch_layer_name(CLASSIC_PATCH_HA)}")
+        share = layer("focal_share", f"{composite}__{radius}")
+        ratio_path = exploration / f"edge_ratio__{SETTLEMENT}__{composite}__{radius}.tif"
+        ratio = next(iter(read_bands(ratio_path)[0].values()))
+
+        # Island vegetation, and surface distance from it.
+        ids = layer("patch_ids_vegetation", composite)
+        ids = np.nan_to_num(ids, nan=0).astype(np.int64) if ids.dtype.kind == "f" else ids.astype(np.int64)
+        is_island = np.isin(ids, island_patch_ids(sides, composite, island_settlement_ha, nb["max_island_ha"]))
+        target = is_island.astype(np.uint8)
+        target[vegetation == MASK_NODATA] = MASK_NODATA
+        island_distance = surface_distance(target, barrier, cell, REACH_M, **options)
+        del ids, target
+
+        in_reach = (settlement == 1) & (any_distance <= REACH_M)
+        is_intermix = default_intermix(settlement, any_distance, share, ratio, REACH_M, nb["intermix"])
+        del share, ratio
+        # Label order: the first condition met wins.
+        labels = np.select(
+            [island_distance <= REACH_M, isolated, is_intermix, large_distance <= REACH_M, np.True_],
+            [1, 2, 3, 4, 5], 0,
+        )
+        labels = np.where(in_reach, labels, 0).astype(np.uint8)
+        del island_distance, is_intermix, large_distance
+
+        nearest = label_vegetation(labels, settlement, vegetation, barrier, cell, REACH_M, **options)
+        vegetation_codes = np.where(is_island & (vegetation == 1), 1, nearest)
+        coded = np.where(labels > 0, labels,
+                         np.where(vegetation_codes > 0, vegetation_codes + VEGETATION_OFFSET, 0)).astype(np.uint8)
+        del nearest, vegetation_codes, is_island
+
+        path = write_bands(exploration / f"rui_types__{composite}__d{REACH_M:g}m.tif",
+                           {f"rui_types__{composite}": coded}, grid, "uint8", 0, tags)
+        copy_style(Path(cfg["python"]["style_dir"]) / "rui_types.qml", path)
+        counts = np.bincount(coded.ravel(), minlength=VEGETATION_OFFSET + len(TYPES) + 1) * cell_ha
+        for code, name in enumerate(TYPES, start=1):
+            rows.append({"composite": composite, "type": name, "settlement_ha": round(counts[code]),
+                         "vegetation_ha": round(counts[code + VEGETATION_OFFSET])})
+        print(f"Wrote {path}")
+
+    table = pd.DataFrame(rows)
+    table_path = Path(cfg["output_dir"]) / cfg["run_name"] / "rui_types_area.csv"
+    table.to_csv(table_path, index=False)
+    print(f"Wrote {table_path}\n")
+    print(table.pivot(index="type", columns="composite", values=["settlement_ha", "vegetation_ha"])
+          .loc[TYPES].to_string())
+
+
+if __name__ == "__main__":
+    main()
