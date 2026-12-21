@@ -162,6 +162,9 @@ STACKS = {
     # composite: the distance spreads from settlement whatever the vegetation.
     "surface_distance_settlement": [settlement_layer_name(ha) for ha in MIN_SETTLEMENT_HA],
     "settlement_masks": [settlement_layer_name(ha) for ha in MIN_SETTLEMENT_HA],
+    # Flat index of the nearest settlement cell by surface distance, within
+    # the largest d (2026-12-21): a vegetation cell takes that cell's RUI type.
+    "nearest_settlement": [EDGE_TABLE_SETTLEMENT],
     # Area of each built cell's settlement patch (2026-12-21), for per-cell
     # size rules such as the classic minimum settlement size.
     "settlement_patch_area": ["area_ha"],
@@ -413,6 +416,27 @@ rule surface_distance_settlement:
         "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
         "--max-distance-m {params.max_distance_m} {params.nodata_barrier} {params.block_corners} --layer settlement_{wildcards.min_ha}ha --output {output:q} "
         "{TAG_ARGS}"
+
+
+rule nearest_settlement:
+    input:
+        target=layer("settlement_masks", "settlement_{min_ha}ha"),
+        barrier=layer("masks_base", "barrier"),
+    output:
+        layer("nearest_settlement", "settlement_{min_ha}ha"),
+    params:
+        max_distance_m=max(NB["reach_distance_m"]),
+        nodata_barrier="--nodata-barrier" if NB["nodata_barrier"] else "--no-nodata-barrier",
+        block_corners="--block-barrier-corners" if NB["block_barrier_corners"] else "--no-block-barrier-corners",
+    resources:
+        # A surface distance job plus an int32 source index per cell.
+        mem_mb=EDGE_MB,
+    benchmark:
+        benchmark("nearest_settlement", "{min_ha}ha")
+    shell:
+        "{STEP} surface-nearest --target {input.target:q} --barrier {input.barrier:q} "
+        "--max-distance-m {params.max_distance_m} {params.nodata_barrier} {params.block_corners} "
+        "--layer settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
 
 
 rule straight_distance:

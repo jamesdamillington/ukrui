@@ -257,3 +257,19 @@ def test_isolation_and_edge_ratio_commands_write_their_layers(tmp_path):
 
     assert read_bands(isolation)[0]["town_0.25ha"][0, 0] == pytest.approx(75)
     assert read_bands(ratio)[0]["veg__r50m"].dtype == np.float32
+
+
+def test_surface_nearest_command_writes_cell_indices(tmp_path):
+    from ukrui.io import write_bands
+    from test_pipeline import GRID
+
+    target = np.zeros((4, 4), dtype=np.uint8)
+    target[0, 0] = 1
+    t_path = write_bands(tmp_path / "t.tif", {"t": target}, GRID, "uint8", 255)
+    b_path = write_bands(tmp_path / "b.tif", {"b": np.zeros_like(target)}, GRID, "uint8", 255)
+
+    path = main(["surface-nearest", "--target", str(t_path), "--barrier", str(b_path), "--max-distance-m", "100",
+                 "--nodata-barrier", "--block-barrier-corners", "--layer", "s", "--output",
+                 str(tmp_path / "n.tif"), *TAGS])
+
+    assert (read_bands(path)[0]["s"][:2, :2] == 0).all()

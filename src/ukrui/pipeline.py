@@ -17,7 +17,7 @@ import pandas as pd
 from ukrui import MASK_NODATA
 from ukrui.classic import large_patch_mask
 from ukrui.clip import LCM_BAND_NAMES, buffer_study_area, clip_raster, select_zones, study_area
-from ukrui.distances import straight_distance, surface_distance
+from ukrui.distances import straight_distance, surface_distance, surface_nearest
 from ukrui.edge_ratio import edge_ratio
 from ukrui.edges import touching_patch_id, urban_edge
 from ukrui.focal import focal_radius_name, focal_share, focal_valid_fraction, focal_window
@@ -209,6 +209,22 @@ def surface_distance_step(
     distance = surface_distance(target, barrier, grid.cell_size, max_distance_m, nodata_barrier, block_corners)
     return write_bands(output, {layer: distance}, grid, "float32", None, tags=tags)
 
+
+
+def surface_nearest_step(
+    target_path: str | Path, barrier_path: str | Path, max_distance_m: float, layer: str, output: str | Path,
+    tags: dict, nodata_barrier: bool = True, block_corners: bool = True,
+) -> Path:
+    """Flat index (row * width + col) of the nearest target cell by surface
+    distance, capped at max_distance_m (distances.surface_nearest(); int32,
+    -1 = none in reach, the file's NoData). With settlement as the target and
+    the largest reach d as the cap, it gives each vegetation cell the
+    settlement cell whose RUI type it takes (2026-12-21)."""
+    target, target_grid = _read_layer(target_path)
+    barrier, barrier_grid = _read_layer(barrier_path)
+    grid = check_same_grid(target_grid, barrier_grid)
+    _, nearest = surface_nearest(target, barrier, grid.cell_size, max_distance_m, nodata_barrier, block_corners)
+    return write_bands(output, {layer: nearest}, grid, "int32", -1, tags=tags)
 
 def large_patch_distance_step(
     vegetation_path: str | Path, area_path: str | Path, barrier_path: str | Path, min_ha: float,

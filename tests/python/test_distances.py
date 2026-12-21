@@ -10,6 +10,7 @@ from ukrui.distances import (
     straight_distances,
     surface_distance,
     surface_distances,
+    surface_nearest,
 )
 
 CELL = 25.0
@@ -223,3 +224,50 @@ def test_distances_helpers_keep_layer_names():
     assert list(surface) == ["veg", "built"]
     assert list(straight) == ["veg", "built"]
     np.testing.assert_array_equal(surface["veg"], surface_distance(masks["veg"], water, CELL, CAP))
+
+
+# ---- surface_nearest (2026-12-21): which target cell each cell is nearest ----
+
+def test_surface_nearest_gives_the_same_distances_as_surface_distance():
+    target, barrier = mask_of(WATER_WITH_GAP, [1]), mask_of(WATER_WITH_GAP, [13])
+    distance, _ = surface_nearest(target, barrier, CELL, CAP)
+    np.testing.assert_array_equal(distance, surface_distance(target, barrier, CELL, CAP))
+
+
+def test_surface_nearest_gives_the_flat_index_of_the_nearest_target_cell():
+    # Targets at the two ends of a row; each other cell points to the nearer.
+    target = np.array([[1, 0, 0, 0, 0, 0, 1]], dtype=np.uint8)
+    barrier = np.zeros_like(target)
+    _, nearest = surface_nearest(target, barrier, CELL, CAP)
+
+    assert nearest.dtype == np.int32
+    assert nearest[0, :3].tolist() == [0, 0, 0]
+    assert nearest[0, 4:].tolist() == [6, 6, 6]
+    assert nearest[0, 3] in (0, 6)  # a tie: either end, but one of them
+
+
+def test_surface_nearest_follows_paths_around_barriers():
+    # The right-hand target is nearer in a straight line but walled off by
+    # water except via the bottom row, so the top-middle cell is reached from
+    # the left target first.
+    classes = np.array([
+        [1, 20, 20, 13, 1],
+        [20, 20, 20, 13, 20],
+        [20, 20, 20, 20, 20],
+    ])
+    target, barrier = mask_of(classes, [1]), mask_of(classes, [13])
+    _, nearest = surface_nearest(target, barrier, CELL, CAP)
+
+    assert nearest[0, 2] == 0   # flat index of (0, 0)
+    assert nearest[0, 4] == 4   # a target points to itself
+    assert nearest[1, 4] == 4
+
+
+def test_surface_nearest_is_minus_one_where_no_target_is_within_reach():
+    target = np.array([[1, 0, 0, 0, 0]], dtype=np.uint8)
+    target[0, 4] = ND
+    barrier = np.zeros_like(target)
+    barrier[0, 2] = 1
+    _, nearest = surface_nearest(target, barrier, CELL, max_distance=CELL)
+
+    assert nearest.tolist() == [[0, 0, -1, -1, -1]]  # barrier, beyond the cap, NoData

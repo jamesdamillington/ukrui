@@ -38,7 +38,7 @@ def _borders_open_cell(is_target, is_barrier, row, col):
 
 
 @numba.njit(cache=True)
-def _capped_path_distance(is_target, is_barrier, cell_size, max_distance, block_corners):
+def _capped_path_distance(is_target, is_barrier, cell_size, max_distance, block_corners, track_source=False):
     """Shortest 8-direction path length from each cell to the nearest target,
     up to max_distance (multi-source Dijkstra).
 
@@ -52,12 +52,20 @@ def _capped_path_distance(is_target, is_barrier, cell_size, max_distance, block_
     one-cell road barriers). Without it, paths may squeeze between such
     cells, as in gridDist.
 
-    Returns float64 distances: 0 on targets, Inf where no target is within
-    max_distance (including barrier cells).
+    With track_source, also records the flat index of the target cell each
+    shortest path starts from (surface_nearest()); otherwise that array is a
+    1 x 1 placeholder, so plain distance runs use no extra memory. Ties go
+    to whichever target's path is taken from the queue first (lowest
+    distance, then lowest cell index).
+
+    Returns float64 distances (0 on targets, Inf where no target is within
+    max_distance, including barrier cells) and int32 source indices (-1
+    where no target is within reach).
     """
     height, width = is_target.shape
     diagonal = cell_size * np.sqrt(2.0)
     distance = np.full((height, width), np.inf)
+    source = np.full((height, width) if track_source else (1, 1), -1, dtype=np.int32)
 
     # Seed the queue with target cells only where they border a cell the
     # search can enter: interior target cells add nothing, and on England
@@ -68,6 +76,8 @@ def _capped_path_distance(is_target, is_barrier, cell_size, max_distance, block_
         for col in range(width):
             if is_target[row, col]:
                 distance[row, col] = 0.0
+                if track_source:
+                    source[row, col] = row * width + col
                 if _borders_open_cell(is_target, is_barrier, row, col):
                     heap.append((0.0, np.int64(row * width + col)))
     # Every seed has priority 0, so the list is already a valid heap.
@@ -90,8 +100,10 @@ def _capped_path_distance(is_target, is_barrier, cell_size, max_distance, block_
                 new_dist = dist + (diagonal if d_row != 0 and d_col != 0 else cell_size)
                 if new_dist <= max_distance and new_dist < distance[r, c]:
                     distance[r, c] = new_dist
+                    if track_source:
+                        source[r, c] = source[row, col]
                     heapq.heappush(heap, (new_dist, np.int64(r * width + c)))
-    return distance
+    return distance, source
 
 
 def surface_distance(
@@ -132,10 +144,48 @@ def surface_distance(
         # raster's NoData. Rows/columns beyond the raster edge are already
         # impassable in the path search.
         is_barrier |= target_mask == MASK_NODATA
-    distance = _capped_path_distance(is_target, is_barrier, float(cell_size), float(max_distance), block_corners)
+    distance, _ = _capped_path_distance(is_target, is_barrier, float(cell_size), float(max_distance), block_corners)
     distance = distance.astype(np.float32)
     distance[target_mask == MASK_NODATA] = np.nan
     return distance
+
+
+def surface_nearest(
+    target_mask: np.ndarray, barrier_mask: np.ndarray, cell_size: float, max_distance: float,
+    nodata_barrier: bool = True, block_corners: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    """surface_distance(), plus which target cell each cell is nearest to.
+
+    For the vegetation side of the RUI types (decided 2026-12-16): a
+    vegetation cell in reach takes the RUI type of the nearest settlement
+    cell. Recording that cell once lets any definition give vegetation its
+    type by lookup, instead of a path search per type and definition.
+    Unlike intermix.label_vegetation(), a tie between settlement cells of
+    different types is not settled by type order: the cell found first wins
+    whatever the definition (accepted 2026-12-21).
+
+    Args: as surface_distance(). Rasters above 2^31 cells are refused.
+
+    Returns:
+        float32 distances (as surface_distance()) and int32 flat indices
+        (row * width + col) of the nearest target cell; -1 on NoData,
+        barrier and cut-off cells and beyond the cap.
+    """
+    if target_mask.shape != barrier_mask.shape:
+        raise ValueError("target_mask and barrier_mask must share the same grid.")
+    if target_mask.size >= 2**31:
+        raise ValueError("Raster too large for int32 cell indices.")
+    is_target = target_mask == 1
+    is_barrier = (barrier_mask == 1) & ~is_target
+    if nodata_barrier:
+        is_barrier |= target_mask == MASK_NODATA
+    distance, source = _capped_path_distance(is_target, is_barrier, float(cell_size), float(max_distance),
+                                             block_corners, True)
+    distance = distance.astype(np.float32)
+    nodata = target_mask == MASK_NODATA
+    distance[nodata] = np.nan
+    source[nodata] = -1
+    return distance, source
 
 
 def straight_distance(target_mask: np.ndarray, cell_size: float) -> np.ndarray:

@@ -525,3 +525,23 @@ def test_edge_ratio_step_writes_one_radius(tmp_path):
     ratio = read_bands(path)[0]["veg__r50m"]
     assert ratio.dtype == np.float32
     assert ratio[1, 1] > 0  # a straight edge runs through the window
+
+
+def test_surface_nearest_step_writes_the_nearest_target_cell_index(tmp_path):
+    from ukrui.pipeline import surface_nearest_step
+
+    target = np.zeros((4, 4), dtype=np.uint8)
+    target[0, 0] = 1
+    target[3, 3] = 255
+    barrier = np.zeros((4, 4), dtype=np.uint8)
+    t_path = write_bands(tmp_path / "t.tif", {"t": target}, GRID, "uint8", 255)
+    b_path = write_bands(tmp_path / "b.tif", {"b": barrier}, GRID, "uint8", 255)
+
+    path = surface_nearest_step(t_path, b_path, max_distance_m=50, layer="settlement_0.4ha",
+                                output=tmp_path / "nearest.tif", tags=TAGS)
+
+    nearest = read_bands(path)[0]["settlement_0.4ha"]
+    assert nearest[0, 2] == 0 and nearest[1, 1] == 0  # 50 m and 35 m from cell (0, 0)
+    assert nearest[2, 2] == -1                        # 71 m: beyond the cap
+    with rasterio.open(path) as src:
+        assert src.dtypes[0] == "int32" and src.nodata == -1
