@@ -185,3 +185,147 @@ def sum_strips(tables: list[pd.DataFrame], id_field: str) -> pd.DataFrame:
     combined = pd.concat(tables, ignore_index=True)
     keys = [c for c in combined.columns if c != "area_ha"]
     return combined.groupby(keys, as_index=False, sort=True)["area_ha"].sum()
+
+
+@dataclass(frozen=True)
+class LevelSpec:
+    """Thresholds swept for each test; the level columns count how many a
+    cell passes. Lists must be in increasing order.
+
+    reach_m: surface reach values d.
+    large_patch_ha: classic minimum vegetation patch sizes L above 0 (L = 0,
+        any patch, is column reach_L0).
+    min_settlement_ha: classic minimum settlement sizes S.
+    town_ha: isolated town sizes, each with its own column.
+    town_distance_m: isolated distances from a town.
+    nearby_ha, nearby_distance_m: the optional nearby-settlement condition
+        (column nearby_far: 1 if no settlement of nearby_ha lies within
+        nearby_distance_m). nearby_ha must be one of town_ha.
+    share_min, ratio_min: intermix vegetation share and edge ratio.
+    n_island_sets: distinct island sets, columns island_1 ... island_n.
+    """
+
+    reach_m: list[float]
+    large_patch_ha: list[float]
+    min_settlement_ha: list[float]
+    town_ha: list[float]
+    town_distance_m: list[float]
+    nearby_ha: float
+    nearby_distance_m: float
+    share_min: list[float]
+    ratio_min: list[float]
+    n_island_sets: int
+
+    def settlement_columns(self) -> list[str]:
+        """Level columns of settlement cells, in table order."""
+        return [
+            "reach_L0", *[f"reach_L{L:g}" for L in self.large_patch_ha], "size",
+            *[f"town_{t:g}ha" for t in self.town_ha], "nearby_far", "share", "ratio",
+            *[f"island_{k}" for k in range(1, self.n_island_sets + 1)],
+        ]
+
+    def vegetation_columns(self) -> list[str]:
+        """Columns only vegetation cells have: their own reach and island flags."""
+        return ["veg_reach", *[f"in_island_{k}" for k in range(1, self.n_island_sets + 1)]]
+
+
+def settlement_levels(read, row_start: int, row_stop: int, spec: LevelSpec) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """Level columns of settlement cells over rows row_start to row_stop.
+
+    read(key, row_start, row_stop) returns rows of one input; keys:
+    settlement (mask), distance_L0 and distance_L<L> (surface distance to
+    vegetation patches of any size and of at least L), settlement_area,
+    town_<T>ha (distance to the nearest town on small settlements), share,
+    ratio, island_<k> (surface distance to island set k).
+
+    Returns:
+        (levels, is_settlement): name -> uint8 levels, and the settlement
+        cells within the largest d of any vegetation (the cells that can
+        have an RUI type; levels elsewhere are meaningless).
+    """
+    def rows(key):
+        return read(key, row_start, row_stop)
+
+    levels = {"reach_L0": count_met(rows("distance_L0"), spec.reach_m)}
+    for L in spec.large_patch_ha:
+        levels[f"reach_L{L:g}"] = count_met(rows(f"distance_L{L:g}"), spec.reach_m)
+    levels["size"] = count_met(rows("settlement_area"), spec.min_settlement_ha, above=True)
+    for t in spec.town_ha:
+        distance = rows(f"town_{t:g}ha")
+        levels[f"town_{t:g}ha"] = town_level(distance, spec.town_distance_m)
+        if t == spec.nearby_ha:
+            # At least the distance, as ukrui.isolated.isolated_cells.
+            levels["nearby_far"] = count_met(distance, [spec.nearby_distance_m], above=True)
+    if "nearby_far" not in levels:
+        raise ValueError("nearby_ha must be one of town_ha.")
+    levels["share"] = count_met(rows("share"), spec.share_min, above=True)
+    levels["ratio"] = count_met(rows("ratio"), spec.ratio_min, above=True)
+    for k in range(1, spec.n_island_sets + 1):
+        levels[f"island_{k}"] = count_met(rows(f"island_{k}"), spec.reach_m)
+    is_settlement = (rows("settlement") == 1) & (levels["reach_L0"] > 0)
+    return {name: levels[name] for name in spec.settlement_columns()}, is_settlement
+
+
+def vegetation_levels(read, row_start: int, row_stop: int, spec: LevelSpec) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """Columns of vegetation cells' own: veg_reach (reach values d within
+    which settlement lies) and in_island_<k> (in an island patch of set k:
+    distance 0 to it). Keys read as settlement_levels(), plus vegetation
+    (mask) and settlement_distance (surface distance to settlement).
+
+    Returns:
+        (columns, is_vegetation): the vegetation cells within the largest d
+        of settlement or in an island patch of any set.
+    """
+    vegetation = read("vegetation", row_start, row_stop) == 1
+    columns = {"veg_reach": count_met(read("settlement_distance", row_start, row_stop), spec.reach_m)}
+    any_island = np.zeros(vegetation.shape, dtype=bool)
+    for k in range(1, spec.n_island_sets + 1):
+        in_island = vegetation & (read(f"island_{k}", row_start, row_stop) == 0)
+        columns[f"in_island_{k}"] = in_island.astype(np.uint8)
+        any_island |= in_island
+    return columns, vegetation & ((columns["veg_reach"] > 0) | any_island)
+
+
+def level_table(read, grid: Grid, zones: gpd.GeoDataFrame, id_field: str, spec: LevelSpec,
+                strip_rows: int) -> pd.DataFrame:
+    """The level table of one composite: area per zone of each combination
+    of levels, for settlement cells and vegetation cells (column kind).
+
+    Vegetation cells carry their nearest settlement cell's levels (read key
+    nearest: flat index from the nearest_settlement layer, built with the
+    largest d as its cap) in the settlement columns, NO_SETTLEMENT if none
+    is in reach. Settlement rows have NA in the vegetation-only columns.
+
+    Args:
+        read: read(key, row_start, row_stop) -> rows of one input (keys in
+            settlement_levels() and vegetation_levels(), and nearest).
+        grid: the inputs' grid.
+        zones, id_field: zone polygons and their id column.
+        spec: thresholds swept.
+        strip_rows: rows per strip (memory grows with strip_rows x width).
+    """
+    halo = halo_rows(max(spec.reach_m), grid.cell_size)
+    parts = {"settlement": [], "vegetation": []}
+    for s in strips(grid.height, strip_rows, halo):
+        core_grid = strip_grid(grid, s.core_start, s.core_stop - s.core_start)
+        levels, is_settlement = settlement_levels(read, s.read_start, s.read_stop, spec)
+        own, is_vegetation = vegetation_levels(read, s.core_start, s.core_stop, spec)
+        # A vegetation cell takes its nearest settlement cell's levels only
+        # if settlement is within the largest d (veg_reach > 0).
+        nearest = read("nearest", s.core_start, s.core_stop)
+        inherited = nearest_levels(levels, nearest, is_vegetation & (own["veg_reach"] > 0), s.read_start,
+                                   grid.width)
+        parts["settlement"].append(level_combination_areas(
+            {name: values[s.core] for name, values in levels.items()}, is_settlement[s.core], core_grid, zones,
+            id_field))
+        parts["vegetation"].append(level_combination_areas({**inherited, **own}, is_vegetation, core_grid, zones,
+                                                            id_field))
+    columns = [id_field, "kind", *spec.settlement_columns(), *spec.vegetation_columns(), "area_ha"]
+    tables = []
+    for kind, strip_tables in parts.items():
+        if all(t.empty for t in strip_tables):
+            continue
+        tables.append(sum_strips(strip_tables, id_field).assign(kind=kind))
+    table = pd.concat(tables, ignore_index=True).reindex(columns=columns)
+    level_columns = [*spec.settlement_columns(), *spec.vegetation_columns()]
+    return table.astype({name: "UInt8" for name in level_columns})

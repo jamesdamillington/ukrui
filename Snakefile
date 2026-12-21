@@ -29,6 +29,7 @@
 # accepted; "_py" kept a trial run's outputs apart from R's). QGIS styles
 # come from python.style_dir (qgis/<file name>.qml).
 
+import math
 import sys
 from pathlib import Path
 
@@ -47,8 +48,8 @@ from ukrui.islands import island_set_name
 import json
 
 from ukrui.resources import (
-    clip_cells, composition_mem_mb, edge_mem_mb, focal_mem_mb, layer_mem_mb, roads_mem_mb, study_area_mem_mb,
-    zone_classic_mem_mb, zone_edge_mem_mb,
+    clip_cells, clip_shape, composition_mem_mb, edge_mem_mb, focal_mem_mb, layer_mem_mb, level_table_mem_mb,
+    roads_mem_mb, study_area_mem_mb, zone_classic_mem_mb, zone_edge_mem_mb,
 )
 
 CFG = load_run_config("config/config.yml", config.get("run"))
@@ -67,17 +68,23 @@ TAG_ARGS = f"--run {RUN} --commit {COMMIT}"
 
 # Memory estimates (MB), from the clip's cell count, known before the clip
 # exists: the study area's bounding box plus the buffer, on the source grid.
-CELLS = clip_cells(
+CLIP_ROWS, CLIP_COLUMNS = clip_shape(
     pyogrio.read_info(CFG["study_area_path"])["total_bounds"],
     CFG["study_area_buffer_m"],
     read_grid(CFG["lcm_path"]).cell_size,
 )
+CELLS = CLIP_ROWS * CLIP_COLUMNS
 LAYER_MB = layer_mem_mb(CELLS)
 FOCAL_MB = focal_mem_mb(CELLS)
 EDGE_MB = edge_mem_mb(CELLS)
 ZONE_EDGE_MB = zone_edge_mem_mb(CELLS)
 ZONE_CLASSIC_MB = zone_classic_mem_mb(CELLS)
 ROADS_MB = roads_mem_mb(CELLS)
+# Level table strips: rows per strip, and the halo of the largest reach d.
+LEVEL_STRIP_ROWS = CFG["python"]["level_table_strip_rows"]
+LEVEL_TABLE_MB = level_table_mem_mb(CLIP_ROWS, CLIP_COLUMNS, LEVEL_STRIP_ROWS,
+                                    math.ceil(max(CFG["neighbourhood"]["reach_distance_m"])
+                                              / read_grid(CFG["lcm_path"]).cell_size))
 STUDY_AREA_MB = study_area_mem_mb(Path(CFG["study_area_path"]).stat().st_size)
 COMPOSITION_MB = composition_mem_mb(CELLS)
 # Zone selection reads the whole zones file (England LSOAs: 1.7 GB peak).
@@ -223,6 +230,11 @@ PATCH_AREA = out(Path(CFG["output_dir"]) / RUN, "zone_patch_area", ".csv")
 ZONE_EDGE = out(Path(CFG["output_dir"]) / RUN, "zone_edge", ".csv")
 ZONE_SETTLEMENT = out(Path(CFG["output_dir"]) / RUN, "zone_settlement_area", ".csv")
 ZONE_CLASSIC = out(Path(CFG["output_dir"]) / RUN, "zone_classic_levels", ".csv")
+# Level table (option B, 2026-12-21): per composite, area per zone of each
+# combination of RUI test levels (Parquet), and the island parameter sets
+# behind its island columns (CSV). R applies type order to it.
+LEVEL_TABLE = out(Path(CFG["output_dir"]) / RUN / "level_table", "{composite}", ".parquet")
+LEVEL_SETS = out(Path(CFG["output_dir"]) / RUN / "level_table", "{composite}__island_sets", ".csv")
 # Time and peak memory of each job, to set memory resources from.
 BENCHMARK = f"outputs/logs/benchmarks/{RUN}/{{rule}}/{{name}}.tsv"
 
@@ -262,6 +274,7 @@ rule all:
         ZONE_EDGE,
         ZONE_SETTLEMENT,
         ZONE_CLASSIC,
+        expand(LEVEL_TABLE, composite=COMPOSITES),
 
 
 def codes_arg(groups):
@@ -895,6 +908,77 @@ rule zone_classic:
         "{STEP} zone-classic --settlement-area {input.area:q} --distances {params.distances} "
         "--reach-m {params.reach} --zones {input.zones:q} --composite {wildcards.composite} "
         "{params.zone_args} --output {output:q}"
+
+
+def level_inputs(wildcards):
+    """Read key -> layer file for the level table of one composite
+    (ukrui.levels.level_table)."""
+    c = wildcards.composite
+    radius = focal_radius_name(INTERMIX_RADIUS_M)
+    settlement = settlement_layer_name(min(MIN_SETTLEMENT_HA))
+    inputs = {
+        "settlement": layer("settlement_masks", settlement),
+        "vegetation": layer("masks_vegetation", c),
+        "distance_L0": layer("surface_distance_vegetation", c),
+        **{f"distance_L{L:g}": layer("surface_distance_large_patch", f"{c}__{large_patch_layer_name(L)}")
+           for L in LARGE_PATCH_HA},
+        "settlement_area": layer("settlement_patch_area", "area_ha"),
+        **{f"town_{t:g}ha": layer("settlement_isolation", f"town_{t:g}ha") for t in TOWN_HA},
+        "share": layer("focal_share", f"{c}__{radius}"),
+        "ratio": layer("edge_ratio", f"{c}__{radius}"),
+        "settlement_distance": layer("surface_distance_settlement", settlement),
+        "nearest": layer("nearest_settlement", settlement),
+    }
+    if settlement != EDGE_TABLE_SETTLEMENT:
+        raise ValueError("The level table assumes nearest_settlement is built for the smallest settlement size.")
+    return inputs
+
+
+def level_island_layers(wildcards):
+    """(enclosure, floor, max) -> surface_distance_island layer."""
+    ha = ISLAND_SETTLEMENT_HA[0]
+    return {s: layer("surface_distance_island",
+                     f"{wildcards.composite}__{settlement_layer_name(ha)}__{island_set_name(*s)}")
+            for s in ISLAND_SETS}
+
+
+if len(ISLAND_SETTLEMENT_HA) != 1:
+    raise ValueError("The level table needs one island_min_settlement_ha.")
+
+
+rule level_table:
+    input:
+        unpack(lambda wc: {"zones": ZONES, "sides": PATCH_SIDES, "pairs": ROAD_PAIRS,
+                           "layers": list(level_inputs(wc).values()),
+                           "islands": list(level_island_layers(wc).values())}),
+    output:
+        table=LEVEL_TABLE,
+        sets=LEVEL_SETS,
+    params:
+        inputs=lambda wc: " ".join(f"{key}='{path}'" for key, path in level_inputs(wc).items()),
+        islands=lambda wc: " ".join(f"{e:g},{f:g},{m:g}='{path}'"
+                                    for (e, f, m), path in level_island_layers(wc).items()),
+        thresholds=" ".join([
+            "--reach-m", *[f"{d:g}" for d in NB["reach_distance_m"]],
+            "--large-patch-ha", *[f"{L:g}" for L in LARGE_PATCH_HA],
+            "--min-settlement-ha", *[f"{s:g}" for s in CLASSIC_SETTLEMENT_HA],
+            "--town-ha", *[f"{t:g}" for t in TOWN_HA],
+            "--town-distance-m", *[f"{d:g}" for d in ISOLATED["distance_m"]],
+            "--nearby-ha", f"{ISOLATED['nearby_settlement']['min_ha']:g}",
+            "--nearby-distance-m", f"{ISOLATED['nearby_settlement']['distance_m']:g}",
+            "--share-min", *[f"{v:g}" for v in NB["intermix"]["share_min"]],
+            "--ratio-min", *[f"{v:g}" for v in NB["intermix"]["ratio_min"]],
+        ]),
+    resources:
+        mem_mb=LEVEL_TABLE_MB,
+    benchmark:
+        benchmark("level_table", "{composite}")
+    shell:
+        "{STEP} level-table --inputs {params.inputs} --island-layers {params.islands} --sides {input.sides:q} "
+        "--road-pairs {input.pairs:q} --composite {wildcards.composite} "
+        "--island-settlement-ha {ISLAND_SETTLEMENT_HA[0]} --zones {input.zones:q} "
+        "--id-field {CFG[zone_id_name]} {params.thresholds} --strip-rows {LEVEL_STRIP_ROWS} "
+        "--output {output.table:q} --sets-output {output.sets:q}"
 
 
 rule combine_zone_classic:

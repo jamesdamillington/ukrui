@@ -299,3 +299,23 @@ def test_island_distance_command_reaches_its_step(tmp_path):
     distance = read_bands(path)[0]["i"]
     assert distance[0, 3] == 0
     assert distance[0, 0] == 3 * GRID.cell_size
+
+
+def test_level_table_command_reaches_its_step(tmp_path):
+    import pandas as pd
+    from test_pipeline import write_level_inputs
+
+    paths, sets, sides, zones = write_level_inputs(tmp_path)
+    inputs = [f"{key}={path}" for key, path in paths.items()]
+    islands = [f"{e},{f},{m}={path}" for (e, f, m), path in sets.items()]
+    output = main(["level-table", "--inputs", *inputs, "--island-layers", *islands, "--sides", str(sides),
+                   "--composite", "veg", "--island-settlement-ha", "5", "--zones", str(zones),
+                   "--id-field", "LSOA21CD", "--reach-m", "50", "25", "--large-patch-ha", "50",
+                   "--min-settlement-ha", "20", "50", "--town-ha", "100", "200", "--town-distance-m", "2000", "5000",
+                   "--nearby-ha", "100", "--nearby-distance-m", "2000", "--share-min", "0.5", "0.6",
+                   "--ratio-min", "2", "--strip-rows", "4", "--output", str(tmp_path / "veg.parquet"),
+                   "--sets-output", str(tmp_path / "sets.csv")])
+
+    table = pd.read_parquet(output)
+    assert table["area_ha"].sum() > 0
+    assert (tmp_path / "sets.csv").exists()

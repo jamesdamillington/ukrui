@@ -23,6 +23,12 @@ python:
   # beside each output so QGIS opens it styled. Gitignored, so it may be
   # missing on a machine; outputs are then simply unstyled.
   style_dir: qgis
+  # Rows per strip when building the level table (ukrui.levels; option B,
+  # 2026-12-21): the table step reads every input a strip at a time, so its
+  # memory grows with strip rows x raster width, not the whole raster.
+  # 2000 rows is 47 million cells in England (width 23,321). Results do not
+  # depend on it.
+  level_table_strip_rows: 2000
 
 # Known fire sites, used for visual checks of candidate vegetation definitions
 # (analysis/map_composites.R). Not a validation dataset: approximate

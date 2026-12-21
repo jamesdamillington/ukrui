@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 import pyproj
 import rasterio
+import rasterio.windows
 from affine import Affine
 from rasterio.crs import CRS
 
@@ -96,6 +97,23 @@ def read_bands(path: str | Path, names: list[str] | None = None) -> tuple[dict[s
         bands = {name: src.read(descriptions.index(name) + 1) for name in names}
         grid = Grid(src.width, src.height, src.transform, src.crs)
     return bands, grid
+
+
+def read_band_rows(path: str | Path, name: str | None, row_start: int, row_stop: int) -> np.ndarray:
+    """Rows row_start to row_stop (exclusive) of one named band, for
+    processing a large raster in strips. name None reads a single-band file."""
+    with rasterio.open(path) as src:
+        descriptions = list(src.descriptions)
+        if name is None:
+            if src.count != 1:
+                raise ValueError(f"{path} has {src.count} bands; name the band to read.")
+            index = 1
+        elif name in descriptions:
+            index = descriptions.index(name) + 1
+        else:
+            raise KeyError(f"{path} has no band named {name}; bands are {descriptions}")
+        window = rasterio.windows.Window(0, row_start, src.width, row_stop - row_start)
+        return src.read(index, window=window)
 
 
 def read_grid(path: str | Path) -> Grid:

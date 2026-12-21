@@ -8,7 +8,7 @@ from affine import Affine
 from rasterio.crs import CRS
 
 from ukrui.io import (
-    Grid, check_metric_crs, check_same_grid, copy_style, read_bands, read_grid, write_bands, write_stack_vrt,
+    Grid, check_metric_crs, check_same_grid, copy_style, read_band_rows, read_bands, read_grid, write_bands, write_stack_vrt,
 )
 
 
@@ -79,6 +79,20 @@ def test_write_bands_keeps_nan_and_inf_in_float_layers(tmp_path):
     bands, _ = read_bands(path)
 
     np.testing.assert_array_equal(bands["area"], values)
+
+
+def test_read_band_rows_reads_a_strip_of_one_band(tmp_path):
+    a = np.arange(6, dtype=np.uint8).reshape(2, 3)
+    path = write_bands(tmp_path / "a.tif", {"a": a, "b": a}, bng_grid(), "uint8", 255)
+
+    np.testing.assert_array_equal(read_band_rows(path, "a", 1, 2), a[1:2])
+    with pytest.raises(KeyError, match="no band named"):
+        read_band_rows(path, "c", 0, 1)
+    # A single-band file needs no name; a stack does.
+    single = write_bands(tmp_path / "s.tif", {"s": a}, bng_grid(), "uint8", 255)
+    np.testing.assert_array_equal(read_band_rows(single, None, 0, 2), a)
+    with pytest.raises(ValueError, match="name the band"):
+        read_band_rows(path, None, 0, 1)
 
 
 def test_read_bands_reads_named_bands_in_the_order_asked(tmp_path):

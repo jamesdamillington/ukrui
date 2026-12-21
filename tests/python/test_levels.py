@@ -134,3 +134,89 @@ def test_level_combination_areas_with_no_cells_or_no_zones_are_empty():
     assert level_combination_areas({"a": a}, np.ones((2, 2), bool), g, far, "zone").empty
     with pytest.raises(ValueError):
         sum_strips([], "zone")
+
+
+from ukrui.levels import LevelSpec, level_table  # noqa: E402
+
+SPEC = LevelSpec(reach_m=[25, 50], large_patch_ha=[50], min_settlement_ha=[20, 50], town_ha=[100, 200],
+                 town_distance_m=[2000, 5000], nearby_ha=100, nearby_distance_m=2000, share_min=[0.5, 0.6],
+                 ratio_min=[2], n_island_sets=1)
+
+
+def synthetic_inputs(height=12, width=6, seed=0):
+    """Settlement in columns 0-1, vegetation in columns 2-5. Each vegetation
+    cell's nearest settlement cell is column 1 of its row, (c - 1) * 25 m
+    away; other inputs are random."""
+    rng = np.random.default_rng(seed)
+    shape = (height, width)
+    cols = np.broadcast_to(np.arange(width), shape)
+    rows = np.broadcast_to(np.arange(height)[:, None], shape)
+    settlement = (cols < 2).astype(np.uint8)
+    vegetation = 1 - settlement
+    arrays = {
+        "settlement": settlement,
+        "vegetation": vegetation,
+        "distance_L0": np.where(settlement == 1, (2 - cols) * 25.0, 0.0),
+        "distance_L50": rng.choice([25.0, 50.0, np.inf], shape),
+        "settlement_area": rng.choice([5.0, 30.0, 80.0], shape),
+        "town_100ha": rng.choice([1000.0, 3000.0, np.nan], shape),
+        "town_200ha": rng.choice([1000.0, 6000.0, np.nan], shape),
+        "share": rng.random(shape),
+        "ratio": rng.random(shape) * 4,
+        "island_1": np.where((cols == 5) & (rows < 4), 0.0, rng.choice([25.0, np.inf], shape)),
+        "settlement_distance": np.where(vegetation == 1, (cols - 1) * 25.0, 0.0),
+        "nearest": np.where(vegetation == 1, rows * width + 1, -1).astype(np.int32),
+    }
+    return arrays, grid(width, height)
+
+
+def reader(arrays):
+    return lambda key, start, stop: arrays[key][start:stop]
+
+
+def one_zone(g):
+    return zones([box(0, 0, g.width * CELL, g.height * CELL)])
+
+
+def test_level_table_in_strips_equals_one_strip():
+    arrays, g = synthetic_inputs()
+    whole = level_table(reader(arrays), g, one_zone(g), "zone", SPEC, strip_rows=g.height)
+    parts = level_table(reader(arrays), g, one_zone(g), "zone", SPEC, strip_rows=3)
+    keys = [c for c in whole.columns if c != "area_ha"]
+    pd.testing.assert_frame_equal(parts.sort_values(keys).reset_index(drop=True),
+                                  whole.sort_values(keys).reset_index(drop=True))
+
+
+def test_level_table_vegetation_cells_carry_their_nearest_settlement_cells_levels():
+    arrays, g = synthetic_inputs(height=1)
+    table = level_table(reader(arrays), g, one_zone(g), "zone", SPEC, strip_rows=1)
+    settlement = table[table.kind == "settlement"]
+    vegetation = table[table.kind == "vegetation"]
+    # Column 1 (25 m from vegetation) and column 0 (50 m) are both in reach.
+    assert settlement["area_ha"].sum() == pytest.approx(2 * CELL * CELL / 10_000)
+    assert settlement["veg_reach"].isna().all()
+    # Columns 2 and 3 are within 50 m of settlement and take column 1's
+    # levels; columns 4 and 5 are out of reach, but column 5 of row 0 is in
+    # an island patch, so it is kept with no settlement levels.
+    col1 = settlement[settlement.reach_L0 == 2].iloc[0]
+    in_reach = vegetation[vegetation.veg_reach > 0]
+    assert len(in_reach) == 2
+    for name in SPEC.settlement_columns():
+        assert (in_reach[name] == col1[name]).all()
+    island_only = vegetation[vegetation.veg_reach == 0]
+    assert island_only["in_island_1"].tolist() == [1]
+    assert island_only["size"].tolist() == [NO_SETTLEMENT]
+
+
+def test_level_table_leaves_out_settlement_beyond_reach_of_vegetation():
+    arrays, g = synthetic_inputs(height=2)
+    arrays["distance_L0"] = np.where(arrays["settlement"] == 1, np.inf, 0.0)
+    table = level_table(reader(arrays), g, one_zone(g), "zone", SPEC, strip_rows=2)
+    assert (table.kind == "vegetation").all()
+
+
+def test_level_spec_needs_the_nearby_size_among_the_town_sizes():
+    arrays, g = synthetic_inputs(height=1)
+    spec = LevelSpec(**{**SPEC.__dict__, "nearby_ha": 300})
+    with pytest.raises(ValueError, match="nearby_ha"):
+        level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=1)

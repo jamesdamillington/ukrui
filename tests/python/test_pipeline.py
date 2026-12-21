@@ -579,3 +579,46 @@ def test_surface_nearest_step_writes_the_nearest_target_cell_index(tmp_path):
     assert nearest[2, 2] == -1                        # 71 m: beyond the cap
     with rasterio.open(path) as src:
         assert src.dtypes[0] == "int32" and src.nodata == -1
+
+
+def write_level_inputs(tmp_path):
+    """The synthetic level-table inputs of test_levels as layer files, the
+    island table (patch 1 an island under enclosure 0.7 and 0.75, not 0.8)
+    and one zone."""
+    from shapely.geometry import box
+    from test_levels import synthetic_inputs
+
+    arrays, grid = synthetic_inputs()
+    paths = {}
+    for key, array in arrays.items():
+        dtype = {"int32": "int32", "uint8": "uint8"}.get(str(array.dtype), "float32")
+        nodata = {"int32": -1, "uint8": 255}.get(dtype)
+        paths[key] = write_bands(tmp_path / f"{key}.tif", {key: array.astype(dtype)}, grid, dtype, nodata, tags=TAGS)
+    island = paths.pop("island_1")
+    sets = {(0.7, 0, 2000): island, (0.75, 0, 2000): island, (0.8, 0, 2000): island}
+    sides = tmp_path / "sides.csv"
+    pd.DataFrame({"composite": ["veg"], "min_settlement_ha": [5], "patch_id": [1], "area_ha": [1.0],
+                  "settlement_sides": [3], "other_sides": [1], "barrier_sides": [0]}).to_csv(sides, index=False)
+    zones = gpd.GeoDataFrame({"LSOA21CD": ["z0"]}, geometry=[box(0, 0, grid.width * 25, grid.height * 25)],
+                             crs=27700)
+    zones.to_file(tmp_path / "zones.gpkg", layer="zones")
+    return paths, sets, sides, tmp_path / "zones.gpkg"
+
+
+def test_level_table_step_writes_parquet_and_shares_columns_between_identical_island_sets(tmp_path):
+    from ukrui.levels import LevelSpec
+    from ukrui.pipeline import level_table_step
+    from test_levels import SPEC
+
+    paths, sets, sides, zones = write_level_inputs(tmp_path)
+    spec = LevelSpec(**{**SPEC.__dict__, "n_island_sets": 0})
+    output = level_table_step(paths, sets, sides, None, "veg", 5, zones, "LSOA21CD", spec, 5,
+                              tmp_path / "out" / "veg.parquet", tmp_path / "out" / "veg__island_sets.csv")
+    table = pd.read_parquet(output)
+    island_sets = pd.read_csv(tmp_path / "out" / "veg__island_sets.csv")
+    # Enclosure 3/4 = 0.75: an island at 0.7 and 0.75 (one column), not at 0.8.
+    assert island_sets.set_index("enclosure_min")["island_set"].to_dict() == {0.7: 1, 0.75: 1, 0.8: 2}
+    assert {"island_1", "island_2", "in_island_2"} <= set(table.columns)
+    assert "island_3" not in table.columns
+    assert table["composite"].eq("veg").all()
+    assert set(table["kind"]) == {"settlement", "vegetation"}

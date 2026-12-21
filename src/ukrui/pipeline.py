@@ -8,6 +8,7 @@ metres), not the config, so Snakemake can see exactly which settings each
 output depends on and rerun only what a config change affects.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import geopandas as gpd
@@ -22,9 +23,11 @@ from ukrui.edge_ratio import edge_ratio
 from ukrui.edges import touching_patch_id, urban_edge
 from ukrui.focal import focal_radius_name, focal_share, focal_valid_fraction, focal_window
 from ukrui.islands import island_patch_ids
+from ukrui.levels import LevelSpec, level_table
 from ukrui.isolated import isolation_layers
 from ukrui.io import (
-    check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
+    check_same_grid, copy_style, read_band_rows, read_bands, read_grid, read_zones, write_bands, write_stack_vrt,
+    write_vector_layers,
 )
 from ukrui.masks import LCM_NODATA, class_mask
 from ukrui.zonal import (
@@ -183,6 +186,58 @@ def zone_classic_step(settlement_area_path: str | Path, distance_paths: list[str
                                  min_settlement_ha)
     table.insert(0, "composite", composite)
     return _write_csv(table, output)
+
+def level_table_step(
+    inputs: dict[str, str | Path], island_layers: dict[tuple[float, float, float], str | Path],
+    sides_path: str | Path, pairs_path: str | Path | None, composite: str, island_settlement_ha: float,
+    zones_path: str | Path, id_field: str, spec: LevelSpec, strip_rows: int, output: str | Path,
+    sets_output: str | Path,
+) -> Path:
+    """Level table of one composite (ukrui.levels.level_table(); option B,
+    decided 2026-12-21) as Parquet, with a composite column first, and a
+    CSV of the island parameter sets behind each island_<k> column.
+
+    Island parameter sets that give the same island patches share one
+    column, so only one of their distance layers is read.
+
+    Args:
+        inputs: read key -> single-band layer file, for every key of
+            ukrui.levels.level_table() except island_<k>.
+        island_layers: (enclosure_min, floor_min, max_ha) -> the
+            surface_distance_island layer of that set.
+        sides_path, pairs_path: island tables (pairs None for no groups).
+        composite, island_settlement_ha: as in ukrui.islands.island_patch_ids().
+        zones_path, id_field: zones file (layer "zones") and id column.
+        spec: thresholds; its n_island_sets is set here.
+        strip_rows: rows per strip.
+        output, sets_output: Parquet table and island set CSV.
+    """
+    sides = pd.read_csv(sides_path)
+    pairs = pd.read_csv(pairs_path) if pairs_path else None
+    distinct: dict[tuple, list[tuple]] = {}
+    for params in sorted(island_layers):
+        patches = tuple(island_patch_ids(sides, pairs, composite, island_settlement_ha, *params))
+        distinct.setdefault(patches, []).append(params)
+    paths = dict(inputs)
+    set_rows = []
+    for k, group in enumerate(distinct.values(), start=1):
+        paths[f"island_{k}"] = island_layers[group[0]]
+        set_rows += [{"composite": composite, "island_min_settlement_ha": island_settlement_ha,
+                      "enclosure_min": e, "floor_min": f, "max_ha": m, "island_set": k} for e, f, m in group]
+    grid = check_same_grid(*(read_grid(path) for path in paths.values()))
+    zones = gpd.read_file(zones_path, layer="zones")
+
+    def read(key, row_start, row_stop):
+        return read_band_rows(paths[key], None, row_start, row_stop)
+
+    table = level_table(read, grid, zones, id_field, replace(spec, n_island_sets=len(distinct)), strip_rows)
+    table.insert(0, "composite", composite)
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    table.to_parquet(output, index=False, compression="zstd")
+    _write_csv(pd.DataFrame(set_rows), sets_output)
+    return output
+
 
 # ---- Neighbourhood layers ------------------------------------------------------
 # Each reads single-band layer files written by earlier steps.

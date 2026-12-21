@@ -12,14 +12,20 @@ in outputs/logs/benchmarks/<run>/ with these).
 import math
 
 
-def clip_cells(bounds: tuple[float, float, float, float], buffer_m: float, cell_size: float) -> int:
-    """Cells in the clip of a study area: its bounding box plus the buffer,
-    snapped outwards to whole cells (the clip is a bounding-box crop). An
-    upper bound if the source grid is offset from the bounds."""
+def clip_shape(bounds: tuple[float, float, float, float], buffer_m: float, cell_size: float) -> tuple[int, int]:
+    """Rows and columns of the clip of a study area: its bounding box plus
+    the buffer, snapped outwards to whole cells (the clip is a bounding-box
+    crop). An upper bound if the source grid is offset from the bounds."""
     xmin, ymin, xmax, ymax = bounds
     columns = math.ceil((xmax - xmin + 2 * buffer_m) / cell_size) + 1
     rows = math.ceil((ymax - ymin + 2 * buffer_m) / cell_size) + 1
-    return columns * rows
+    return rows, columns
+
+
+def clip_cells(bounds: tuple[float, float, float, float], buffer_m: float, cell_size: float) -> int:
+    """Cells in the clip of a study area (clip_shape())."""
+    rows, columns = clip_shape(bounds, buffer_m, cell_size)
+    return rows * columns
 
 
 def layer_mem_mb(cells: int) -> int:
@@ -89,3 +95,15 @@ def study_area_mem_mb(boundary_file_bytes: int) -> int:
     of boundary file. Measured: London SE (5.4 MB shapefile) about 7.5 GB,
     England FRS areas (29.4 MB) 22.4 GB."""
     return math.ceil(4300 + 620 * boundary_file_bytes / 1e6)
+
+
+def level_table_mem_mb(rows: int, columns: int, strip_rows: int, halo_rows: int) -> int:
+    """Level table (ukrui.levels.level_table), one composite, read in
+    strips: 1.5 GB plus 200 bytes per cell of a strip and its halo (uint8
+    level columns for every test and island set, one float32 input at a
+    time, the table of included cells and the exactextract pass).
+    Measured 2026-12-21, London SE (2,040 x 8,860-cell strips): 2.0-3.7 GB,
+    about 120 bytes per strip cell; England (47 million-cell strips)
+    estimated 11 GB."""
+    strip_cells = min(rows, strip_rows + 2 * halo_rows) * columns
+    return math.ceil(1500 + 200 * strip_cells / 1e6)

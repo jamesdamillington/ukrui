@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from ukrui import pipeline
+from ukrui.levels import LevelSpec
 from ukrui.outputs import provenance_tags
 
 
@@ -244,6 +245,29 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--composite", required=True)
     zone_options(sub)
 
+    sub = step("level-table", "area per zone of each combination of RUI test levels, one composite (Parquet)",
+               tagged=False)
+    sub.add_argument("--inputs", type=_layer, nargs="+", required=True, metavar="KEY=PATH",
+                     help="single-band layer per read key of ukrui.levels.level_table (not island_<k>)")
+    sub.add_argument("--island-layers", type=_layer, nargs="+", required=True, metavar="ENC,FLOOR,MAX=PATH",
+                     help="surface_distance_island layer per island parameter set")
+    sub.add_argument("--sides", type=Path, required=True, help="island table (vegetation_patch_sides.csv)")
+    sub.add_argument("--road-pairs", type=Path, help="road pair table; omit for no groups across roads")
+    sub.add_argument("--composite", required=True)
+    sub.add_argument("--island-settlement-ha", type=float, required=True, help="enclosing settlement size")
+    sub.add_argument("--zones", type=Path, required=True)
+    sub.add_argument("--id-field", required=True)
+    for name, help_text in [("reach-m", "surface reach values d"),
+                            ("large-patch-ha", "classic minimum vegetation patch sizes L above 0"),
+                            ("min-settlement-ha", "classic minimum settlement sizes S"),
+                            ("town-ha", "isolated town sizes"), ("town-distance-m", "isolated distances"),
+                            ("share-min", "intermix vegetation shares"), ("ratio-min", "intermix edge ratios")]:
+        sub.add_argument(f"--{name}", type=float, nargs="+", required=True, help=help_text)
+    sub.add_argument("--nearby-ha", type=float, required=True, help="nearby-settlement condition: size")
+    sub.add_argument("--nearby-distance-m", type=float, required=True, help="nearby-settlement condition: distance")
+    sub.add_argument("--strip-rows", type=int, required=True)
+    sub.add_argument("--sets-output", type=Path, required=True, help="CSV of the island sets behind each column")
+
     sub = step("concat-tables", "one CSV from several with the same columns", tagged=False)
     sub.add_argument("--tables", type=Path, nargs="+", required=True)
 
@@ -354,6 +378,16 @@ def main(argv: list[str] | None = None) -> Path:
         return pipeline.zone_classic_step(args.settlement_area, [path for _, path in distances],
                                           [size for size, _ in distances], args.zones, args.id_field,
                                           args.composite, args.reach_m, args.min_settlement_ha, args.output)
+    if args.step == "level-table":
+        spec = LevelSpec(reach_m=sorted(args.reach_m), large_patch_ha=sorted(args.large_patch_ha),
+                         min_settlement_ha=sorted(args.min_settlement_ha), town_ha=sorted(args.town_ha),
+                         town_distance_m=sorted(args.town_distance_m), nearby_ha=args.nearby_ha,
+                         nearby_distance_m=args.nearby_distance_m, share_min=sorted(args.share_min),
+                         ratio_min=sorted(args.ratio_min), n_island_sets=0)
+        island_layers = {tuple(float(v) for v in key.split(",")): path for key, path in args.island_layers}
+        return pipeline.level_table_step(dict(args.inputs), island_layers, args.sides, args.road_pairs,
+                                         args.composite, args.island_settlement_ha, args.zones, args.id_field, spec,
+                                         args.strip_rows, args.output, args.sets_output)
     if args.step == "concat-tables":
         return pipeline.concat_tables_step(args.tables, args.output)
     if args.step == "edge":
