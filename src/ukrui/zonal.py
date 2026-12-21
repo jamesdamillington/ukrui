@@ -16,6 +16,7 @@ from exactextract import exact_extract
 from exactextract.raster import NumPyRasterSource, RasterioRasterSource
 
 from ukrui import MASK_NODATA
+from ukrui.classic import classic_levels
 from ukrui.io import Grid, check_metric_crs, check_same_grid, read_bands
 
 
@@ -200,6 +201,12 @@ def _numpy_source(values: np.ndarray, grid: Grid, name: str, nodata=None) -> Num
     )
 
 
+def _column(raster: str, op: str, n_rasters: int) -> str:
+    """exactextract's output column: prefixed with the raster name only when
+    several rasters go in one call."""
+    return f"{raster}_{op}" if n_rasters > 1 else op
+
+
 def _read_single(path: str | Path) -> tuple[np.ndarray, Grid]:
     """The one band of a single-band layer, with its grid."""
     bands, grid = read_bands(path)
@@ -293,13 +300,75 @@ def zonal_settlement_area(
     sources = [_numpy_source((area >= min_ha).astype(np.float32), grid, f"s{i}")
                for i, min_ha in enumerate(min_settlement_ha)]
     totals = exact_extract(sources, zones, ["sum"], include_cols=[id_field], output="pandas")
-    # exactextract prefixes columns with raster names only for several rasters.
-    column = (lambda i: f"s{i}_sum") if len(sources) > 1 else (lambda i: "sum")
     return pd.concat([
         pd.DataFrame({
             id_field: totals[id_field].to_numpy(),
             "min_settlement_ha": min_ha,
-            "settlement_ha": totals[column(i)].astype(float).to_numpy() * grid.cell_area_ha,
+            "settlement_ha": totals[_column(f"s{i}", "sum", len(sources))].astype(float).to_numpy() * grid.cell_area_ha,
         })
         for i, min_ha in enumerate(min_settlement_ha)
     ], ignore_index=True)
+
+
+def zonal_classic_levels(
+    settlement_area_path: str | Path, distance_paths: list[str | Path], large_patch_ha: list[float],
+    zones: gpd.GeoDataFrame, id_field: str, reach_m: list[float], min_settlement_ha: list[float],
+) -> pd.DataFrame:
+    """Settlement area per zone by classic level: the largest vegetation patch
+    size L within surface reach d, for settlement patches of at least S.
+
+    The "levels design" (decided 2026-12-21): cells are coded by the largest
+    swept L they reach (ukrui.classic.classic_levels), so R gets the classic
+    test for every L from one table: classic settlement under L is the sum
+    of rows with large_patch_ha >= L. Type order (island, isolated, intermix
+    before classic) is not applied here; classic is a candidate test.
+
+    Args:
+        settlement_area_path: settlement_patch_area layer (NaN off settlement).
+        distance_paths: surface distance layers in metres, one per value of
+            large_patch_ha and in the same order: surface_distance_vegetation
+            for L = 0 (any patch), then surface_distance_large_patch layers.
+        large_patch_ha: increasing L values in ha, e.g. [0, 50, 100, 500].
+        zones: zone polygons in the rasters' CRS.
+        id_field: zone id column.
+        reach_m: surface reach values d in metres.
+        min_settlement_ha: classic minimum settlement sizes S.
+
+    Returns:
+        Long DataFrame: id_field, min_settlement_ha, reach_m, large_patch_ha,
+        settlement_ha. Only levels reached get rows: settlement reaching no
+        vegetation within d is the zone's settlement area (from
+        zonal_settlement_area) less these rows.
+    """
+    if len(distance_paths) != len(large_patch_ha):
+        raise ValueError("one distance layer is needed per value in large_patch_ha.")
+    area, grid = _read_single(settlement_area_path)
+    distances = []
+    for path in distance_paths:
+        values, distance_grid = _read_single(path)
+        check_same_grid(grid, distance_grid)
+        distances.append(values)
+    _check_same_crs_grid(grid, zones)
+    tables = []
+    for min_ha in min_settlement_ha:
+        settlement = (area >= min_ha).astype(np.uint8)
+        # One raster per d, all in one pass; level 0 (no vegetation within
+        # d, or not settlement >= S) is NoData so it gets no rows.
+        names = [f"d{i}" for i in range(len(reach_m))]
+        sources = [_numpy_source(classic_levels(settlement, distances, large_patch_ha, reach), grid, name, nodata=0)
+                   for name, reach in zip(names, reach_m)]
+        n = len(sources)
+        extracted = exact_extract(sources, zones, ["count", "unique", "frac"], include_cols=[id_field],
+                                  output="pandas")
+        for name, reach in zip(names, reach_m):
+            unique, frac, count = (_column(name, op, n) for op in ("unique", "frac", "count"))
+            long = extracted[[id_field, unique, frac, count]].explode([unique, frac]).dropna(subset=[unique])
+            levels = long[unique].astype(int).to_numpy()  # k means L = large_patch_ha[k - 1]
+            tables.append(pd.DataFrame({
+                id_field: long[id_field].to_numpy(),
+                "min_settlement_ha": min_ha,
+                "reach_m": reach,
+                "large_patch_ha": np.asarray(large_patch_ha, dtype=float)[levels - 1],
+                "settlement_ha": (long[frac].astype(float) * long[count].astype(float) * grid.cell_area_ha).to_numpy(),
+            }))
+    return pd.concat(tables, ignore_index=True)

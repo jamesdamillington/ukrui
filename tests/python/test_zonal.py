@@ -14,6 +14,7 @@ from ukrui.zonal import (
     class_fraction_name,
     summarise_class_groups,
     zonal_class_fractions,
+    zonal_classic_levels,
     zonal_confidence_summary,
     zonal_edge_by_patch,
     zonal_patch_areas,
@@ -256,3 +257,66 @@ def test_edge_by_patch_refuses_layers_on_different_grids(edge_layers, tmp_path):
 
     with pytest.raises(ValueError):
         zonal_edge_by_patch(**edge_layers, zones=EDGE_ZONES, id_field="zone_id", min_settlement_ha=[20])
+
+
+# Classic levels (2026-12-21), on the same settlement cells as the edge
+# tests. Surface distance (m) to any vegetation patch and to patches of at
+# least 50 ha; off settlement the values do not matter.
+INF = np.inf
+DIST_ANY = np.array([
+    [10, INF, INF, INF],
+    [10, INF, INF, INF],
+    [80, INF, INF, 30],
+    [200, INF, INF, 30],
+], dtype=np.float32)
+DIST_50 = np.array([
+    [10, INF, INF, INF],
+    [120, INF, INF, INF],
+    [120, INF, INF, 90],
+    [INF, INF, INF, 30],
+], dtype=np.float32)
+
+
+@pytest.fixture
+def classic_layers(tmp_path, edge_layers):
+    return {
+        "settlement_area_path": edge_layers["settlement_area_path"],
+        "distance_paths": [write_bands(tmp_path / "d_any.tif", {"d": DIST_ANY}, GRID, "float32", None),
+                           write_bands(tmp_path / "d_50.tif", {"d": DIST_50}, GRID, "float32", None)],
+        "large_patch_ha": [0, 50],
+    }
+
+
+def classic_lookup(table):
+    return {(r.zone_id, r.min_settlement_ha, r.reach_m, r.large_patch_ha): r.settlement_ha
+            for r in table.itertuples()}
+
+
+def test_classic_levels_give_settlement_area_by_largest_patch_size_within_reach(classic_layers):
+    area = classic_lookup(zonal_classic_levels(**classic_layers, zones=EDGE_ZONES, id_field="zone_id",
+                                               reach_m=[25, 100], min_settlement_ha=[20]))
+    cell = 0.0625
+
+    # d = 25: cell (0, 0) reaches a 50 ha patch, (1, 0) only a smaller one.
+    assert area[("left", 20, 25, 50)] == pytest.approx(cell)
+    assert area[("left", 20, 25, 0)] == pytest.approx(cell)
+    assert not any(k[0] == "right" and k[2] == 25 for k in area)  # 30 m is beyond 25 m
+    # d = 100: (2, 0) now reaches a small patch; (3, 0) at 200 m reaches none.
+    assert area[("left", 20, 100, 0)] == pytest.approx(2 * cell)
+    assert area[("right", 20, 100, 50)] == pytest.approx(2 * cell)
+    assert area[("half_cell", 20, 100, 50)] == pytest.approx(0.5 * cell)
+
+
+def test_classic_levels_keep_only_settlement_patches_of_at_least_s(classic_layers):
+    table = zonal_classic_levels(**classic_layers, zones=EDGE_ZONES, id_field="zone_id",
+                                 reach_m=[100], min_settlement_ha=[50])
+
+    assert set(table["zone_id"]) == {"right", "half_cell"}  # the 30 ha settlement drops out
+    assert set(table.columns) == {"zone_id", "min_settlement_ha", "reach_m", "large_patch_ha", "settlement_ha"}
+
+
+def test_classic_levels_need_one_distance_layer_per_patch_size(classic_layers):
+    classic_layers["large_patch_ha"] = [0, 50, 100]
+    with pytest.raises(ValueError):
+        zonal_classic_levels(**classic_layers, zones=EDGE_ZONES, id_field="zone_id", reach_m=[100],
+                             min_settlement_ha=[20])
