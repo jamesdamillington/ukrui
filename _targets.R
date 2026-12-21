@@ -154,5 +154,41 @@ list(
   tar_target(
     zone_patch_area,
     readr::read_csv(zone_patch_area_file, show_col_types = FALSE)
+  ),
+  # Classic interface tables (2026-12-21), for each classic minimum
+  # settlement size S. zone_edge: urban edge in metres per zone and facing
+  # vegetation patch (composite, zone id, min_settlement_ha, patch_id,
+  # edge_m); class it with edge_by_type() (R/classic.R).
+  # zone_settlement_area: settlement area of patches >= S per zone (the
+  # denominator). zone_classic_levels: settlement area per zone by the
+  # largest vegetation patch size L within reach d (composite, zone id,
+  # min_settlement_ha, reach_m, large_patch_ha, settlement_ha); sum it with
+  # classic_settlement_area().
+  tar_target(
+    zone_edge_file,
+    file.path(run_output_dir, "zone_edge.csv"),
+    format = "file"
+  ),
+  tar_target(
+    zone_edge,
+    readr::read_csv(zone_edge_file, show_col_types = FALSE)
+  ),
+  tar_target(
+    zone_settlement_area_file,
+    file.path(run_output_dir, "zone_settlement_area.csv"),
+    format = "file"
+  ),
+  tar_target(
+    zone_settlement_area,
+    readr::read_csv(zone_settlement_area_file, show_col_types = FALSE)
+  ),
+  tar_target(
+    zone_classic_levels_file,
+    file.path(run_output_dir, "zone_classic_levels.csv"),
+    format = "file"
+  ),
+  tar_target(
+    zone_classic_levels,
+    readr::read_csv(zone_classic_levels_file, show_col_types = FALSE)
   )
 )
