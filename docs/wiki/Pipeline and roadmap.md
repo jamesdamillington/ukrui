@@ -95,9 +95,9 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | lcm_tiled | class, probability, purity | 2 s | quick |
 | masks_base | built, barrier | 2 s | quick |
 | masks_vegetation | 3 composites | 4 s | quick |
-| masks_ember | 4 ember sets | 5 s | quick |
+| masks_ember | 3 ember sets (4 until 2026-12-21) | 5 s | quick |
 | surface_distance_vegetation | 3 composites | 33 s | slow |
-| straight_distance_ember | 4 ember sets | 33 s | slow |
+| straight_distance_ember | 3 ember sets | 33 s | slow |
 | surface_distance_settlement | 0.4, 1, 5, 25 ha | 58 s | slow |
 | roads | built, road, barrier_line | 10 s each | quick |
 | settlement_masks | 0.4, 1, 5, 25 ha | 7 s | quick |
@@ -109,6 +109,8 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | focal_share | 3 composites and urban, at 100, 250, 500 m | 67 s | slow |
 | focal_valid_fraction | 100, 250, 500 m | 9 s | quick |
 | edge_sides, edge_largest_patch, edge_patch_id | 3 composites x 4 settlement sizes | 44 s (22 s on 4 cores, 2026-12-21) | slow |
+| settlement_isolation | distance to a town of 100, 200, 300 ha, on settlements under 20 ha | 10 s (2026-12-21) | quick |
+| edge_ratio | 3 composites at the intermix radius (500 m) | 17 s (2026-12-21) | quick |
 
 The patch labels are written to `data/derived/<run>/vegetation_patch_labels.csv`, which R reads as the `vegetation_patch_labels` target. The straight-line ember distances are built but unused until spotting parameters are agreed. Focal share (2026-12-14) is the share of each vegetation composite, and of the masks in config `focal_extra_masks` (now LCM Urban, exploratory), among the valid cells of a circular window; `focal_valid_fraction` flags windows that are mostly NoData or beyond the raster edge. Each of its 12 jobs takes 4-7 s and up to 1.3 GB on London SE, so its memory estimate is set apart from the other layers'. On England (local workstation, 8 cores, 2026-12-14) the 22 new jobs (focal layers, the 0.4 ha settlement mask and the urban mask) took 2 min 36 s in all; focal share jobs took 23-39 s and peaked at 12.2-13.2 GB, within their 16.3 GB estimate, so focal share needs no tiling either. The 12 urban edge jobs on England took 29-33 s each and peaked at 13.2 GB (2 min 10 s for the run). The 4 settlement distance jobs on England took 97-144 s each, all at once, and peaked at 7.9 GB (2 min 26 s for the run).
 
