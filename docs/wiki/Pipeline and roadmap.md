@@ -60,8 +60,9 @@ flowchart TD
   LCM --> FS
   MB --> FV["focal_valid_fraction<br/>9 s"]
   FV --> CL
-  PA --> EL["edge_sides, edge_largest_patch<br/>44 s"]
+  PA --> EL["edge_sides, edge_largest_patch, edge_patch_id<br/>44 s"]
   SM --> EL
+  PI --> EL
   SM --> VS["surface_distance_settlement<br/>58 s"]
   MB --> VS
   UPRN["OS Open UPRN"] --> CL
@@ -105,7 +106,7 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | patch labels | table, not a raster | 10 s | quick |
 | focal_share | 3 composites and urban, at 100, 250, 500 m | 67 s | slow |
 | focal_valid_fraction | 100, 250, 500 m | 9 s | quick |
-| edge_sides, edge_largest_patch | 3 composites x 4 settlement sizes | 44 s | slow |
+| edge_sides, edge_largest_patch, edge_patch_id | 3 composites x 4 settlement sizes | 44 s (22 s on 4 cores, 2026-12-21) | slow |
 
 The patch labels are written to `data/derived/<run>/vegetation_patch_labels.csv`, which R reads as the `vegetation_patch_labels` target. The straight-line ember distances are built but unused until spotting parameters are agreed. Focal share (2026-12-14) is the share of each vegetation composite, and of the masks in config `focal_extra_masks` (now LCM Urban, exploratory), among the valid cells of a circular window; `focal_valid_fraction` flags windows that are mostly NoData or beyond the raster edge. Each of its 12 jobs takes 4-7 s and up to 1.3 GB on London SE, so its memory estimate is set apart from the other layers'. On England (local workstation, 8 cores, 2026-12-14) the 22 new jobs (focal layers, the 0.4 ha settlement mask and the urban mask) took 2 min 36 s in all; focal share jobs took 23-39 s and peaked at 12.2-13.2 GB, within their 16.3 GB estimate, so focal share needs no tiling either. The 12 urban edge jobs on England took 29-33 s each and peaked at 13.2 GB (2 min 10 s for the run). The 4 settlement distance jobs on England took 97-144 s each, all at once, and peaked at 7.9 GB (2 min 26 s for the run).
 

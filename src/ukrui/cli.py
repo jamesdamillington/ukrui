@@ -180,7 +180,9 @@ def _parser() -> argparse.ArgumentParser:
     sub = step("edge", "urban edge of settlement against one composite (--output is the sides file)")
     sub.add_argument("--settlement", type=Path, required=True)
     sub.add_argument("--area", type=Path, required=True, help="patch area of the vegetation composite")
+    sub.add_argument("--ids", type=Path, required=True, help="patch ids of the vegetation composite")
     sub.add_argument("--largest-output", type=Path, required=True)
+    sub.add_argument("--patch-id-output", type=Path, required=True)
     sub.add_argument("--layer", required=True)
 
     sub = step("labels", "class-group shares of each patch", tagged=False)
@@ -253,8 +255,8 @@ def main(argv: list[str] | None = None) -> Path:
     if args.step == "concat-tables":
         return pipeline.concat_tables_step(args.tables, args.output)
     if args.step == "edge":
-        return pipeline.edge_step(args.settlement, args.area, args.layer, args.output, args.largest_output,
-                                  tags)[0]
+        return pipeline.edge_step(args.settlement, args.area, args.ids, args.layer, args.output,
+                                  args.largest_output, args.patch_id_output, tags)[0]
     if args.step == "labels":
         return pipeline.labels_step(args.ids, args.lcm, dict(args.groups), args.output)
     if args.step == "combine-labels":

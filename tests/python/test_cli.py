@@ -82,7 +82,7 @@ def test_focal_commands_write_share_and_valid_fraction(tmp_path):
         assert src.tags()["RUN"] == "test_run"
 
 
-def test_edge_command_writes_sides_and_largest_patch(tmp_path):
+def test_edge_command_writes_sides_largest_patch_and_its_id(tmp_path):
     lcm = write_lcm(tmp_path / "lcm.tif")
     for name, codes in {"built": ["20", "21"], "veg": ["1", "4"]}.items():
         main(["mask", "--lcm", str(lcm), "--codes", *codes, "--layer", name,
@@ -91,8 +91,9 @@ def test_edge_command_writes_sides_and_largest_patch(tmp_path):
           "--area-output", str(tmp_path / "area.tif"), *TAGS])
 
     sides = main(["edge", "--settlement", str(tmp_path / "built.tif"), "--area", str(tmp_path / "area.tif"),
-                  "--layer", "veg__built", "--output", str(tmp_path / "sides.tif"),
-                  "--largest-output", str(tmp_path / "largest.tif"), *TAGS])
+                  "--ids", str(tmp_path / "ids.tif"), "--layer", "veg__built", "--output", str(tmp_path / "sides.tif"),
+                  "--largest-output", str(tmp_path / "largest.tif"),
+                  "--patch-id-output", str(tmp_path / "patch_id.tif"), *TAGS])
 
     sides_bands, _ = read_bands(sides)
     largest_bands, _ = read_bands(tmp_path / "largest.tif")
@@ -100,6 +101,10 @@ def test_edge_command_writes_sides_and_largest_patch(tmp_path):
     assert sides_bands["veg__built"][2, 2] == 1
     # The vegetation (classes 1 and 4) is one 8-cell patch: 0.5 ha.
     assert largest_bands["veg__built"][2, 2] == pytest.approx(0.5)
+    # ... and that patch's id.
+    ids_bands, _ = read_bands(tmp_path / "ids.tif")
+    patch_id_bands, _ = read_bands(tmp_path / "patch_id.tif")
+    assert patch_id_bands["veg__built"][2, 2] == ids_bands["veg"][2, 1] > 0
 
 
 def test_surface_distance_command_passes_the_nodata_barrier_switch(tmp_path):

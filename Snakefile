@@ -45,7 +45,9 @@ from ukrui.patches import settlement_layer_name
 from ukrui.classic import large_patch_layer_name
 import json
 
-from ukrui.resources import clip_cells, composition_mem_mb, focal_mem_mb, layer_mem_mb, roads_mem_mb, study_area_mem_mb
+from ukrui.resources import (
+    clip_cells, composition_mem_mb, edge_mem_mb, focal_mem_mb, layer_mem_mb, roads_mem_mb, study_area_mem_mb,
+)
 
 CFG = load_run_config("config/config.yml", config.get("run"))
 RUN = CFG["run_name"]
@@ -70,6 +72,7 @@ CELLS = clip_cells(
 )
 LAYER_MB = layer_mem_mb(CELLS)
 FOCAL_MB = focal_mem_mb(CELLS)
+EDGE_MB = edge_mem_mb(CELLS)
 ROADS_MB = roads_mem_mb(CELLS)
 STUDY_AREA_MB = study_area_mem_mb(Path(CFG["study_area_path"]).stat().st_size)
 COMPOSITION_MB = composition_mem_mb(CELLS)
@@ -150,6 +153,8 @@ STACKS = {
     # Urban edge: one layer per composite and settlement size (decided 2026-12-14).
     "edge_sides": [f"{c}__{settlement_layer_name(ha)}" for c in COMPOSITES for ha in MIN_SETTLEMENT_HA],
     "edge_largest_patch": [f"{c}__{settlement_layer_name(ha)}" for c in COMPOSITES for ha in MIN_SETTLEMENT_HA],
+    # Id of that largest touching patch (2026-12-21), to sum edge per patch.
+    "edge_patch_id": [f"{c}__{settlement_layer_name(ha)}" for c in COMPOSITES for ha in MIN_SETTLEMENT_HA],
     "focal_share": [f"{mask}__{focal_radius_name(r)}" for mask in FOCAL_MASKS for r in FOCAL_RADII],
     "focal_valid_fraction": [focal_radius_name(r) for r in FOCAL_RADII],
 }
@@ -566,18 +571,21 @@ rule edge:
     input:
         settlement=layer("settlement_masks", "settlement_{min_ha}ha"),
         area=layer("patch_area_vegetation", "{composite}"),
+        ids=layer("patch_ids_vegetation", "{composite}"),
     output:
         sides=layer("edge_sides", "{composite}__settlement_{min_ha}ha"),
         largest=layer("edge_largest_patch", "{composite}__settlement_{min_ha}ha"),
+        patch_id=layer("edge_patch_id", "{composite}__settlement_{min_ha}ha"),
     resources:
-        # Several float32 arrays at once, like focal share (London SE 1.3 GB).
-        mem_mb=FOCAL_MB,
+        # Several float32 and int32 arrays at once (London SE 1.93 GB with the
+        # patch id pass, 2026-12-21).
+        mem_mb=EDGE_MB,
     benchmark:
         benchmark("edge", "{composite}__settlement_{min_ha}ha")
     shell:
-        "{STEP} edge --settlement {input.settlement:q} --area {input.area:q} "
+        "{STEP} edge --settlement {input.settlement:q} --area {input.area:q} --ids {input.ids:q} "
         "--layer {wildcards.composite}__settlement_{wildcards.min_ha}ha --output {output.sides:q} "
-        "--largest-output {output.largest:q} {TAG_ARGS}"
+        "--largest-output {output.largest:q} --patch-id-output {output.patch_id:q} {TAG_ARGS}"
 
 
 rule labels:

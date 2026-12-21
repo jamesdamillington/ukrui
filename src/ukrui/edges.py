@@ -14,6 +14,11 @@ cell stores two values:
       and a large patch counts all its vegetation sides against the large
       one; this needs vegetation on two sides from different patches, which
       is rare.
+    - touching patch id (touching_patch_id(), added 2026-12-21): the id of
+      that largest patch, so zone tables can sum edge per vegetation patch
+      and R can class each piece of edge by the patch it faces (island edge
+      if the patch is an island, classic edge if it is at least L and not
+      an island), for any definition.
 
 Only the four sides count: diagonal contact is not an edge, as for
 enclosure. Sides facing barrier, NoData, other valid land or the raster
@@ -80,3 +85,48 @@ def urban_edge(settlement: np.ndarray, patch_area: np.ndarray) -> tuple[np.ndarr
 
     sides[settlement == MASK_NODATA] = MASK_NODATA
     return sides, largest
+
+
+def touching_patch_id(settlement: np.ndarray, patch_area: np.ndarray, patch_ids: np.ndarray) -> np.ndarray:
+    """Id of the largest vegetation patch touching each settlement cell by a side.
+
+    The same patch whose area urban_edge() stores as largest_patch_ha, so
+    the two layers agree. Two different patches of equal area touching one
+    cell are rare; the smaller id is taken so the result does not depend on
+    the order sides are visited.
+
+    Args:
+        settlement: uint8 settlement mask for one minimum size (1 /
+            0 / 255).
+        patch_area: float32 vegetation patch area in ha for one composite,
+            NaN off patch cells.
+        patch_ids: integer vegetation patch ids of the same composite
+            (patches.patch_ids()), 0 off patch cells.
+
+    Returns:
+        int32: the touching patch id on settlement cells with at least one
+        vegetation side, 0 elsewhere (including NoData).
+
+    Raises:
+        ValueError: if the grids differ, or patch_ids and patch_area do not
+            mark the same cells as patch cells.
+    """
+    if not (settlement.shape == patch_area.shape == patch_ids.shape):
+        raise ValueError("settlement, patch_area and patch_ids must share the same grid.")
+    if np.any((patch_ids > 0) != ~np.isnan(patch_area)):
+        raise ValueError("patch_ids and patch_area must mark the same patch cells.")
+    is_settlement = settlement == 1
+
+    best_area = np.full(settlement.shape, -np.inf, dtype=np.float32)
+    best_id = np.zeros(settlement.shape, dtype=np.int32)
+    for dy, dx in _SIDES:
+        neighbour_area = _neighbour(patch_area, dy, dx, np.nan)
+        neighbour_id = _neighbour(patch_ids.astype(np.int32, copy=False), dy, dx, 0)
+        faces = is_settlement & (neighbour_id > 0)
+        larger = faces & (neighbour_area > best_area)
+        # Equal area from a different patch: keep the smaller id.
+        tie = faces & (neighbour_area == best_area) & (neighbour_id < best_id)
+        take = larger | tie
+        best_area[take] = neighbour_area[take]
+        best_id[take] = neighbour_id[take]
+    return best_id

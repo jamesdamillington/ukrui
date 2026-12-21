@@ -18,7 +18,7 @@ from ukrui import MASK_NODATA
 from ukrui.classic import large_patch_mask
 from ukrui.clip import LCM_BAND_NAMES, buffer_study_area, clip_raster, select_zones, study_area
 from ukrui.distances import straight_distance, surface_distance
-from ukrui.edges import urban_edge
+from ukrui.edges import touching_patch_id, urban_edge
 from ukrui.focal import focal_share, focal_valid_fraction, focal_window
 from ukrui.io import (
     check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
@@ -372,20 +372,25 @@ def concat_tables_step(tables: list[str | Path], output: str | Path) -> Path:
 
 
 def edge_step(
-    settlement_path: str | Path, area_path: str | Path, layer: str, sides_output: str | Path,
-    largest_output: str | Path, tags: dict,
-) -> tuple[Path, Path]:
+    settlement_path: str | Path, area_path: str | Path, ids_path: str | Path, layer: str,
+    sides_output: str | Path, largest_output: str | Path, patch_id_output: str | Path, tags: dict,
+) -> tuple[Path, Path, Path]:
     """Urban edge of settlement of one minimum size against one vegetation
     composite: vegetation-facing sides per settlement cell (uint8, 255
-    NoData) and the largest touching patch's area in ha (float32, NaN
-    where no vegetation side)."""
+    NoData), the largest touching patch's area in ha (float32, NaN where no
+    vegetation side) and that patch's id (int32, 0 where no vegetation
+    side; added 2026-12-21 so edge can be summed per vegetation patch)."""
     settlement, settlement_grid = _read_layer(settlement_path)
     area, area_grid = _read_layer(area_path)
-    grid = check_same_grid(settlement_grid, area_grid)
+    ids, _, ids_grid = _read_patch_ids(ids_path)
+    grid = check_same_grid(check_same_grid(settlement_grid, area_grid), ids_grid)
     sides, largest = urban_edge(settlement, area)
     sides_path = write_bands(sides_output, {layer: sides}, grid, "uint8", MASK_NODATA, tags=tags)
     largest_path = write_bands(largest_output, {layer: largest}, grid, "float32", None, tags=tags)
-    return sides_path, largest_path
+    del sides, largest  # England: free 3 GB before the patch id pass
+    touching = touching_patch_id(settlement, area, ids)
+    patch_id_path = write_bands(patch_id_output, {layer: touching}, grid, "int32", 0, tags=tags)
+    return sides_path, largest_path, patch_id_path
 
 
 def labels_step(ids_path: str | Path, lcm_path: str | Path, class_groups: dict[str, list[int]],

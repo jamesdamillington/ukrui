@@ -39,6 +39,17 @@ def focal_mem_mb(cells: int) -> int:
     return math.ceil(1500 + 24 * cells / 1e6)
 
 
+def edge_mem_mb(cells: int) -> int:
+    """Urban edge jobs: 1.5 GB plus 36 bytes per cell. Since 2026-12-21 the
+    job also finds the largest touching patch's id (edges.touching_patch_id):
+    it holds the settlement mask, float32 patch area, int32 patch ids, and
+    float32/int32 best and neighbour arrays. Measured 2026-12-21: London SE
+    1.93 GB (was 1.3 GB, when edge used focal_mem_mb()); about 29 bytes per
+    cell above a 0.4 GB base, so England is expected near 18.5 GB. 36 bytes
+    leaves room until England is measured."""
+    return math.ceil(1500 + 36 * cells / 1e6)
+
+
 def roads_mem_mb(cells: int) -> int:
     """Roads relabelling (ukrui.roads): 1.5 GB plus 20 bytes per cell. It
     holds the float64 centreline distance and the EDT's temporaries, int32
