@@ -120,7 +120,8 @@ list(
   # floor = settlement / all sides and area <= max_island_ha; or if its
   # group of patches joined across roads (connected components of
   # vegetation_patch_road_pairs) passes, with the road sides between
-  # members left out and areas summed. To be ported to R for the sweep.
+  # members left out and areas summed. R port: island_patches() in
+  # R/islands.R (checked by analysis/compare_island_rule.R).
   tar_target(
     vegetation_patch_sides_file,
     file.path(neighbourhood_dir, "vegetation_patch_sides.csv"),

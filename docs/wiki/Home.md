@@ -21,13 +21,13 @@ A record of methods decisions and open questions for a solo research project on 
 - **Known errors.**
   - Airfields score as intermix.
   - Vegetation wedges that cut into towns have no rule yet; they are deferred until road and rail corridors are looked at.
-  - The four rules are still in exploratory Python scripts. The R island rule (a port of `ukrui.islands`) and the zone summaries are not written yet.
+  - The four rules are still in exploratory Python scripts. Zone tables for classic interface and edge, and the R island rule (`R/islands.R`, identical to `ukrui.islands` on London SE for all 36 parameter sets), were written on 2026-12-21; type order in R is not.
 - **Three rule sets to compare.** These are a fixed Schug-style WUI benchmark, the four FC RUI types with their parameters swept, and a setting × form framework. They will be compared by LSOA and by uniform grid or hexagon zones. Which settlement setting axis to use is the open design question for this session.
-- **Pipeline.** The raster stage runs in Python (`src/ukrui`, run by Snakemake), with 250 Python tests (2026-12-21). R's `_targets.R` reads its outputs. London SE runs in about 2 minutes on the laptop. England runs in about 12 minutes on a local workstation, with no job above 13.2 GB, so it needs no tiling so far ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")).
+- **Pipeline.** The raster stage runs in Python (`src/ukrui`, run by Snakemake), with 270 Python tests and 61 R tests (2026-12-21). R's `_targets.R` reads its outputs. London SE runs in about 2 minutes on the laptop. England runs in about 12 minutes on a local workstation, with no job above 13.2 GB, so it needs no tiling so far ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")).
 - **Next:**
   - decide the setting axis;
-  - the classic interface LSOA table (edge length, and edge length per hectare of settlement);
-  - the R island rule, then the rule sets as named parameter sets that R loops over;
+  - type order in R, with the rule sets as named parameter sets that R loops over;
+  - England runs of the zone tables;
   - zone summaries, then validation against fire data.
 - **External input.** The Forestry Commission's slides and written evidence name the four RUI types but give no criteria; a fuller reply is awaited. Questions on spotting (which vegetation produces embers, and over what distance) went to colleagues on 2026-12-18. Until they reply, definitions use surface spread only ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")).
 
