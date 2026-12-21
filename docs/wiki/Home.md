@@ -19,13 +19,13 @@ A record of methods decisions and open questions for a solo research project on 
 - **All four RUI types have a provisional rule.** Classic interface, intermix, isolated interface and interface islands are each defined and mapped together for London SE and England (`analysis/map_rui_types.py`). The rules are summarised in a table at the top of [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"). Every threshold stays provisional until the sweep against fires, and those set on London SE maps still have to be checked across England.
 - **Islands and roads settled for now (2026-12-18).** Major roads are taken out of settlement using OS Open Roads. A patch side facing a road counts as whatever lies across it, and patches facing each other across a road are tested as one group. England was rerun with these rules: under `veg_all` with a 50 ha classic minimum, there are 192,849 ha of island settlement, 184,274 ha of classic and 6,574 ha not RUI.
 - **Known errors.**
-  - Airfields score as intermix.
   - Vegetation wedges that cut into towns have no rule yet; they are deferred until road and rail corridors are looked at.
   - The four rules are now pipeline layers summarised in a level table per composite, with type order applied in R for any definition (`R/rui_types.R`, 2026-12-21). On London SE, settlement per type matches the exploratory maps in every LSOA; vegetation differs by 0.1-1% per type, from settlement cells tied for nearest. England not yet run.
-- **Three rule sets to compare.** These are a fixed Schug-style WUI benchmark, the four FC RUI types with their parameters swept, and a setting × form framework. They will be compared by LSOA and by uniform grid or hexagon zones. Which settlement setting axis to use is the open design question for this session.
+- **Three rule sets to compare.** These are a fixed Schug-style WUI benchmark, the four FC RUI types with their parameters swept, and a setting × form framework. They will be compared by LSOA and by uniform grid or hexagon zones. The setting axis was decided on 2026-12-21: settlement size (hamlet, village, town, city) crossed with remoteness from a town, with form taken only from the form tests ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), Setting axis).
 - **Pipeline.** The raster stage runs in Python (`src/ukrui`, run by Snakemake), with 303 Python tests and 81 R test expectations (2026-12-21). R's `_targets.R` reads its outputs. London SE runs in about 2 minutes on the laptop. England runs in about 12 minutes on a local workstation, with no job above 13.2 GB, so it needs no tiling so far ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")).
 - **Next:**
-  - decide the setting axis;
+  - water bridging (100 m, decided 2026-12-21) in the settlement size layers, then rebuild the settlement layers and level table;
+  - build the setting axis in R from the level table (more size levels to add), with RUC 2021 and GHS-SMOD comparisons;
   - England runs of the new layers, zone tables and level table on the local workstation;
   - definition sweeps in R (named parameter sets looped over `rui_type_area()`);
   - zone summaries, then validation against fire data.
@@ -33,6 +33,7 @@ A record of methods decisions and open questions for a solo research project on 
 
 ## Recent decisions
 
+- 2026-12-21: airports and airfields stay in the RUI (real structures beside vegetation); an infrastructure mask is to flag them in reporting ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-21: zone summaries use one level table per composite, with type order applied in R for any definition (option B) ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"))
 - 2026-12-21: spotting distance S 50, 100, 250, 500 m, ember sets conifer, conifer + heath_bog, woodland + heath_bog ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-21: island defaults: enclosure 0.75, no settlement floor, at most 2,000 ha (2,000 added to the sweep); zone summaries count cells, not patches ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))

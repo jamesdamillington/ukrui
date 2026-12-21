@@ -82,3 +82,18 @@ The enclosure raster shows each patch on its own, with road sides onto other veg
 [In patch id, area and enclosure layers, NA means "not a patch cell", so NA covers both other valid cells and NoData; the matching mask tells them apart.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-08 over="0 on valid cells outside patches, keeping NA for NoData only as in masks and distances"} An area or enclosure of 0 would read as a real value of a patch. In the files, ids use 0 as their NoData value and area and enclosure use NaN, so QGIS and R read all three as NA off patches. Enclosure is also NaN on a patch with no counted perimeter side (bordered only by barrier and NoData; see [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). Patch ids are arbitrary (the order `scipy.ndimage.label` meets patches) and numbered separately in each composite, so the area, enclosure and label outputs all come from one id file and a patch is identified by composite and id together.
 
 [Patch area uses the nominal cell area (25 m x 25 m = 0.0625 ha).]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-08 over="terra's default cellSize, which reprojects planar cells to longitude/latitude and returns their area on the ellipsoid"} The ellipsoidal area differs slightly from 625 m2 and varies across British National Grid, which would make the minimum settlement size and large-patch thresholds depend on position.
+
+## Nearest settlement and level table codes
+
+Two later outputs (2026-12-21) code cells in their own ways:
+
+| Output | Value | Meaning |
+| --- | --- | --- |
+| `nearest_settlement` (int32) | 0 or more | Flat index (row x width + column) of the nearest settlement cell by surface distance |
+| `nearest_settlement` | -1 (the file's NoData) | No settlement cell within the largest d, or NoData |
+| Level table, settlement columns | 0 to the number of swept values | Swept values passed (see the Glossary's level) |
+| Level table, `town_<T>ha` | 254 | Settlement too large to be isolated |
+| Level table, settlement columns of vegetation rows | 255 | No settlement cell within the largest d |
+| Level table, `veg_reach`, `in_island_<k>` | NA | Settlement rows: these columns describe vegetation cells only |
+
+`surface_distance_island` follows the distance coding above (metres, Inf beyond the largest d or behind barriers, NaN on NoData).

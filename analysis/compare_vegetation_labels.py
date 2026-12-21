@@ -16,7 +16,12 @@ also says island.
 
 Usage, from the project root (ukrui env), after map_rui_types.py and the
 nearest_settlement rule:
-    python analysis/compare_vegetation_labels.py [--run RUN] [--map NAME]
+    python analysis/compare_vegetation_labels.py [--run RUN] [--map NAME] [--write]
+
+--write saves the differing cells for QGIS as
+<run>/exploration/vegetation_ties__<map>.tif: code = map type x 10 + lookup
+type (types 1 island ... 5 not RUI), e.g. 34 = intermix on the map, classic
+by lookup; 0 elsewhere. A style with the common codes is written beside it.
 """
 
 import argparse
@@ -25,7 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from ukrui.config import load_run_config
-from ukrui.io import read_bands
+from ukrui.io import read_bands, write_bands
 
 SETTLEMENT = "settlement_0.4ha"
 TYPES = ["island", "isolated", "intermix", "classic", "not RUI"]
@@ -39,13 +44,15 @@ def main():
                         help="four-type map in <run>/exploration/, without .tif")
     parser.add_argument("--reach-m", type=float, default=100, help="the map's reach d")
     parser.add_argument("--composite", default="veg_all", help="the map's vegetation composite")
+    parser.add_argument("--write", action="store_true", help="write the differing cells as a raster for QGIS")
     args = parser.parse_args()
 
     cfg = load_run_config("config/config.yml", args.run)
     run_dir = Path(cfg["derived_dir"]) / cfg["run_name"]
     layers = run_dir / "neighbourhood"
 
-    codes = next(iter(read_bands(run_dir / "exploration" / f"{args.map}.tif")[0].values()))
+    bands, grid = read_bands(run_dir / "exploration" / f"{args.map}.tif")
+    codes = next(iter(bands.values()))
     nearest = read_bands(layers / "nearest_settlement.vrt", [SETTLEMENT])[0][SETTLEMENT]
     distance = read_bands(layers / "surface_distance_settlement.vrt", [SETTLEMENT])[0][SETTLEMENT]
 
@@ -72,6 +79,25 @@ def main():
         old_name = TYPES[old - 1] if old else "none"
         new_name = TYPES[new - 1] if new else "none"
         print(f"  map {old_name:9s} -> lookup {new_name:9s} {n:,}")
+
+    if args.write:
+        difference = np.where(differ, from_map * 10 + looked_up, 0).astype(np.uint8)
+        path = write_bands(run_dir / "exploration" / f"vegetation_ties__{args.map}.tif",
+                           {"map_x10_plus_lookup": difference}, grid, "uint8", 0)
+        path.with_suffix(".qml").write_text(_style(pairs.T))
+        print(f"Wrote {path}")
+
+
+def _style(pairs) -> str:
+    """A paletted QGIS style for the code pairs found (map x 10 + lookup)."""
+    colours = ["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00", "#a65628", "#f781bf", "#999999"]
+    entries = "\n".join(
+        f'        <paletteEntry value="{old * 10 + new}" color="{colours[i % len(colours)]}" alpha="255" '
+        f'label="map {TYPES[old - 1] if old else 'none'}, lookup {TYPES[new - 1] if new else 'none'}"/>'
+        for i, (old, new) in enumerate(pairs))
+    return ("<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>\n<qgis version=\"3.40\">\n  <pipe>\n"
+            '    <rasterrenderer type="paletted" opacity="1" alphaBand="-1" band="1">\n      <colorPalette>\n'
+            f"{entries}\n      </colorPalette>\n    </rasterrenderer>\n  </pipe>\n</qgis>\n")
 
 
 if __name__ == "__main__":

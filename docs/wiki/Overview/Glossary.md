@@ -104,16 +104,26 @@ The terms this project uses, what each means here, and what to avoid saying inst
 - the four FC RUI types, with parameters swept;
 - setting × form.
 
-**Setting** and **form.** The two axes of the setting × form rule set, which is not yet designed:
+**Setting** and **form.** The two axes of the setting × form rule set (axes decided 2026-12-21; not yet built):
 
-- **Setting** is where a settlement patch sits on an urban-village-isolated scale (size and remoteness). The England and Wales Rural Urban Classification is the nearest official scheme ([RUC 2021 methodology](https://guidebook.ukllc.ac.uk/_downloads/1aa2e3876e531089dc7a388eac88fdf6/RUC_2021_methodology.pdf "cite")).
-- **Form** is where vegetation lies relative to the settlement patch: outside it, interleaved with it or enclosed by it.
+- **Setting** is a settlement patch's size class (hamlet, village, town or city, from patch area) crossed with its remoteness (near or far from a town of at least T ha, cut at D km), with swept cut points. Vegetation takes the setting of its nearest settlement. The England and Wales Rural Urban Classification is the nearest official scheme ([RUC 2021 methodology](https://guidebook.ukllc.ac.uk/_downloads/1aa2e3876e531089dc7a388eac88fdf6/RUC_2021_methodology.pdf "cite")).
+- **Form** is where vegetation lies relative to the settlement patch: outside it (edge), interleaved with it or enclosed by it, from the classic, intermix and island tests only; size plays no part in form.
 
 ## Zones and validation
 
 **Zone.** A polygon that results are summarised to: an LSOA 2021, or later a grid cell or hexagon. *Avoid:* neighbourhood, area (alone), reporting unit.
 
 **Zone summary.** For one definition, the area of cells of each RUI type, and of cells passing each test, in each zone, with other cell measures (such as urban edge length) summed per zone. Zone summaries count cells, including for patch-level tests, so a patch crossing a zone boundary is split between the zones by area.
+
+**Level.** A cell's result for one test, stored so that every swept value of the test's parameter can be applied later without recomputing anything. Instead of a pass or fail for one value, the level counts how many of the swept values the cell passes. Each test needs only one level per cell, because passing a strict value implies passing every looser one. For example:
+
+- **Reach tests** (distance to vegetation, to a large patch or to an island patch): the number of swept d values within which the target lies. With d swept at 25, 50, 75, 100, 125, 250 and 500 m, a settlement cell 60 m from vegetation passes d = 75 m and every larger d, so its level is 5. A cell 600 m away has level 0.
+- **Threshold tests** (vegetation share, edge ratio, classic minimum settlement size): the number of swept minimums the cell's value meets. With share swept at 50, 55, 60 and 65%, a cell in a window with 62% vegetation has level 3.
+- **Isolation:** the number of swept distances by which the nearest town lies strictly further away. A settlement too large to be isolated is coded 254.
+
+Applying a definition turns each level back into a pass or fail. The definition's value has a position in the sorted sweep, and the cell passes if its level reaches the level that position needs. For example, d = 100 m needs a reach level of at least 4. Levels are stored in the level table and are a computing device, not a measure to report. *Avoid:* score, rank.
+
+**Level table.** For one vegetation composite, the area of cells with each combination of levels in each zone, settlement and vegetation cells apart (`outputs/<run>/level_table/<composite>.parquet`). A vegetation cell carries the levels of its nearest settlement cell. Every zone summary of a definition can be computed from it, with type order applied in R, so no raster is made per definition.
 
 **Validation sweep.** Computing zone summaries for every definition in the parameter space, then comparing how well each explains fire outcomes per zone, with spatial block cross-validation (see [Validation](../Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9")). Reporting the share of fires captured together with the RUI area stops a definition winning by covering everything (Dang et al. 2026, *Sustainable Cities and Society* 145: 107469). *Avoid:* fire sweep (informal); calibration.
 

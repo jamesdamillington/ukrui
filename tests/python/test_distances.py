@@ -241,8 +241,8 @@ def test_surface_nearest_gives_the_flat_index_of_the_nearest_target_cell():
     _, nearest = surface_nearest(target, barrier, CELL, CAP)
 
     assert nearest.dtype == np.int32
-    assert nearest[0, :3].tolist() == [0, 0, 0]
-    assert nearest[0, 4:].tolist() == [6, 6, 6]
+    assert nearest[0, :3].tolist() == [0, 0, 0]  # columns 0-2 are nearer the left target (index 0)
+    assert nearest[0, 4:].tolist() == [6, 6, 6]  # columns 4-6 nearer the right one (index 6)
     assert nearest[0, 3] in (0, 6)  # a tie: either end, but one of them
 
 

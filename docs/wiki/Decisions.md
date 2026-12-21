@@ -8,6 +8,13 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), settlement patches bridged across water (not land) gaps up to 100 m wherever settlement size is used; swept 0, 100, 150 m
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), setting size from LCM only, not BUA 2022 polygons, for comparison over time
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), setting in rule set (c) crosses settlement size (hamlet, village, town, city) with remoteness from a town, binned with swept cut points (not a single urban / village / isolated axis)
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), form in rule set (c) comes only from the form tests; size only from the setting axis (rule set (b) keeps its size rule)
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), four size classes, hamlet / village / town / city, cut at 10, 100 and 2,000 ha by default (provisional), each swept
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), the first setting build is checked against RUC 2021 (LSOA) and GHS-SMOD; settlement population later
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), airports and airfields stay in the RUI in every RUI type; an infrastructure mask is to flag them in reporting (not to mask them out)
 - 2026-12-21, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), zone summaries use one level table per composite (option B), with type order applied in R; not a classification per definition in Python
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), spotting distance S swept at 50, 100, 250, 500 m; woodland ember set dropped
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), surface reach d also tested at 25 and 50 m

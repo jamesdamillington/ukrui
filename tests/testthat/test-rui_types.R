@@ -60,6 +60,9 @@ areas <- function(result) {
 test_that("rui_type_area applies type order and reach to settlement and vegetation", {
   result <- rui_type_area(level_table, island_sets, definition, sweep, "LSOA21CD")
 
+  # Areas are powers of 2, so each total shows which rows it holds:
+  # intermix 12 = rows 3 (4) + 4 (8); row 7 (64, beyond 50 m) and row 10
+  # (512, vegetation beyond 50 m of settlement) get no type.
   expect_equal(areas(result), c(
     "settlement classic" = 16, "settlement intermix" = 12, "settlement island" = 1,
     "settlement isolated" = 2, "settlement not_rui" = 32,
@@ -72,12 +75,12 @@ test_that("the nearby condition and the island set change the types", {
                           sweep, "LSOA21CD")
   # Row 2 has a settlement of the nearby size close by: intermix, not isolated.
   expect_false("settlement isolated" %in% names(areas(nearby)))
-  expect_equal(areas(nearby)[["settlement intermix"]], 14)
+  expect_equal(areas(nearby)[["settlement intermix"]], 14) # rows 2 (2) + 3 (4) + 4 (8)
 
   stricter <- rui_type_area(level_table, island_sets,
                             utils::modifyList(definition, list(enclosure_min = 0.8)), sweep, "LSOA21CD")
   # No island under set 2: row 1 is isolated; the island vegetation is out of reach.
-  expect_equal(areas(stricter)[["settlement isolated"]], 3)
+  expect_equal(areas(stricter)[["settlement isolated"]], 3) # rows 1 (1) + 2 (2)
   expect_false(any(grepl("island", names(areas(stricter)))))
 })
 
@@ -86,11 +89,13 @@ test_that("a longer reach brings in more cells", {
                           sweep, "LSOA21CD")
   # At 100 m, row 7 is in reach (classic: its 50 ha patch is within 100 m),
   # row 6 is classic too, and the vegetation at level 1 joins.
-  expect_equal(areas(result)[["settlement classic"]], 16 + 32 + 64)
-  expect_equal(areas(result)[["vegetation classic"]], 256 + 512)
+  expect_equal(areas(result)[["settlement classic"]], 16 + 32 + 64) # rows 5, 6, 7
+  expect_equal(areas(result)[["vegetation classic"]], 256 + 512) # rows 9, 10
 })
 
 test_that("values outside the sweep and unknown composites are refused", {
+  # 75 m is not in this sweep (25, 50, 100); town size 300 ha has no column;
+  # max 500 ha has no island set; composite x has no rows.
   expect_error(rui_type_area(level_table, island_sets, utils::modifyList(definition, list(reach_m = 75)),
                              sweep, "LSOA21CD"), "not in the sweep")
   expect_error(rui_type_area(level_table, island_sets, utils::modifyList(definition, list(town_ha = 300)),
@@ -102,8 +107,8 @@ test_that("values outside the sweep and unknown composites are refused", {
 })
 
 test_that("reach_level counts the swept d values from d upwards", {
-  expect_equal(reach_level(25, c(100, 25, 50)), 3)
-  expect_equal(reach_level(100, c(25, 50, 100)), 1)
+  expect_equal(reach_level(25, c(100, 25, 50)), 3) # 25, 50 and 100 (order of the sweep does not matter)
+  expect_equal(reach_level(100, c(25, 50, 100)), 1) # 100 only
 })
 
 test_that("default_definition and level_sweep read the config", {

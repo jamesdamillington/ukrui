@@ -217,8 +217,8 @@ def test_edge_by_patch_sums_sides_times_cell_size_per_facing_patch(edge_layers):
     edge = edge_lookup(zonal_edge_by_patch(**edge_layers, zones=EDGE_ZONES, id_field="zone_id",
                                            min_settlement_ha=[20]))
 
-    assert edge[("left", 20, 5)] == pytest.approx(25)
-    assert edge[("left", 20, 6)] == pytest.approx(50)
+    assert edge[("left", 20, 5)] == pytest.approx(25)  # cell (0, 0): 1 side x 25 m
+    assert edge[("left", 20, 6)] == pytest.approx(50)  # cell (1, 0): 2 sides x 25 m
     assert edge[("right", 20, 5)] == pytest.approx(100)  # 3 + 1 sides
     # Cell (3, 3) is half in the zone: its one side counts half.
     assert edge[("half_cell", 20, 5)] == pytest.approx(12.5)
@@ -230,7 +230,7 @@ def test_edge_by_patch_keeps_only_settlement_patches_of_at_least_s(edge_layers):
     edge = edge_lookup(table)
 
     assert not any(key[0] == "left" and key[1] == 50 for key in edge)  # 30 ha settlement < 50
-    assert edge[("right", 50, 5)] == pytest.approx(100)
+    assert edge[("right", 50, 5)] == pytest.approx(100)  # 60 ha settlement >= 50: its 4 sides x 25 m
     assert set(table.columns) == {"zone_id", "min_settlement_ha", "patch_id", "edge_m"}
 
 
@@ -239,15 +239,16 @@ def test_settlement_area_counts_settlement_cells_in_patches_of_at_least_s(edge_l
                                   min_settlement_ha=[20, 50])
     area = {(r.zone_id, r.min_settlement_ha): r.settlement_ha for r in table.itertuples()}
 
-    assert area[("left", 20)] == pytest.approx(4 * 0.0625)
+    assert area[("left", 20)] == pytest.approx(4 * 0.0625)  # column 0: four cells of the 30 ha settlement
     assert area[("left", 50)] == 0  # every zone and S has a row, zero included
-    assert area[("right", 50)] == pytest.approx(2 * 0.0625)
-    assert area[("half_cell", 20)] == pytest.approx(0.5 * 0.0625)
+    assert area[("right", 50)] == pytest.approx(2 * 0.0625)  # cells (2, 3) and (3, 3), 60 ha settlement
+    assert area[("half_cell", 20)] == pytest.approx(0.5 * 0.0625)  # half of cell (3, 3)
 
 
 def test_settlement_area_works_with_a_single_s(edge_layers):
     table = zonal_settlement_area(edge_layers["settlement_area_path"], EDGE_ZONES, "zone_id", min_settlement_ha=[50])
 
+    # Cells (2, 3) and (3, 3); the 30 ha settlement on the left is under 50 ha.
     assert table.set_index("zone_id").loc["right", "settlement_ha"] == pytest.approx(2 * 0.0625)
 
 
@@ -297,14 +298,16 @@ def test_classic_levels_give_settlement_area_by_largest_patch_size_within_reach(
                                                reach_m=[25, 100], min_settlement_ha=[20]))
     cell = 0.0625
 
-    # d = 25: cell (0, 0) reaches a 50 ha patch, (1, 0) only a smaller one.
-    assert area[("left", 20, 25, 50)] == pytest.approx(cell)
-    assert area[("left", 20, 25, 0)] == pytest.approx(cell)
+    # d = 25: cell (0, 0) reaches a 50 ha patch (10 m), (1, 0) only a smaller
+    # one (10 m to any patch, 120 m to a 50 ha one).
+    assert area[("left", 20, 25, 50)] == pytest.approx(cell)  # (0, 0)
+    assert area[("left", 20, 25, 0)] == pytest.approx(cell)  # (1, 0)
     assert not any(k[0] == "right" and k[2] == 25 for k in area)  # 30 m is beyond 25 m
     # d = 100: (2, 0) now reaches a small patch; (3, 0) at 200 m reaches none.
-    assert area[("left", 20, 100, 0)] == pytest.approx(2 * cell)
+    assert area[("left", 20, 100, 0)] == pytest.approx(2 * cell)  # (1, 0) and (2, 0): 120 m to 50 ha
+    # (2, 3) at 90 m and (3, 3) at 30 m from a 50 ha patch.
     assert area[("right", 20, 100, 50)] == pytest.approx(2 * cell)
-    assert area[("half_cell", 20, 100, 50)] == pytest.approx(0.5 * cell)
+    assert area[("half_cell", 20, 100, 50)] == pytest.approx(0.5 * cell)  # half of (3, 3)
 
 
 def test_classic_levels_keep_only_settlement_patches_of_at_least_s(classic_layers):

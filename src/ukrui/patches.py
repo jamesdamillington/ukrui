@@ -136,26 +136,85 @@ def threshold_settlement(
     return settlement
 
 
+def water_bridges(built_mask: np.ndarray, water: np.ndarray, radius_cells: int) -> np.ndarray:
+    """Water cells that join built patches across narrow water.
+
+    A morphological closing of built land with a disk of radius_cells fills
+    gaps up to about 2 * radius_cells cells wide; the filled cells that are
+    water become bridges (config water_bridge_m, decided 2026-12-21: a
+    100 m default, radius 2 for 25 m cells, so York is one settlement
+    across the Ouse). Gaps across land are never bridged, so villages near
+    a town stay separate. Cells beyond the raster edge count as not built
+    (border_value 0), so the edge creates no bridges.
+
+    Args:
+        built_mask: uint8 mask (1 = built, 0 = other valid cell, 255 = NoData).
+        water: boolean array of water cells (LCM 13, 14), same shape.
+        radius_cells: disk radius in cells; 0 gives no bridges.
+
+    Returns:
+        Boolean array, True on bridge cells.
+    """
+    if water.shape != built_mask.shape:
+        raise ValueError("water must have the built mask's shape.")
+    if radius_cells < 0:
+        raise ValueError("radius_cells must be 0 or more.")
+    built = built_mask == 1
+    if radius_cells == 0:
+        return np.zeros_like(built)
+    y, x = np.ogrid[-radius_cells: radius_cells + 1, -radius_cells: radius_cells + 1]
+    disk = x * x + y * y <= radius_cells * radius_cells
+    closed = ndimage.binary_closing(built, structure=disk, border_value=0)
+    return closed & water & ~built
+
+
+def settlement_patch_ids(
+    built_mask: np.ndarray, bridge: np.ndarray | None = None, directions: int = 8
+) -> tuple[np.ndarray, int]:
+    """Label built patches, joined across bridge cells (see water_bridges()).
+
+    Bridge cells link patches but are not part of any settlement: their id
+    is set to 0 afterwards, so patch areas count built cells only. A label
+    made of bridge cells alone has area 0, below any minimum size.
+
+    Returns:
+        (ids, n) as patch_ids(), with ids only on built cells.
+    """
+    if bridge is None:
+        return patch_ids(built_mask, directions)
+    if bridge.shape != built_mask.shape:
+        raise ValueError("bridge must have the built mask's shape.")
+    joined = np.where(bridge, np.uint8(1), built_mask)
+    ids, n = patch_ids(joined, directions)
+    ids[built_mask != 1] = 0
+    return ids, n
+
+
 def settlement_mask(
-    built_mask: np.ndarray, min_settlement_ha: float, cell_area_ha: float, directions: int = 8
+    built_mask: np.ndarray, min_settlement_ha: float, cell_area_ha: float, directions: int = 8,
+    bridge: np.ndarray | None = None,
 ) -> np.ndarray:
     """Mask of built cells in settlements of at least min_settlement_ha.
 
     Built land is not size-filtered in the masks; minimum settlement size is
     a sweep parameter (1, 5, 25 ha; decided 2026-12-01 and 2026-12-08).
+    bridge: optional water bridge cells (water_bridges()); None joins
+    nothing across water.
     """
-    ids, n = patch_ids(built_mask, directions)
+    ids, n = settlement_patch_ids(built_mask, bridge, directions)
     return threshold_settlement(built_mask, ids, patch_area_by_id(ids, n, cell_area_ha), min_settlement_ha)
 
 
 def settlement_masks(
-    built_mask: np.ndarray, min_settlement_ha: list[float], cell_area_ha: float, directions: int = 8
+    built_mask: np.ndarray, min_settlement_ha: list[float], cell_area_ha: float, directions: int = 8,
+    bridge: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
     """One settlement mask per minimum size, keyed e.g. "settlement_5ha".
 
-    Built patches are labelled once and shared by every size.
+    Built patches are labelled once (joined across bridge cells, if given)
+    and shared by every size.
     """
-    ids, n = patch_ids(built_mask, directions)
+    ids, n = settlement_patch_ids(built_mask, bridge, directions)
     area_by_id = patch_area_by_id(ids, n, cell_area_ha)
     return {
         settlement_layer_name(min_ha): threshold_settlement(built_mask, ids, area_by_id, min_ha)

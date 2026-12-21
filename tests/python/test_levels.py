@@ -30,19 +30,25 @@ def zones(polygons):
 
 def test_count_met_counts_reach_values_within_and_thresholds_reached():
     distance = np.array([0.0, 30.0, 100.0, 101.0, np.inf, np.nan])
+    # 0 m is within all three d; 30 m within 50 and 100; 100 m within 100
+    # only; 101 m, Inf and NaN within none.
     assert count_met(distance, [25, 50, 100]).tolist() == [3, 2, 1, 0, 0, 0]
     share = np.array([0.4, 0.5, 0.65, np.nan])
+    # 0.4 meets neither; 0.5 meets 0.5 (at least); 0.65 both; NaN none.
     assert count_met(share, [0.5, 0.6], above=True).tolist() == [0, 1, 2, 0]
 
 
 def test_town_level_counts_thresholds_strictly_exceeded_and_marks_large_settlements():
     distance = np.array([1000.0, 2000.0, 2001.0, 12000.0, np.nan], dtype=np.float32)
+    # Strictly beyond: 2000 m is not beyond 2 km, 2001 m is; 12 km is beyond
+    # all three; NaN marks a settlement too large to be isolated.
     assert town_level(distance, [2000, 5000, 10000]).tolist() == [0, 0, 1, 3, TOO_LARGE]
 
 
 def test_strips_cover_every_row_once_with_halos_clipped_to_the_raster():
     parts = strips(height=10, strip_rows=4, halo_rows=2)
-    assert [(s.core_start, s.core_stop) for s in parts] == [(0, 4), (4, 8), (8, 10)]
+    assert [(s.core_start, s.core_stop) for s in parts] == [(0, 4), (4, 8), (8, 10)]  # last strip short
+    # Each core plus 2 rows either side, cut at rows 0 and 10.
     assert [(s.read_start, s.read_stop) for s in parts] == [(0, 6), (2, 10), (6, 10)]
     rows = np.arange(10)
     assert np.concatenate([rows[s.read_start:s.read_stop][s.core] for s in parts]).tolist() == rows.tolist()
@@ -51,15 +57,15 @@ def test_strips_cover_every_row_once_with_halos_clipped_to_the_raster():
 
 
 def test_halo_rows_round_the_reach_up_to_whole_cells():
-    assert halo_rows(500, 25) == 20
-    assert halo_rows(510, 25) == 21
+    assert halo_rows(500, 25) == 20  # 500 / 25
+    assert halo_rows(510, 25) == 21  # 20.4 rows, rounded up
 
 
 def test_strip_grid_starts_at_its_first_row():
     g = grid(4, 10)
     part = strip_grid(g, row_start=3, rows=2)
     assert (part.height, part.width) == (2, 4)
-    assert part.transform.f == g.transform.f - 3 * CELL
+    assert part.transform.f == g.transform.f - 3 * CELL  # top edge 3 rows (75 m) further south
 
 
 def test_nearest_levels_copy_the_nearest_settlement_cells_levels():
@@ -70,6 +76,8 @@ def test_nearest_levels_copy_the_nearest_settlement_cells_levels():
     nearest = np.array([[6, 14, -1]])
     has_source = np.array([[True, True, True]])
     out = nearest_levels({"size": size}, nearest, has_source, read_start=2, width=width)
+    # Index 6 is the first cell read (size 0); 14 is row 4, column 2, the
+    # last cell read (size 8); -1 has no settlement in reach.
     assert out["size"].tolist() == [[0, 8, NO_SETTLEMENT]]
     # Cells not looked up get NO_SETTLEMENT even with a nearest cell.
     out = nearest_levels({"size": size}, nearest, np.array([[False, True, True]]), read_start=2, width=width)
@@ -79,6 +87,7 @@ def test_nearest_levels_copy_the_nearest_settlement_cells_levels():
 def test_nearest_levels_refuse_a_nearest_cell_outside_the_rows_read():
     size = np.zeros((2, 3), dtype=np.uint8)
     with pytest.raises(ValueError, match="halo"):
+        # Index 0 is row 0, above the rows read (from row 1).
         nearest_levels({"size": size}, np.array([[0]]), np.array([[True]]), read_start=1, width=3)
 
 
@@ -92,6 +101,8 @@ def test_level_combination_areas_give_each_zones_area_by_combination():
     table = level_combination_areas({"a": a, "b": b}, include, g, z, "zone")
     got = {(r.zone, r.a, r.b): round(r.area_ha, 6) for r in table.itertuples()}
     cell = CELL * CELL / 10_000
+    # Left zone: four cells with a = 1, b = 0. Right zone: cells (0, 2) and
+    # (1, 2) with (2, 0), cell (0, 3) with (2, 1); cell (1, 3) is left out.
     assert got == {("z0", 1, 0): 4 * cell, ("z1", 2, 0): 2 * cell, ("z1", 2, 1): cell}
 
 
@@ -102,7 +113,7 @@ def test_level_combination_areas_weight_cells_by_zone_coverage():
     z = zones([box(0, 0, 2 * CELL, CELL / 2)])
     table = level_combination_areas({"a": a}, np.ones((1, 2), bool), g, z, "zone")
     cell = CELL * CELL / 10_000
-    assert sorted(table["area_ha"].round(6)) == [round(cell / 2, 6)] * 2
+    assert sorted(table["area_ha"].round(6)) == [round(cell / 2, 6)] * 2  # half a cell for a = 1 and a = 2
 
 
 def test_strips_summed_equal_the_whole_raster():
@@ -193,14 +204,14 @@ def test_level_table_vegetation_cells_carry_their_nearest_settlement_cells_level
     settlement = table[table.kind == "settlement"]
     vegetation = table[table.kind == "vegetation"]
     # Column 1 (25 m from vegetation) and column 0 (50 m) are both in reach.
-    assert settlement["area_ha"].sum() == pytest.approx(2 * CELL * CELL / 10_000)
+    assert settlement["area_ha"].sum() == pytest.approx(2 * CELL * CELL / 10_000)  # columns 0 and 1
     assert settlement["veg_reach"].isna().all()
     # Columns 2 and 3 are within 50 m of settlement and take column 1's
     # levels; columns 4 and 5 are out of reach, but column 5 of row 0 is in
     # an island patch, so it is kept with no settlement levels.
     col1 = settlement[settlement.reach_L0 == 2].iloc[0]
     in_reach = vegetation[vegetation.veg_reach > 0]
-    assert len(in_reach) == 2
+    assert len(in_reach) == 2  # columns 2 (veg_reach 2) and 3 (veg_reach 1): different rows
     for name in SPEC.settlement_columns():
         assert (in_reach[name] == col1[name]).all()
     island_only = vegetation[vegetation.veg_reach == 0]
