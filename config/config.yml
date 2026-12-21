@@ -339,8 +339,13 @@ neighbourhood:
   # its distance to vegetation, measured around water, is at most d.
   # 75-125 m is the OS-style urban-edge buffer range. 250 and 500 m (added
   # 2026-12-16) test whether a longer reach explains fires better: in Norway
-  # and Sweden, shorter distances missed more damaging fires (Medina et al. 2025).
-  reach_distance_m: [75, 100, 125, 250, 500]
+  # and Sweden, shorter distances missed more damaging fires (Medina et al. 2025;
+  # but their 200-2,400 m is the US straight-line ember distance on 250 m
+  # cells, so it mixes ember attack and location error with surface spread).
+  # 25 and 50 m added 2026-12-21: surface fire threatens buildings over tens
+  # of metres, not hundreds. 25 m = settlement cell touching vegetation (one
+  # cell step), close to the urban edge itself. Map scripts use 100 m.
+  reach_distance_m: [25, 50, 75, 100, 125, 250, 500]
   # Spotting distance S in metres (sweep): a settlement cell is in reach if its
   # straight-line distance to ember-producing vegetation is at most S.
   # PROVISIONAL: placeholders pending a literature check.

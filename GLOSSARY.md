@@ -48,7 +48,7 @@ The terms this project uses, what each means here, and what to avoid saying inst
 
 **Surface spread.** Fire moving through touching vegetation on the ground. Barriers stop it.
 
-**Surface reach d.** The shortest path from a settlement cell to vegetation, measured in 8 directions around barriers. A settlement cell is in reach if this is at most d: 100 m by default, swept at 75, 100, 125, 250 and 500 m. The 75-125 m range follows the 100 m urban-edge distance used by Ordnance Survey ([OS, 2025](https://www.ordnancesurvey.co.uk/insights/how-location-data-supports-wildfire-preparedness-across-britain "cite")). Longer distances are tested because shorter ones missed more of the fires that damaged buildings in Norway and Sweden ([Medina et al. 2025](https://doi.org/10.1002/fam.3264 "cite")). *Avoid:* buffer, distance (alone).
+**Surface reach d.** The shortest path from a settlement cell to vegetation, measured in 8 directions around barriers. A settlement cell is in reach if this is at most d, swept at 25, 50, 75, 100, 125, 250 and 500 m (maps use 100 m; no default decided). The 75-125 m range follows the 100 m urban-edge distance used by Ordnance Survey ([OS, 2025](https://www.ordnancesurvey.co.uk/insights/how-location-data-supports-wildfire-preparedness-across-britain "cite")). Longer distances are tested because shorter ones missed more of the fires that damaged buildings in Norway and Sweden ([Medina et al. 2025](https://doi.org/10.1002/fam.3264 "cite")). *Avoid:* buffer, distance (alone).
 
 **Spotting.** Ignition by embers carried ahead of the fire front, which can cross water and other gaps up to a spotting distance S. Not yet used in any definition. *Avoid:* ember spread; ember attack (except for structures).
 
