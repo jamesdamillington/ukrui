@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), spotting distance S swept at 50, 100, 250, 500 m; woodland ember set dropped
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), surface reach d also tested at 25 and 50 m
 - 2026-12-21, decided: [How we write this wiki](How%20we%20write%20this%20wiki.md "id=01M8RE7RQN61BKR3Y39DNB54YN"), use terms as the Glossary defines them; ask James when usage conflicts or a term is missing
 - 2026-12-21, decided: [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), the wiki Glossary and `GLOSSARY.md` hold the same definitions, kept in sync

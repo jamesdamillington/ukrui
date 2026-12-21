@@ -265,15 +265,15 @@ neighbourhood:
       Not Classified: *dual_carriageway
       Unknown: *dual_carriageway
   # Ember-producing vegetation sets (sweep), as lists of class groups.
-  # PROVISIONAL: placeholders pending a literature check. LCM has no gorse or
-  # scrub class: dense scrub (<5 m, >30% cover) is Broadleaved woodland by BAP
-  # definition, so class 1 holds some gorse; sparser gorse may fall in heath
-  # or acid grassland. The sets cross with/without deciduous woodland and
-  # with/without heath_bog, so the deciduous (gorse-bearing) contribution is
-  # tested at both levels.
+  # Adopted 2026-12-21 from docs/research/ember_surface_interface_purpose.md,
+  # for now (colleagues' advice awaited): conifer is the main spotting fuel in
+  # FC and Scottish guidance; heath ("some spotting") added next, with bog,
+  # which LCM cannot separate from heath; broadleaved woodland only as a
+  # stand-in for gorse and dense scrub (<5 m, >30% cover, Broadleaved by BAP
+  # definition), itself low risk. "woodland" (conifer + broadleaved, no
+  # heath) dropped: no source ranks broadleaved above heath as an ember source.
   ember_sets:
     conifer: [coniferous_woodland]
-    woodland: [deciduous_woodland, coniferous_woodland]
     conifer_heath_bog: [coniferous_woodland, heath_bog]
     woodland_heath_bog: [deciduous_woodland, coniferous_woodland, heath_bog]
   # All areas in this section are in hectares (1 ha = 16 cells at 25 m;
@@ -348,8 +348,14 @@ neighbourhood:
   reach_distance_m: [25, 50, 75, 100, 125, 250, 500]
   # Spotting distance S in metres (sweep): a settlement cell is in reach if its
   # straight-line distance to ember-producing vegetation is at most S.
-  # PROVISIONAL: placeholders pending a literature check.
-  spotting_distance_m: [50, 100, 200]
+  # Adopted 2026-12-21 for now (docs/research/ember_surface_interface_purpose.md;
+  # no UK measurements exist): 50 m short-range spotting from shrubs and short
+  # vegetation; 100 m the median spot distance in SE Australian fires (Storey
+  # et al. 2020) and the AS 3959 assessment distance; 250 m grassland spots
+  # from roadside vegetation (200-300 m); 500 m towards the 640 m median of
+  # longest spots in eucalypt forest, conifer sources only. Was 50, 100, 200
+  # (unsourced). 2.4 km is kept for the fixed Schug benchmark only.
+  spotting_distance_m: [50, 100, 250, 500]
   # Cap in metres on surface distances (Python raster stage, decided
   # 2026-12-14): distances up to the cap are exact in the 8-direction path
   # metric; cells beyond it are Inf, like unreachable cells. Must be at
