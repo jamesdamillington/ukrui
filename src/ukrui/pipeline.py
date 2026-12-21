@@ -266,6 +266,30 @@ def settlement_step(built_path: str | Path, min_settlement_ha: float, layer: str
     return write_bands(output, {layer: settlement}, grid, "uint8", MASK_NODATA, tags=tags)
 
 
+def settlement_area_step(built_path: str | Path, layer: str, output: str | Path, tags: dict,
+                         road_lines_path: str | Path | None = None, directions: int = 8) -> Path:
+    """Area in ha of the settlement patch each built cell belongs to
+    (float32, NaN off built cells), for size rules applied per cell: the
+    classic minimum settlement size (20, 50, 100 ha) and the zone tables
+    (decided 2026-12-21, wiki RUI definition).
+
+    Patches are built patches before barrier road lines are taken out, as
+    for the settlement masks (settlement_step) and the isolated rule, so a
+    road never splits a settlement or changes its size; cells on the road
+    lines are then set to NaN, as they are not settlement. Built patches of
+    any size get their area: the 0.4 ha minimum is applied by whoever reads
+    the layer."""
+    built, grid = _read_layer(built_path)
+    ids, n = patch_ids(built, directions)
+    area = patch_area(ids, n, grid.cell_area_ha)
+    del ids
+    if road_lines_path is not None:
+        lines, lines_grid = _read_layer(road_lines_path)
+        check_same_grid(grid, lines_grid)
+        area[lines == 1] = np.nan
+    return write_bands(output, {layer: area}, grid, "float32", None, tags=tags)
+
+
 def vegetation_patches_step(
     mask_path: str | Path, layer: str, ids_output: str | Path, area_output: str | Path, tags: dict,
     barrier_path: str | Path | None = None, nodata_barrier: bool = True,

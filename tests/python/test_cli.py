@@ -107,6 +107,24 @@ def test_edge_command_writes_sides_largest_patch_and_its_id(tmp_path):
     assert patch_id_bands["veg__built"][2, 2] == ids_bands["veg"][2, 1] > 0
 
 
+def test_settlement_area_command_writes_built_patch_areas(tmp_path):
+    lcm = write_lcm(tmp_path / "lcm.tif")
+    main(["mask", "--lcm", str(lcm), "--codes", "20", "21", "--layer", "built",
+          "--output", str(tmp_path / "built.tif"), *TAGS])
+
+    area = main(["settlement-area", "--built", str(tmp_path / "built.tif"), "--layer", "area_ha",
+                 "--output", str(tmp_path / "area.tif"), *TAGS])
+
+    bands, grid = read_bands(area)
+    built, _ = read_bands(tmp_path / "built.tif")
+    values = bands["area_ha"]
+    # Every built cell has a positive area, a whole number of cells; others NaN.
+    on_built = built["built"] == 1
+    assert on_built.any() and (values[on_built] > 0).all()
+    np.testing.assert_allclose(values[on_built] % grid.cell_area_ha, 0, atol=1e-6)
+    assert np.isnan(values[~on_built]).all()
+
+
 def test_surface_distance_command_passes_the_nodata_barrier_switch(tmp_path):
     from affine import Affine
     from rasterio.crs import CRS

@@ -143,6 +143,12 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--min-settlement-ha", type=float, required=True)
     sub.add_argument("--layer", required=True)
 
+    sub = step("settlement-area", "area of the settlement patch each built cell belongs to")
+    sub.add_argument("--built", type=Path, required=True)
+    sub.add_argument("--road-lines", type=Path, help="barrier road lines, set to NaN after patches are formed")
+    sub.add_argument("--layer", required=True)
+    sub.add_argument("--directions", type=int, default=8, choices=[4, 8])
+
     sub = step("patches", "patch ids and area for one vegetation composite (--output is the ids file)")
     sub.add_argument("--mask", type=Path, required=True)
     sub.add_argument("--area-output", type=Path, required=True)
@@ -236,6 +242,9 @@ def main(argv: list[str] | None = None) -> Path:
     if args.step == "settlement":
         return pipeline.settlement_step(args.built, args.min_settlement_ha, args.layer, args.output, tags,
                                         road_lines_path=args.road_lines)
+    if args.step == "settlement-area":
+        return pipeline.settlement_area_step(args.built, args.layer, args.output, tags,
+                                             road_lines_path=args.road_lines, directions=args.directions)
     if args.step == "road-lines":
         return pipeline.road_lines_step(args.reference, args.tiles_dir, args.tile_pattern, args.selection,
                                         args.output, tags)

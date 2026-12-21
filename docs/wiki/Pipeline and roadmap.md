@@ -49,6 +49,7 @@ flowchart TD
   RL --> MV
   RL --> SM
   RD --> SM["settlement_masks<br/>5 s"]
+  RD --> SA["settlement_patch_area<br/>2 s"]
   MV --> PI["patch_ids_vegetation<br/>8 s with area"]
   PI --> PA["patch_area_vegetation"]
   PI --> EN["enclosure_vegetation<br/>8 s"]
@@ -100,6 +101,7 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | surface_distance_settlement | 0.4, 1, 5, 25 ha | 58 s | slow |
 | roads | built, road, barrier_line | 10 s each | quick |
 | settlement_masks | 0.4, 1, 5, 25 ha | 7 s | quick |
+| settlement_patch_area | one layer | 2 s (2026-12-21) | quick |
 | patch_ids_vegetation | 3 composites | 8 s with area | quick |
 | patch_area_vegetation | 3 composites | with ids | quick |
 | enclosure_vegetation | 3 composites at 5 ha, with island tables | 8 s | quick |

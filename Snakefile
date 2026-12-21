@@ -145,6 +145,9 @@ STACKS = {
     # composite: the distance spreads from settlement whatever the vegetation.
     "surface_distance_settlement": [settlement_layer_name(ha) for ha in MIN_SETTLEMENT_HA],
     "settlement_masks": [settlement_layer_name(ha) for ha in MIN_SETTLEMENT_HA],
+    # Area of each built cell's settlement patch (2026-12-21), for per-cell
+    # size rules such as the classic minimum settlement size.
+    "settlement_patch_area": ["area_ha"],
     "patch_ids_vegetation": COMPOSITES,
     "patch_area_vegetation": COMPOSITES,
     "enclosure_vegetation": [
@@ -457,6 +460,24 @@ rule settlement:
     shell:
         "{STEP} settlement --built {input.built:q} --min-settlement-ha {wildcards.min_ha} "
         "{params.road_lines} --layer settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
+
+
+rule settlement_area:
+    input:
+        built=layer("roads", "built") if ROADS["relabel_built"] else layer("masks_base", "built"),
+        road_lines=[layer("roads", "barrier_line")] if ROADS["barrier"] else [],
+    output:
+        layer("settlement_patch_area", "area_ha"),
+    params:
+        road_lines=lambda wc, input: f"--road-lines '{input.road_lines[0]}'" if input.road_lines else "",
+        directions=NB["patch_directions"],
+    resources:
+        mem_mb=LAYER_MB,
+    benchmark:
+        benchmark("settlement_area", "area_ha")
+    shell:
+        "{STEP} settlement-area --built {input.built:q} {params.road_lines} --directions {params.directions} "
+        "--layer area_ha --output {output:q} {TAG_ARGS}"
 
 
 rule focal_share:

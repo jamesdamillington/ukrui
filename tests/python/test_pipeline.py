@@ -281,7 +281,7 @@ def test_roads_step_writes_relabelled_built_and_road_masks(tmp_path):
 
 def test_road_lines_enter_barrier_leave_vegetation_and_leave_settlement_after_the_size_filter(tmp_path):
     from shapely.geometry import LineString
-    from ukrui.pipeline import road_lines_step, settlement_step, vegetation_patches_step
+    from ukrui.pipeline import road_lines_step, settlement_area_step, settlement_step, vegetation_patches_step
 
     # 6 x 8 grid: vegetation (1) on the left, built (20) on the right, NoData
     # in one corner. A motorway runs down column 2 (through vegetation) and
@@ -317,6 +317,15 @@ def test_road_lines_enter_barrier_leave_vegetation_and_leave_settlement_after_th
     settlement = read_one(settlement_step(built, 1, "s", tmp_path / "s.tif", TAGS, road_lines_path=lines_path))[1]
     assert (settlement == 1).sum() == 18 - 7
     assert not ((settlement == 1) & (barrier == 1)).any()
+
+    # Settlement patch area is that of the whole block before the line is
+    # taken out (1.125 ha, so the 1 ha settlement keeps its size), on the
+    # remaining built cells only; line cells and other cells are NaN.
+    area_path = settlement_area_step(built, "area_ha", tmp_path / "area_ha.tif", TAGS, road_lines_path=lines_path)
+    name, area, _ = read_one(area_path)
+    assert name == "area_ha" and area.dtype == np.float32
+    np.testing.assert_allclose(area[settlement == 1], 1.125)
+    assert np.isnan(area[settlement != 1]).all()
 
     # The line splits the vegetation: columns 0-1, and columns 3-4 below the
     # line's top run (row 0), which built land closes on the right.
