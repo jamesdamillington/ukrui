@@ -33,7 +33,7 @@ A record of methods decisions and open questions for a solo research project on 
 
 ## Recent decisions
 
-- 2026-12-21: island defaults: enclosure 0.75, no settlement floor, at most 2,500 ha; zone summaries count cells, not patches ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-21: island defaults: enclosure 0.75, no settlement floor, at most 2,000 ha (2,000 added to the sweep); zone summaries count cells, not patches ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-18: interface islands: a road side counts as what lies across the road, and patches facing each other across major roads are judged as one group; maximum island size swept at 500, 1,000 and 2,500 ha ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-18: classic interface needs a settlement of at least 50 ha (swept 20, 50, 100 ha; smaller settlements in reach are intermix); settlement missed by all four rules is not RUI ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-18: Phase 1 covers all of England, with London SE as its first test area; Phase 2 is a later project, also for England ([Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"))

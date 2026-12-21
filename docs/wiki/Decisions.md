@@ -13,7 +13,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 - 2026-12-21, decided: [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), the four kinds are called RUI types (not sub-types)
 - 2026-12-21, decided: [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), label means a vegetation patch's class-group shares, not a cell's RUI type
 - 2026-12-21, decided: [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), structures (OS Open UPRN) are for exposure only, not for identifying RUI types
-- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), island defaults: enclosure 0.75, no settlement floor, at most 2,500 ha
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), island defaults: enclosure 0.75, no settlement floor, at most 2,000 ha (2,000 added to the sweep; 2,500 chosen first the same day)
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), zone summaries count cells, not patches
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), major roads kept out of settlement by relabelling built road cells between settlements as road (OS Open Roads), not a shape or width filter
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a side of a vegetation patch on a major road counts as what lies straight across it (up to 100 m); patches facing each other across major roads form groups, and a patch is an interface island if it passes the island test on its own or its group passes it (replaces road-line sides as open land, earlier the same day, and a two-pass rule)
