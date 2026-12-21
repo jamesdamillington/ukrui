@@ -7,38 +7,40 @@ A record of methods decisions and open questions for a solo research project on 
 ## Start here
 
 - [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"): aims, research questions, phases and the pipeline at a glance
+- [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"): the project's terms, what each means here and where it comes from; pages use these terms
 - [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"): LCM, LSOA boundaries, census and deprivation, fire incidents; with the [LCM class key](Data/LCM%20class%20key.md "id=01M8RF3ABE2Z9RF0SPZYD3F7N7") for quick reference
 - [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"): typology, vegetation classes, parameter space, neighbourhood stage
 - [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"): layers, their order and run times, what a change reruns, steps to England
 - [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"): outcomes, ignition pressure, cross-validation, independent checks
 - [Decisions](Decisions.md "id=01M8REABK3JVV79NDN2HS4V1FQ") and [Open questions](Open%20questions.md "id=01M8REABKRXRV97VXJ8YM4SJJE"): indexes of everything marked across the pages
 
-## Where things stand (2026-12-16)
+## Where things stand (2026-12-21)
 
-- **Sub-type rules in progress.** `veg_no_arable` replaced `veg_improved_arable` and both London SE and England were rerun. A default intermix rule is set from London SE maps (500 m window, 60% vegetation, edge ratio 2), with vegetation taking the sub-type of the nearest settlement; the isolated rule is set from maps of England (under 20 ha, over 5 km from a town of 200 ha). Intermix is now mapped for all of England and stands as provisional, with airfields a known error. Next is the classic interface rule and its LSOA table.
-- **Raster stage in Python.** The raster stage runs in Python (`src/ukrui`, run by Snakemake) and replaced the R pipeline on 2026-12-14, after reproducing its outputs except where R's straight distances overestimate. R's `_targets.R` reads the Python outputs for the analysis still to come. There are 217 Python tests (2026-12-16), plus R tests.
-- **Neighbourhood layers complete.** All the planned neighbourhood layers are built for London SE (the first test area) and England:
-  - the 5 km buffered clip, zone composition and masks;
-  - surface-spread distances to vegetation and from settlement, and straight-line distances to ember sources;
-  - settlement masks at 0.4, 1, 5 and 25 ha;
-  - vegetation patches with area, enclosure and class-group labels;
-  - urban edge layers;
-  - focal shares of the vegetation composites and of LCM Urban.
-- **Run times.** London SE runs in about 2 minutes on the laptop and England in about 12 minutes on a local workstation (64 GB). No England job needs more than 13.2 GB, so tiling looks unnecessary; it will be confirmed once the remaining steps are built ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")).
+- **All four RUI types have a provisional rule.** Classic interface, intermix, isolated interface and interface islands are each defined and mapped together for London SE and England (`analysis/map_rui_types.py`). The rules are summarised in a table at the top of [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"). Every threshold stays provisional until the sweep against fires, and those set on London SE maps still have to be checked across England.
+- **Islands and roads settled for now (2026-12-18).** Major roads are taken out of settlement using OS Open Roads. A patch side facing a road counts as whatever lies across it, and patches facing each other across a road are tested as one group. England was rerun with these rules: under `veg_all` with a 50 ha classic minimum, there are 192,849 ha of island settlement, 184,274 ha of classic and 6,574 ha not RUI.
+- **Known errors.**
+  - Airfields score as intermix.
+  - Vegetation wedges that cut into towns have no rule yet; they are deferred until road and rail corridors are looked at.
+  - The four rules are still in exploratory Python scripts. The R island rule (a port of `ukrui.islands`) and the zone summaries are not written yet.
+- **Three rule sets to compare.** These are a fixed Schug-style WUI benchmark, the four FC RUI types with their parameters swept, and a setting × form framework. They will be compared by LSOA and by uniform grid or hexagon zones. Which settlement setting axis to use is the open design question for this session.
+- **Pipeline.** The raster stage runs in Python (`src/ukrui`, run by Snakemake), with 250 Python tests (2026-12-21). R's `_targets.R` reads its outputs. London SE runs in about 2 minutes on the laptop. England runs in about 12 minutes on a local workstation, with no job above 13.2 GB, so it needs no tiling so far ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")).
 - **Next:**
-  - major roads masked out of built land (NoData became a barrier on 2026-12-15), before any England production run;
-  - then zone summaries, sub-type classification and validation against fire data.
-- **External input.** The Forestry Commission's UK Wildfire 2026 slides sketch the four RUI sub-types and ask for flexible, qualitative definitions. A fuller reply from Rob Gazzard is awaited ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")).
+  - decide the setting axis;
+  - the classic interface LSOA table (edge length, and edge length per hectare of settlement);
+  - the R island rule, then the rule sets as named parameter sets that R loops over;
+  - zone summaries, then validation against fire data.
+- **External input.** The Forestry Commission's slides and written evidence name the four RUI types but give no criteria; a fuller reply is awaited. Questions on spotting (which vegetation produces embers, and over what distance) went to colleagues on 2026-12-18. Until they reply, definitions use surface spread only ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")).
 
 ## Recent decisions
 
+- 2026-12-21: island defaults: enclosure 0.75, no settlement floor, at most 2,500 ha; zone summaries count cells, not patches ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-18: interface islands: a road side counts as what lies across the road, and patches facing each other across major roads are judged as one group; maximum island size swept at 500, 1,000 and 2,500 ha ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-18: classic interface needs a settlement of at least 50 ha (swept 20, 50, 100 ha; smaller settlements in reach are intermix); settlement missed by all four rules is not RUI ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-18: Phase 1 covers all of England, with London SE as its first test area; Phase 2 is a later project, also for England ([Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"))
 - 2026-12-18: uniform zones (grid cells or hexagons) are compared with LSOAs within Phase 1 ([Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"))
 - 2026-12-16: improved grassland stays in the vegetation definition and arable is tested separately from it, because WUI studies generally do not count arable as fuel ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-16: sub-types are assigned to paired settlement and vegetation layers, each test stored separately and labelled in the order island, isolated, intermix, classic ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
-- 2026-12-15: A-road dual carriageways follow the motorway rules; road cells surrounded by settlement stay settlement; major roads are barriers within settlements too. Open: road and rail corridors as a possible intermix sub-type or fifth RUI type ([Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"))
+- 2026-12-16: RUI types are assigned to paired settlement and vegetation layers, each test stored separately, with the RUI type assigned in the order island, isolated, intermix, classic ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
+- 2026-12-15: A-road dual carriageways follow the motorway rules; road cells surrounded by settlement stay settlement; major roads are barriers within settlements too. Open: road and rail corridors as a possible kind of intermix or fifth RUI type ([Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"))
 - 2026-12-15: major roads: built road cells between settlements become road, roads within settlements stay settlement; roads a switchable, one-cell barrier to surface spread; rules still being tested ([Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"))
 - 2026-12-15: NoData is a barrier to surface spread ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-14: Python replaces the R raster stage, run by Snakemake with one rule per layer; R keeps the analysis ([Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"))

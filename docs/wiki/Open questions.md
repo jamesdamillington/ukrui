@@ -20,13 +20,13 @@ An index of the open questions marked across the wiki, grouped by page. Each que
 - How to separate intermix from classic interface (default rule chosen 2026-12-16; final thresholds and radius to come from the fire sweep)
 - Whether the final isolated rule leaves out settlements less than 2 km from one of 100 ha or more (swept, off by default; James thinks it may well be used)
 - Keeping airfields out of intermix (e.g. masking them with a separate dataset)
-- Whether to build the sub-types on two axes, setting (urban, village, isolated) crossed with form, rather than as four parallel types (next session's topic)
+- Whether to build the RUI types on two axes, setting (urban, village, isolated) crossed with form, rather than as four parallel types (next session's topic)
 
 ## [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5")
 
-- Road and rail corridors carrying fire into settlements: how to represent them, and whether they are an intermix sub-type or a fifth RUI type (deferred until the four types are defined)
+- Road and rail corridors carrying fire into settlements: how to represent them, and whether they are a kind of intermix or a fifth RUI type (deferred until the four types are defined)
 - LCM vector parcels through Environment Digimap; how parcel boundaries are made
-- Quantitative criteria for the FC sub-types (asked of Rob Gazzard)
+- Quantitative criteria for the FC RUI types (asked of Rob Gazzard)
 
 ## [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9")
 

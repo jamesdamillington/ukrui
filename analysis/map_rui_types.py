@@ -10,9 +10,9 @@ Label order (decided 2026-12-16): island, isolated, intermix, classic. A
 settlement cell (patches of at least 0.4 ha) within surface reach d of
 vegetation gets the first type it passes:
     island    within d of a vegetation patch that is an interface island
-              (enclosure by settlements of at least 5 ha >= ENCLOSURE_MIN,
-              settlement share of all its sides >= FLOOR_MIN, area at most
-              max_island_ha; patches joined across major roads are also
+              (config neighbourhood: island: default: enclosure by
+              settlements of at least 5 ha >= enclosure_min, settlement
+              share of all its sides >= floor_min, area at most max_ha; patches joined across major roads are also
               tested as one group: ukrui.islands);
     isolated  default isolated rule (src/ukrui/isolated.py);
     intermix  default intermix rule (src/ukrui/intermix.py);
@@ -54,8 +54,6 @@ from ukrui.outputs import git_commit, provenance_tags
 from ukrui.patches import patch_area, patch_ids
 
 REACH_M = 100
-ENCLOSURE_MIN = 0.75  # swept 0.7, 0.75, 0.8
-FLOOR_MIN = 0.25  # swept 0, 0.25, 0.5
 CLASSIC_PATCH_HA = 50  # smallest of large_patch_ha; any patch is code 5
 # Minimum settlement size for classic (2026-12-18): one map per value, to
 # choose a default; smaller settlements in reach become intermix.
@@ -94,6 +92,7 @@ def main():
     road_pairs = pd.read_csv(pairs_path) if pairs_path.exists() else None
     island_settlement_ha = nb["island_min_settlement_ha"][0]
     radius = f"r{nb['intermix']['default']['radius_m']:g}m"
+    island = nb["island"]["default"]  # enclosure_min, floor_min, max_ha
 
     rows = []
     for composite in nb["vegetation_composites"]:
@@ -112,7 +111,8 @@ def main():
         ids = layer("patch_ids_vegetation", composite)
         ids = np.nan_to_num(ids, nan=0).astype(np.int64) if ids.dtype.kind == "f" else ids.astype(np.int64)
         is_island = np.isin(ids, island_patch_ids(sides, road_pairs, composite, island_settlement_ha,
-                                                    ENCLOSURE_MIN, FLOOR_MIN, max(nb["max_island_ha"])))
+                                                    island["enclosure_min"], island["floor_min"],
+                                                    island["max_ha"]))
         target = is_island.astype(np.uint8)
         target[vegetation == MASK_NODATA] = MASK_NODATA
         island_distance = surface_distance(target, barrier, cell, REACH_M, **options)

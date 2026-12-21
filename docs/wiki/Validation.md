@@ -4,7 +4,7 @@ order: 5000
 status: draft
 summary: How candidate RUI definitions will be tested against fire outcomes; not yet implemented.
 ---
-How candidate RUI definitions from [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5") are judged against observed fires (RQ2). The aim is to rank combinations of thresholds and adjacency rules by how well they explain where fires occurred in England 2013-2023, after accounting for ignition pressure. Fire data are described on [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"). Nothing here is implemented yet.
+How RUI definitions from [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5") are judged against observed fires (RQ2). The aim is to rank combinations of thresholds and adjacency rules by how well they explain where fires occurred in England 2013-2023, after accounting for ignition pressure. Fire data are described on [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"). Nothing here is implemented yet. Terms such as definition, zone summary and validation sweep are used as defined in the [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR").
 
 ## What counts as a fire worth explaining
 
@@ -20,7 +20,7 @@ An NFCC-qualifying wildfire meets at least one of: 1 ha or more burned, 4 or mor
 
 [Do broad composites such as `veg_all` explain fires on extreme fire-weather days, and narrower ones fires on ordinary days?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised on 2026-12-18. On 19 July 2022 fuels across the country dried out together (the FC evidence calls it "harmonisation"), and 14 major incidents were declared. Testable by splitting fires by fire weather or date.
 
-Splitting fires by season or date leaves fewer fires in each split, which limits what can be tested, more so with many candidate definitions; testing across the whole of England, not only London SE, keeps the numbers up (James Millington, in a Claude Code session, 2026-12-18).
+Splitting fires by season or date leaves fewer fires in each split, which limits what can be tested, more so with many definitions; testing across the whole of England, not only London SE, keeps the numbers up (James Millington, in a Claude Code session, 2026-12-18).
 
 Small fires take a large share of firefighting resource. Fires under 1 ha accounted for nearly 250,000 of about 540,000 hours of FRS time at wildfires in England from 2009/10 to 2020/21, and 86.6% of the nearly 13,000 fires meeting the national wildfire criteria in those years were small (FC investigation report, citing the FC's wildfire statistics for England). Appliance-hours, the secondary outcome, will therefore be dominated by many small fires rather than a few large ones.
 
@@ -35,7 +35,7 @@ Census and deprivation variables enter as ignition-pressure covariates, so that 
 
 A standard random train/test split is not appropriate because of spatial autocorrelation.
 
-[Validate with spatial block cross-validation by county or FRS area, and correct for multiple testing across the ~100-200 candidate RUI definitions.]{decided by="James Millington" on=2026-12-01 over="a random train/test split"}
+[Validate with spatial block cross-validation by county or FRS area, and correct for multiple testing across the ~100-200 RUI definitions.]{decided by="James Millington" on=2026-12-01 over="a random train/test split"}
 
 - [Which block unit: county or FRS area?]{open by="James Millington"}
 - [Which multiple-testing correction, and is a held-out set (unused during selection) also needed?]{open by="James Millington"}
@@ -43,7 +43,7 @@ A standard random train/test split is not appropriate because of spatial autocor
 
 ## Zones and the MAUP
 
-[Are LSOAs suitable zones for capturing interfaces at settlement edges, or should non-administrative zones be used as well, and which?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised by James Millington on 2026-12-17 (in a Claude Code session): LSOA boundaries might follow settlement edges, an instance of the modifiable areal unit problem (MAUP). To be discussed further; nothing below is decided. Sub-types are classified per cell, so zones affect reporting and validation, not the RUI map.
+[Are LSOAs suitable zones for capturing interfaces at settlement edges, or should non-administrative zones be used as well, and which?]{open by="James Millington" email=james.millington@kcl.ac.uk} Raised by James Millington on 2026-12-17 (in a Claude Code session): LSOA boundaries might follow settlement edges, an instance of the modifiable areal unit problem (MAUP). To be discussed further; nothing below is decided. RUI types are assigned per cell, so zones affect reporting and validation, not the RUI map.
 
 **First look, London SE, 2026-12-17** (`src/ukrui/zone_alignment.py`, `analysis/zone_boundary_alignment.py`; not yet run for England). The edge of settlements of at least 5 ha was compared with the same edge moved 250-1,000 m in random directions. Results for `veg_all`; `veg_no_arable` is similar.
 

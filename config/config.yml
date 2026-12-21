@@ -307,8 +307,23 @@ neighbourhood:
   # huge patch bordered only by built land. Swept from 2026-12-18: 1000
   # drops Richmond Park (1,334 ha with Ham), 500 also Dagenham's 610 ha
   # patch, so the sweep tests whether large enclosed open spaces behave
-  # like islands in the fire data. Maps use the largest.
+  # like islands in the fire data. Default 2500 (island: default: max_ha).
   max_island_ha: [500, 1000, 2500]
+  # Interface island thresholds for vegetation patches (definition in
+  # src/ukrui/islands.py), applied at the classification step; enclosure is
+  # by settlement of island_min_settlement_ha. Defaults decided 2026-12-21
+  # (wiki RUI definition), used when not sweeping, e.g. in the four-type maps.
+  island:
+    # enclosure_min: minimum settlement share of the perimeter sides, with
+    # water, rock, NoData and raster-edge sides left out. floor_min: minimum
+    # settlement share of all perimeter sides (0 = no floor; since road
+    # sides count as what lies across them it removes little: 0.2% of
+    # England island vegetation at 0.25). max_ha: one of max_island_ha.
+    default: {enclosure_min: 0.75, floor_min: 0, max_ha: 2500}
+    # Sweeps (decided 2026-12-13 and 2026-12-15). Each 0.05 of enclosure
+    # changes island area by about 10-12% (England, veg_no_arable).
+    enclosure_min: [0.7, 0.75, 0.8]
+    floor_min: [0, 0.25, 0.5]
   # Major-road sides of a vegetation patch in enclosure (decided
   # 2026-12-18; roads on only): a side facing a road (barrier line or
   # relabelled road cell) counts as what lies straight across it, looking

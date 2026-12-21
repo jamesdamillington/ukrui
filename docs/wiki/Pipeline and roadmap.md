@@ -10,7 +10,7 @@ paths:
   - _targets.R
   - config/config.yml
 ---
-This page covers the layers the pipeline builds (Python, run by the `Snakefile` since 2026-12-14; R's `_targets.R` reads its outputs as files) and what each one depends on. It gives how long each layer takes and which changes force a rebuild. It also sets out what remains between today and a full England run with validation. Why each layer exists is on [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), and how cells are coded is on [Raster codes](RUI%20definition/Raster%20codes.md "id=01M8VP0KN7G1MP3X4QRWRMEYCD").
+This page covers the layers the pipeline builds (Python, run by the `Snakefile` since 2026-12-14; R's `_targets.R` reads its outputs as files) and what each one depends on. It gives how long each layer takes and which changes force a rebuild. It also sets out what remains between today and a full England run with validation. Why each layer exists is on [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), and how cells are coded is on [Raster codes](RUI%20definition/Raster%20codes.md "id=01M8VP0KN7G1MP3X4QRWRMEYCD"). Terms are used as defined in the [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR").
 
 ## Compute once, sweep cheaply
 
@@ -65,7 +65,7 @@ flowchart TD
   SM --> VS["surface_distance_settlement<br/>58 s"]
   MB --> VS
   UPRN["OS Open UPRN"] --> CL
-  SD --> CL["sub-type classification<br/>(threshold sweep)"]
+  SD --> CL["RUI type classification<br/>(threshold sweep)"]
   PA --> CL
   EN --> CL
   LB --> CL
@@ -216,12 +216,12 @@ Roughly in order. [The Phase 1 work on London SE comes before tiling for England
    - rules for classic interface, intermix (wedge rule deferred, to be looked at with road, rail and river corridors), isolated interface and islands: all four built by 2026-12-18 in exploratory scripts (`ukrui.intermix`, `ukrui.isolated`, `ukrui.classic`, `ukrui.islands`), with first four-type maps of London SE and England from `analysis/map_rui_types.py` (`exploration/rui_types__<composite>__d100m__classic<S>ha.tif` and `rui_types_area.csv`); not yet pipeline rules
    - the threshold sweep over stored layers
    - OS Open UPRN for structures that LCM does not resolve
-5. **Zone summaries:** each sub-type summarised to LSOAs (area, edge length, address counts). Started 2026-12-15 with islands: the enclosure step writes `vegetation_patch_sides.csv` (area and perimeter sides of each patch) and, from 2026-12-18, `vegetation_patch_road_pairs.csv` (which patch each road side looks across to, for the island groups) and rule `patch_areas` writes `outputs/<run>/zone_patch_area.csv` (area of each patch within each LSOA, cells weighted by zone coverage; 19 s per composite on London SE). R joins the two by composite and patch id and sums island area per LSOA for each candidate definition, so no raster is written per definition. Per-composite tables are intermediate files under `neighbourhood/layers/`; `outputs/<run>/` holds only the tables R reads.
-   **Comparing sweep results visually** (plan agreed 2026-12-15, James Millington, in a Claude Code session). `data/derived/<run>/` holds the rasters and patch tables everything is built from; `outputs/<run>/` holds zone-level summaries for R. No raster is written per candidate definition. Three kinds of view, built once the four sub-type rules exist:
-   - Agreement maps, the main sensitivity tool (RQ1): for each cell or LSOA, the share of definitions that call it RUI or a given sub-type, overall and split by one parameter at a time. One raster or LSOA column covers the whole sweep and shows where the RUI is robust and where it depends on parameter choices.
+5. **Zone summaries:** each RUI type summarised to LSOAs (area, edge length, address counts). Started 2026-12-15 with islands: the enclosure step writes `vegetation_patch_sides.csv` (area and perimeter sides of each patch) and, from 2026-12-18, `vegetation_patch_road_pairs.csv` (which patch each road side looks across to, for the island groups) and rule `patch_areas` writes `outputs/<run>/zone_patch_area.csv` (area of each patch within each LSOA, cells weighted by zone coverage; 19 s per composite on London SE). R joins the two by composite and patch id and sums island area per LSOA for each definition, so no raster is written per definition. Per-composite tables are intermediate files under `neighbourhood/layers/`; `outputs/<run>/` holds only the tables R reads.
+   **Comparing sweep results visually** (plan agreed 2026-12-15, James Millington, in a Claude Code session). `data/derived/<run>/` holds the rasters and patch tables everything is built from; `outputs/<run>/` holds zone-level summaries for R. No raster is written per definition. Three kinds of view, built once the four RUI type rules exist:
+   - Agreement maps, the main sensitivity tool (RQ1): for each cell or LSOA, the share of definitions that call it RUI or a given RUI type, overall and split by one parameter at a time. One raster or LSOA column covers the whole sweep and shows where the RUI is robust and where it depends on parameter choices.
    - Single definitions at pixel level: QGIS raster calculator expressions over the stored layers, without writing files. Patch-level rules then need per-cell layers (the island settlement-share floor beside enclosure); per-definition rasters are written only for the definitions validation selects.
    - LSOA comparisons from the tables: choropleths per definition (ggplot facets, or a FlatGeobuf with one column per definition for QGIS) and the spread of RUI share across definitions per LSOA.
-   So the classification code should treat a candidate definition as a named set of parameters it loops over, with a per-cell or per-zone pass/fail result that can be counted, not as separate scripts.
+   So the classification code should treat a definition as a named set of parameters it loops over, with a per-cell or per-zone pass/fail result that can be counted, not as separate scripts.
 6. **Tiling for England**, if needed: the Python pipeline runs England without it (see the Python port above and the timing test below).
 7. **Fire data:**
    - FoI IRS (England, LSOA-year) and LFB (London points)
@@ -231,7 +231,7 @@ Roughly in order. [The Phase 1 work on London SE comes before tiling for England
    - spatial block cross-validation
    - multiple-testing correction
    (see [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"))
-9. **England production run** with the chosen candidate definitions, then validation and exposure (RQ3) for England.
+9. **England production run** with the chosen definitions, then validation and exposure (RQ3) for England.
 10. **Phase 2:** year-matched LCM (2007, 2015, 2019, 2022) and change over time (RQ4). Each year is a full run of its own.
 
 ## England timing test
@@ -257,7 +257,7 @@ Built in two stages: the surface distances first, then the rest. terra worked in
 
 ### Tiling question
 
-[How should England be split into tiles that fit in memory, given that distances tile with about 1 km overlap (exact for d up to 125 m and S up to 200 m) but patch ids, patch area and enclosure need patches merged across tile edges or another labelling method?]{open by="James Millington" email=james.millington@kcl.ac.uk} [JM](https://console.nimbalyst.com/app/cite/claude-code/aef7525a-c65a-4870-890c-c3086b7e33b3/answer/toolu_016Z7ZZNRRVpFaQ2YShH46sb%7E1 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-14T09:10:59.319Z ctx='answering Patch layers %28ids, area, enclosure%29 cannot be tiled naively because patches…' quote='Decide later'") James chose to decide this when England is next on the roadmap (2026-12-14). Options considered:
+[How should England be split into tiles that fit in memory, given that distances tile with about 1 km overlap (exact for d up to 125 m and S up to 200 m) but patch ids, patch area and enclosure need patches merged across tile edges or another way of finding patches?]{open by="James Millington" email=james.millington@kcl.ac.uk} [JM](https://console.nimbalyst.com/app/cite/claude-code/aef7525a-c65a-4870-890c-c3086b7e33b3/answer/toolu_016Z7ZZNRRVpFaQ2YShH46sb%7E1 "by='James Millington' email=james.millington@kcl.ac.uk at=2026-12-14T09:10:59.319Z ctx='answering Patch layers %28ids, area, enclosure%29 cannot be tiled naively because patches…' quote='Decide later'") James chose to decide this when England is next on the roadmap (2026-12-14). Options considered:
 
 - **Wide-overlap tiles** (for example by FRS area, with 5-10 km overlap). Patch areas are exact for every threshold in use (2,500 ha at most), except for patches that touch a tile's outer edge, which are flagged as "at least" their measured area.
 - **Tiles with edge merging.** Label patches per tile, then join ids across tile edges. Exact, but more code.

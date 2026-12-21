@@ -1,49 +1,113 @@
-# UK rural-urban interface
+# UK rural-urban interface: glossary
 
-Terms for characterising the UK rural-urban interface (RUI) relevant to wildfire risk, from land cover data summarised to administrative zones.
+This file and the wiki page [Glossary](docs/wiki/Overview/Glossary.md) hold the same definitions and are kept in sync (decided 2026-12-21): change both in the same commit. The wiki page carries the decisions behind each term.
 
-## Language
+The terms this project uses, what each means here, and what to avoid saying instead. Use them as defined here in the wiki, code comments, issues and papers. Where a term comes from the literature, the source is given; terms without a source are the project's own. How the RUI types are built from these terms is on [RUI definition](docs/wiki/RUI%20definition.md).
 
-### Land cover
+## Land cover and cells
 
-**Built land**:
-Land in LCM Urban (20) or Suburban (21).
-_Avoid_: urban (alone), developed land
+**Cell.** One 25 m cell of the LCM raster, which is the same thing as a pixel. Every raster layer shares the LCM cell grid ([LCM 2022](https://doi.org/10.5285/c9449bf5-b8f6-4a1c-b3eb-0d70575cba39 "cite")). *Avoid:* pixel.
 
-**Settlement**:
-A connected patch of built land at or above a minimum area. The minimum is a parameter of an RUI definition, not a fixed value.
-_Avoid_: urban area, town, built-up area (OS uses this for a different product)
+**Built land.** Cells in LCM Urban (20) or Suburban (21). Built land includes gardens, urban parkland, allotments and derelict ground, according to the BAP Built-up Areas and Gardens habitat behind these classes ([LCM2022 product documentation](https://catalogue.ceh.ac.uk/documents/c9449bf5-b8f6-4a1c-b3eb-0d70575cba39 "cite"), Appendix 2). *Avoid:* urban (alone), developed land.
 
-**Vegetation**:
-Non-built land cover treated as potential vegetation fuel, as defined by a vegetation composite. LCM records land cover, not fuel properties (load, moisture, curing), so whether a class is fuel varies by season, notably arable and improved grassland.
-_Avoid_: wildland (except when citing US WUI work), fuel (reserve for fuel attributes from a dedicated fuel dataset), natural areas, green space
+**Vegetation.** Land cover that is not built and is treated as potential fuel, as one vegetation composite defines it. LCM records land cover, not fuel properties (load, moisture, curing), so whether a class is fuel varies by season, notably for arable and improved grassland. The NFCC defines a wildfire as an uncontrolled vegetation fire, so the term matches UK operational use. *Avoid:* wildland (except when citing US WUI work), fuel (kept for attributes from a dedicated fuel dataset), natural areas, green space.
 
-**Vegetation composite**:
-A named set of LCM classes treated as vegetation for one RUI definition: `veg_seminatural` (woodland, semi-natural grassland, bracken, heath, bog and wetland; a loose use of "semi-natural", since LCM woodland includes conifer plantations), `veg_no_arable` (semi-natural vegetation and improved grassland) or `veg_all` (arable as well). Contiguous cells of a composite form one patch whatever their class; class groups are labels on patches and edges, not separate patches.
-_Avoid_: wildland composite, narrow/broad/broadest
+**Class group.** A named set of LCM classes, for example `heath_bog` (9, 10, 11). The class groups partition the 21 classes, following the LCM2022 product documentation ([LCM class key](docs/wiki/Data/LCM%20class%20key.md)). *Avoid:* subtype, vegetation type.
 
-**Structure**:
-A mapped address point (OS Open UPRN): the unit for identifying isolated interface and intermix and for placing exposure. Distinct from built land.
-_Avoid_: building, property, dwelling (unless residential classification is applied)
+**Vegetation composite.** A named set of class groups treated as vegetation for one definition. There are three, nested:
 
-### Interface
+- `veg_seminatural`: woodland, semi-natural grassland, bracken, heath, bog and wetland. "Semi-natural" is used loosely here, since LCM woodland includes conifer plantations.
+- `veg_no_arable`: adds improved grassland.
+- `veg_all`: adds arable.
 
-**Surface spread**:
-Fire moving through contiguous vegetation on the ground. Mapped water, rock and sediment (LCM 12-18) are barriers to it; NoData is not.
-_Avoid_: fire spread (alone)
+*Avoid:* wildland composite; narrow, broad or broadest.
 
-**Spotting**:
-Ignition by embers carried ahead of the fire front, which can cross water and other gaps up to a spotting distance.
-_Avoid_: ember spread, ember attack (unless referring to structures)
+**Barrier.** A cell that surface spread cannot cross. Barriers are water, the rock and sediment classes (LCM 12, 15-18), NoData (mostly sea) and the one-cell major-road lines from OS Open Roads. *Avoid:* firebreak (that means a managed feature).
 
-**Ember-producing vegetation**:
-The subset of vegetation treated as a source of spotting. Which classes belong to it is a parameter of an RUI definition.
-_Avoid_: high-risk vegetation
+## Settlement and patches
 
-**Neighbourhood measure**:
-A per-cell measure of what surrounds a 25 m cell (distance to settlement or vegetation, share of vegetation within a radius, size of the patch it belongs to), computed wall-to-wall before summarising to zones. The neighbourhood stage is the step that produces them.
-_Avoid_: pixel stage, focal layer (focal share is one kind), neighbourhood as a synonym for zone or LSOA
+**Patch.** A group of touching cells of one kind, where cells touching at corners count as touching. Always say which kind: a settlement patch or a vegetation patch. *Avoid:* patch (alone), cluster.
 
-**Urban edge**:
-The boundary between a settlement and vegetation, for a given vegetation composite and minimum settlement size.
-_Avoid_: urban-rural edge, wildland edge
+**Settlement patch** (also **settlement**). A patch of built land, less the major-road cells relabelled as road, of at least a minimum settlement size. The minimum is a parameter (0.4, 1, 5 or 25 ha); 0.4 ha is just under LCM's 0.5 ha minimum mappable unit. Official schemes define settlements from addresses and population instead (Rural Urban Classification, [RUC 2021 methodology](https://guidebook.ukllc.ac.uk/_downloads/1aa2e3876e531089dc7a388eac88fdf6/RUC_2021_methodology.pdf "cite")), so LCM settlement patches will not match OS or ONS built-up areas exactly. *Avoid:* urban area, built-up area (an OS and ONS product), built patch.
+
+**Settlement cell.** A built cell in a settlement patch of at least 0.4 ha. RUI types are assigned to settlement cells and vegetation cells.
+
+**Town.** A settlement patch of at least the town minimum size: 200 ha by default, swept at 100, 200 and 300 ha. It is used only in the isolated interface rule. The RUC 2021 calls built-up areas urban from 10,000 people; 300 ha matches that in England, and 200 ha is typically 7,000 to 9,000 people. *Avoid:* town to mean any settlement.
+
+**Vegetation patch.** A patch of the cells of one vegetation composite, whatever their LCM class. Each composite has its own patches. Under `veg_all`, most farmland forms one huge patch. *Avoid:* wildland patch, fuel patch.
+
+**Large patch.** A vegetation patch of at least a minimum size L (no minimum, 50, 100 or 500 ha), used in the classic interface rule. In the US rule, the large patch is an area of at least 5 km2 that is at least 75% vegetated ([Schug et al. 2023](https://doi.org/10.1038/s41586-023-06320-0 "cite"), after Radeloff et al. 2005). Ours is a vegetation patch, so roads and scattered buildings break it.
+
+**Island group.** Vegetation patches that face each other across a major road. The interface island test is applied to the group as well as to each patch.
+
+**Label.** A vegetation patch's shares of the class groups, stored in `vegetation_patch_labels.csv`. Labels describe a patch; they never form patches of their own. Label means a vegetation patch's class-group shares, not the RUI type a cell is given. *Avoid:* label for a cell's RUI type.
+
+**Structure.** A mapped address point from OS Open UPRN. Structures are used to count what is exposed in each RUI type (RQ3); RUI types themselves come from LCM cells. Structures are for exposure only, not for identifying RUI types. *Avoid:* building, property, dwelling (unless residential classification is applied).
+
+## Fire spread and neighbourhood measures
+
+**Surface spread.** Fire moving through touching vegetation on the ground. Barriers stop it.
+
+**Surface reach d.** The shortest path from a settlement cell to vegetation, measured in 8 directions around barriers. A settlement cell is in reach if this is at most d: 100 m by default, swept at 75, 100, 125, 250 and 500 m. The 75-125 m range follows the 100 m urban-edge distance used by Ordnance Survey ([OS, 2025](https://www.ordnancesurvey.co.uk/insights/how-location-data-supports-wildfire-preparedness-across-britain "cite")). Longer distances are tested because shorter ones missed more of the fires that damaged buildings in Norway and Sweden ([Medina et al. 2025](https://doi.org/10.1002/fam.3264 "cite")). *Avoid:* buffer, distance (alone).
+
+**Spotting.** Ignition by embers carried ahead of the fire front, which can cross water and other gaps up to a spotting distance S. Not yet used in any definition. *Avoid:* ember spread; ember attack (except for structures).
+
+**Ember-producing vegetation.** The vegetation treated as a source of spotting. Which classes belong to it is a parameter of a definition. *Avoid:* high-risk vegetation.
+
+**Neighbourhood measure.** A measure, for each cell, of what surrounds it, computed for every cell before summarising to zones. Examples are surface reach, focal share and the area of the patch the cell is in. The neighbourhood stage is the step of the pipeline that computes them. *Avoid:* pixel stage; focal layer (focal share is only one kind); neighbourhood meaning a zone or LSOA.
+
+**Window.** The circle of cells within a radius of a cell (100, 250 or 500 m), over which a focal share or edge ratio is computed. 500 m is the radius most window-based WUI studies use, including [Schug et al. (2023)](https://doi.org/10.1038/s41586-023-06320-0 "cite"), and [Carlson et al. (2022)](https://doi.org/10.1002/eap.2597 "cite") recommend it. *Avoid:* moving window (except when citing others), neighbourhood.
+
+**Focal share.** The share of a window's valid cells (NoData left out) that are vegetation of one composite, or of another mask. *Avoid:* density.
+
+**Urban edge.** The boundary between a settlement patch and vegetation, for one vegetation composite and minimum settlement size. It is stored per settlement cell as the number of cell sides facing vegetation. The closest precedent is the settlement-edge interface of [Pereira et al. (2018)](https://doi.org/10.14195/978-989-26-16-506_81 "cite"). *Avoid:* urban-rural edge, wildland edge.
+
+**Edge ratio.** The length of urban edge in a window divided by the length of a straight edge through its centre (2r: 1,000 m for a 500 m window). It is near 1 for a clean edge and higher where settlement and vegetation interleave. The project's own measure; the nearest in the literature is the vegetation aggregation index of [Lampin-Maillet et al. (2010)](https://doi.org/10.1016/j.jenvman.2009.10.001 "cite").
+
+**Enclosure.** The share of a vegetation patch's perimeter sides that border settlement patches of at least 5 ha. Sides on water, rock, NoData or the raster edge are left out of the count. A side facing a major road counts as whatever lies across the road. Used only for interface islands; the project's own measure.
+
+**Settlement floor.** The share of all a vegetation patch's perimeter sides, barrier sides included, that border settlement patches of at least 5 ha. Default 0 (no floor).
+
+## RUI types and definitions
+
+**WUI (wildland-urban interface).** The US concept: where houses meet or intermingle with undeveloped wildland vegetation, split into interface and intermix ([Radeloff et al. 2018](https://doi.org/10.1073/pnas.1718850115 "cite"); USDA Forest Service et al. 2001, *Federal Register* 66(3): 751-754). Used only for US-derived work and the Schug-style benchmark.
+
+**RUI (rural-urban interface).** The UK term used by the Forestry Commission for where settlement meets vegetation that can carry fire (FC written evidence to the EFRA wildfire inquiry, CWR0180, 2026). Here it is the union of the four RUI types. *Avoid:* WUI for this project's results.
+
+**RUI type.** One of the four kinds of RUI: classic interface, intermix, isolated interface and interface island. The FC names the four as RUI sub-types, with definitions from Macie and Hermansen (2002), *USDA Forest Service General Technical Report SRS-55* ([fact sheet](https://urbanforestrysouth.org/products/fact-sheets/wildland-urban-interface-fact-sheets/varied-definitions/index_html "cite")). Each settlement cell in reach of vegetation, and each vegetation cell in reach of settlement, gets one RUI type, or not RUI. The four kinds are called RUI types. *Avoid:* sub-type and subtype (except when quoting the FC); label.
+
+- **Classic interface.** Settlement with a distinct edge against large areas of vegetation (Macie and Hermansen 2002, after Hughes 1987; the US "interface", which has a "clear line of demarcation", Federal Register 2001).
+- **Intermix.** Settlement and vegetation mixed, with no clear line between them (Macie and Hermansen 2002; the US "intermix", Federal Register 2001). Here it also includes small settlement patches in reach of vegetation.
+- **Isolated interface.** Small, remote settlement surrounded by vegetation (Macie and Hermansen 2002).
+- **Interface island.** Vegetation enclosed by settlement (Macie and Hermansen 2002). The US "occluded" community, an island of fuel usually under 1,000 acres, is the same idea (Federal Register 2001). *Avoid:* island (alone, where it could mean any patch).
+
+**Not RUI.** A settlement cell in reach of vegetation that passes none of the tests, or a vegetation cell within d of such a cell. Kept as a diagnostic code, outside the RUI. *Avoid:* other.
+
+**Test.** One rule giving a pass or fail, such as the intermix test. The interface island test is decided for a whole vegetation patch (or island group), and the size thresholds for a whole settlement patch; the result then applies to every cell of the patch. All other tests are decided cell by cell.
+
+**Type order.** The fixed order in which tests assign a RUI type: interface island, isolated interface, intermix, classic interface. A cell gets the first type whose test it passes. *Avoid:* label order.
+
+**Parameter.** A value a definition must set, such as d, a vegetation composite or the enclosure minimum. Each parameter has a default and a list of sweep values. *Avoid:* setting (which has its own meaning, below).
+
+**Definition.** One full set of parameter values. Applying a definition gives every cell a RUI type. *Avoid:* candidate definition (all definitions are candidates); rule set.
+
+**Rule set.** A family of definitions built the same way. Three are to be compared:
+
+- a Schug-style WUI, with fixed values;
+- the four FC RUI types, with parameters swept;
+- setting × form.
+
+**Setting** and **form.** The two axes of the setting × form rule set, which is not yet designed:
+
+- **Setting** is where a settlement patch sits on an urban-village-isolated scale (size and remoteness). The England and Wales Rural Urban Classification is the nearest official scheme ([RUC 2021 methodology](https://guidebook.ukllc.ac.uk/_downloads/1aa2e3876e531089dc7a388eac88fdf6/RUC_2021_methodology.pdf "cite")).
+- **Form** is where vegetation lies relative to the settlement patch: outside it, interleaved with it or enclosed by it.
+
+## Zones and validation
+
+**Zone.** A polygon that results are summarised to: an LSOA 2021, or later a grid cell or hexagon. *Avoid:* neighbourhood, area (alone), reporting unit.
+
+**Zone summary.** For one definition, the area of cells of each RUI type, and of cells passing each test, in each zone, with other cell measures (such as urban edge length) summed per zone. Zone summaries count cells, including for patch-level tests, so a patch crossing a zone boundary is split between the zones by area.
+
+**Validation sweep.** Computing zone summaries for every definition in the parameter space, then comparing how well each explains fire outcomes per zone, with spatial block cross-validation (see [Validation](docs/wiki/Validation.md)). Reporting the share of fires captured together with the RUI area stops a definition winning by covering everything (Dang et al. 2026, *Sustainable Cities and Society* 145: 107469). *Avoid:* fire sweep (informal); calibration.
+
+**NFCC-qualifying wildfire.** A vegetation fire meeting at least one of these criteria: 1 ha or more burned, 4 or more appliances, 6 hours or more, or a serious threat to life, property or environment (National Fire Chiefs Council criteria; see [Validation](docs/wiki/Validation.md)).

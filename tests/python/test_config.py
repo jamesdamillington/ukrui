@@ -211,6 +211,16 @@ def test_the_project_config_intermix_defaults_are_among_the_swept_values():
     assert intermix["ratio_min"] == sorted(intermix["ratio_min"])  # intermix_levels() needs this
 
 
+def test_the_project_config_island_defaults_are_among_the_swept_values():
+    hood = load_run_config(PROJECT_CONFIG)["neighbourhood"]
+    island = hood["island"]
+
+    assert island["default"]["enclosure_min"] in island["enclosure_min"]
+    assert island["default"]["floor_min"] in island["floor_min"]
+    assert island["default"]["max_ha"] in hood["max_island_ha"]
+    assert all(0 <= value <= 1 for value in island["enclosure_min"] + island["floor_min"])
+
+
 def test_the_project_config_isolated_settings_are_consistent():
     isolated = load_run_config(PROJECT_CONFIG)["neighbourhood"]["isolated"]
 

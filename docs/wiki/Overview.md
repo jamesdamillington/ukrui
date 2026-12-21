@@ -4,13 +4,13 @@ order: 2500
 status: current
 summary: Aims, research questions, phases and the pipeline at a glance.
 ---
-The project characterises the UK rural-urban interface (RUI) relevant to wildfire risk, by summarising UKCEH Land Cover Map rasters to LSOA polygons and linking the results to census and socioeconomic data. It builds on the Radeloff WUI framework and [Schug et al. 2023](https://doi.org/10.1038/s41586-023-06320-0 "cite"), adapted to UK land cover and administrative units. It is exploratory and unfunded (from 2026), run by James Millington.
+The project characterises the UK rural-urban interface (RUI) relevant to wildfire risk, by summarising UKCEH Land Cover Map rasters to LSOA polygons and linking the results to census and socioeconomic data. It builds on the Radeloff WUI framework and [Schug et al. 2023](https://doi.org/10.1038/s41586-023-06320-0 "cite"), adapted to UK land cover and administrative units. It is exploratory and unfunded (from 2026), run by James Millington. Terms are defined in the [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), a child page of this one.
 
 The end product is a schema for testing which combinations of thresholds and adjacency rules best match UK fires since 2013, judged not only by area burned or properties lost but also by firefighting resource used.
 
 ## Research questions (draft, revised 2026-12-18)
 
-Revised on 2026-12-18 from the 2026-11-30 draft: RQ1 now asks how well existing definitions suit the UK and what more flexible ones could replace them (it asked only how to turn the four sub-types into rules); RQ2 adds robustness to the zones used; RQ3 adds critical infrastructure and other values at risk. Season and fire weather stay as sensitivity analyses rather than research questions, because existing WUI and RUI definitions do not include them; arable land, whose fire relevance varies through the year, is covered by RQ1's question of which land counts as vegetation.
+Revised on 2026-12-18 from the 2026-11-30 draft: RQ1 now asks how well existing definitions suit the UK and what more flexible ones could replace them (it asked only how to turn the four RUI types into rules); RQ2 adds robustness to the zones used; RQ3 adds critical infrastructure and other values at risk. Season and fire weather stay as sensitivity analyses rather than research questions, because existing WUI and RUI definitions do not include them; arable land, whose fire relevance varies through the year, is covered by RQ1's question of which land counts as vegetation.
 
 - **RQ1 Operationalisation:** how well do existing WUI and RUI definitions suit UK land cover and settlement patterns, what more flexible definitions could be used instead, and how sensitive is the RUI to parameter choices, including which land counts as vegetation (for example arable and improved grassland)? See [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5").
 - **RQ2 Validation:** which definitions best explain where fires occurred in England 2013-2023, after accounting for ignition pressure; do the rankings differ for all vegetation fires, NFCC-qualifying fires and high-resource fires; and do they hold when the zones change (LSOAs, regular grid cells)? See [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9").
@@ -80,5 +80,5 @@ The Python stage can run on an HPC cluster (such as King's CREATE) if Phase 2 ne
   - focal shares.
 
   R's `_targets.R` reads these files.
-- **To build:** zone summaries, sub-type classification and validation.
+- **To build:** zone summaries, RUI type classification and validation.
 - **Elsewhere:** inputs are on [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"); the layers, their order and the steps to a full England run are on [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51").

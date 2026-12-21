@@ -8,6 +8,13 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-21, decided: [How we write this wiki](How%20we%20write%20this%20wiki.md "id=01M8RE7RQN61BKR3Y39DNB54YN"), use terms as the Glossary defines them; ask James when usage conflicts or a term is missing
+- 2026-12-21, decided: [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), the wiki Glossary and `GLOSSARY.md` hold the same definitions, kept in sync
+- 2026-12-21, decided: [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), the four kinds are called RUI types (not sub-types)
+- 2026-12-21, decided: [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), label means a vegetation patch's class-group shares, not a cell's RUI type
+- 2026-12-21, decided: [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR"), structures (OS Open UPRN) are for exposure only, not for identifying RUI types
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), island defaults: enclosure 0.75, no settlement floor, at most 2,500 ha
+- 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), zone summaries count cells, not patches
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), major roads kept out of settlement by relabelling built road cells between settlements as road (OS Open Roads), not a shape or width filter
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a side of a vegetation patch on a major road counts as what lies straight across it (up to 100 m); patches facing each other across major roads form groups, and a patch is an interface island if it passes the island test on its own or its group passes it (replaces road-line sides as open land, earlier the same day, and a two-pass rule)
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), the maximum island size is swept at 500, 1,000 and 2,500 ha; maps use 2,500 ha
@@ -16,13 +23,13 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), classic interface is tested with no minimum vegetation patch size and with minimums of 50, 100 and 500 ha
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), settlement whose only nearby patches are under the classic minimum and not islands is not RUI; its codes (5, 15) stay in the exploratory rasters as a diagnostic only
 - 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), a Schug-style rule is built as a separate, fixed benchmark
-- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), three rule sets are compared against fires (Schug-style WUI, the four FC sub-types, setting x form), by LSOA and by uniform zones
+- 2026-12-18, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), three rule sets are compared against fires (Schug-style WUI, the four FC RUI types, setting x form), by LSOA and by uniform zones
 - 2026-12-18, decided: [Overview](Overview.md "id=01M8RE9GB6K98HBZERW81STD40"), Phase 1 covers all of England, with London SE as its first test area; Phase 2 is a later project, also for England
 - 2026-12-18, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), uniform zones (grid cells or hexagons) are compared with LSOAs within Phase 1
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), the default intermix rule is provisional for England until the fire sweep
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), isolated interface: under 20 ha and more than 5 km from a town of at least 200 ha (300 ha earlier the same day); distance swept at 2, 5 and 10 km, town size at 100, 200 and 300 ha; with and without leaving out settlements under 2 km from one of 100 ha or more (default without); villages of 20-100 ha not included
-- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), sub-type rules and thresholds chosen on London SE to be properly assessed for all of England
-- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation within surface reach d takes the sub-type of the nearest settlement (surface fire only; revisit for embers, perhaps slope)
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), RUI type rules and thresholds chosen on London SE to be properly assessed for all of England
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation within surface reach d takes the RUI type of the nearest settlement (surface fire only; revisit for embers, perhaps slope)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), intermix default 500 m window, 60% vegetation, edge ratio 2; share swept at 50, 55, 60 and 65%
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), distance from fire stations not used to define isolated interface (circular with the high-resource outcome)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), classic interface tested with minimum vegetation patches of 5, 10, 50, 100 and 500 ha
@@ -31,8 +38,8 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), intermix to be developed from window vegetation share plus an edge ratio (edge length against a straight edge); thresholds to be tested
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), improved grassland stays in the vegetation definition; arable tested separately (revises 2026-12-07)
 - 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), composite veg_no_arable (semi-natural plus improved grassland) replaces veg_improved_arable
-- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), sub-types assigned to paired settlement-cell and vegetation-cell layers
-- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), each sub-type test stored separately, then labelled in the order island, isolated, intermix, classic
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), RUI types assigned to paired settlement-cell and vegetation-cell layers
+- 2026-12-16, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), each RUI type test stored separately, then the RUI type assigned in the order island, isolated, intermix, classic
 - 2026-12-15, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), islands need a minimum settlement share of the whole perimeter (barrier sides counted), swept at 0, 0.25, 0.5
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), barrier roads are motorways and dual carriageways (any class, with slip roads); single-carriageway A roads a sensitivity test
 - 2026-12-15, decided: [Major roads](RUI%20definition/Major%20roads.md "id=01M9WQKGMA4XNMJD61G587H7R5"), bridges and viaducts not represented for now (open data only; a known limitation)
@@ -96,7 +103,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), 8-neighbour patches
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), masks from class band only; confidence as a diagnostic
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), first masks and the `neighbourhood:` config section
-- 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation patch size never excludes vegetation; area and enclosure for sub-types
+- 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), vegetation patch size never excludes vegetation; area and enclosure for RUI types
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), edge length from raster cell sides, calibrated once against vector parcels
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), long-format zone summaries with explicit zeros
 - 2026-12-01, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), "vegetation" replaces "wildland"; composites renamed veg_seminatural, veg_grassland, veg_all (replaced 2026-12-07)
@@ -116,8 +123,8 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 - [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"): built land is LCM Urban (20) and Suburban (21)
 - [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"): socioeconomic variables for exposure and ignition-pressure covariates only
 - [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"): two-tier fire outcomes, IRS FoI (England LSOA-year) and LFB (London points)
-- [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"): Forestry Commission sub-types as the target typology
-- [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"): classify at pixel or edge level, report by LSOA
+- [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"): Forestry Commission RUI types as the target typology
+- [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"): classify at cell or edge level, report by LSOA
 - [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"): composition first, then wall-to-wall pixel layers; no per-zone tiles
 - [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"): Schug et al. thresholds as sensitivity ranges
 - [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"): OS-style urban-edge buffer (d = 75-125 m) as a candidate rule

@@ -31,6 +31,7 @@ Edit this page to fit your team. It overrides the base guide Nimbalyst ships.
 
 ## How to write
 
+- [Use terms as the [Glossary](Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR") defines them, here and in code comments and issues; where a page's usage conflicts with it, or a term is missing, ask James to clarify or decide before writing.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-21} (James Millington, in a Claude Code session, 2026-12-21.) Update `GLOSSARY.md` at the repository root in the same commit as the Glossary page.
 - Short and specific. A page is usually a few paragraphs. Name the thing, the date and the person.
 - Write a decision as one sentence in the page it affects, and mark it decided with who decided it, when, and what was not chosen ("Mark decided" on the selection, or in markdown `[We store flags in Cloudflare Flagship.]{decided by="Dana Lee" email=dana@example.com on=2026-09-30 over="our own Durable Object store"}`). The email lets anyone find every decision a person made.
 - Also add a decision record (a tracker item) when no single page owns the decision, work or code hangs off it, it is not settled yet, or the reasons don't fit in the mark. A record never replaces the mark: keep the mark and put the record's key right after it as a link.
