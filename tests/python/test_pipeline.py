@@ -86,7 +86,7 @@ from ukrui.distances import straight_distance, surface_distance
 from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
 from ukrui.pipeline import (
     combine_labels_step, enclosure_step, labels_step, settlement_step, straight_distance_step,
-    surface_distance_step, vegetation_patches_step, large_patch_distance_step,
+    surface_distance_step, vegetation_patches_step, large_patch_distance_step, island_distance_step,
 )
 
 
@@ -132,6 +132,40 @@ def test_large_patch_distance_step_measures_to_large_patches_only(tmp_path):
     assert name == "veg__patch_50ha"
     assert array[0, 0] == 100
     assert array[0, 4] == 0
+
+
+def test_island_distance_step_measures_to_island_patches_of_the_set_only(tmp_path):
+    # Settlement-side cell at column 0, patch 1 (not an island) at column 1,
+    # patch 2 (an island) from column 4: distance to islands is 100 m.
+    grid = Grid(6, 2, Affine(25, 0, 0, 0, -25, 50), CRS.from_epsg(27700))
+    shape = (grid.height, grid.width)
+    vegetation = np.zeros(shape, np.uint8)
+    vegetation[:, 1] = 1
+    vegetation[:, 4:] = 1
+    ids = np.full(shape, np.nan, np.float32)
+    ids[:, 1] = 1
+    ids[:, 4:] = 2
+    paths = {}
+    for name, array, dtype, nodata in [("veg", vegetation, "uint8", 255), ("ids", ids, "float32", None),
+                                       ("barrier", np.zeros(shape, np.uint8), "uint8", 255)]:
+        paths[name] = write_bands(tmp_path / f"{name}.tif", {name: array}, grid, dtype, nodata, tags=TAGS)
+    sides = pd.DataFrame({
+        "composite": "veg", "min_settlement_ha": 5, "patch_id": [1, 2], "area_ha": [0.125, 0.25],
+        "settlement_sides": [1, 8], "minor_built_sides": 0, "other_sides": [5, 0], "road_vegetation_sides": 0,
+        "barrier_sides": 0,
+    })
+    paths["sides"] = tmp_path / "sides.csv"
+    sides.to_csv(paths["sides"], index=False)
+    output = island_distance_step(paths["veg"], paths["ids"], paths["sides"], None, paths["barrier"], "veg", 5,
+                                  0.75, 0, 2000, 500, "veg__enc0.75", tmp_path / "d.tif", TAGS)
+    name, array, _ = read_one(output)
+    assert name == "veg__enc0.75"
+    assert array[0, 0] == 100
+    assert array[0, 4] == 0
+    # A stricter maximum size leaves no island: nothing in reach.
+    output = island_distance_step(paths["veg"], paths["ids"], paths["sides"], None, paths["barrier"], "veg", 5,
+                                  0.75, 0, 0.1, 500, "veg__max", tmp_path / "d2.tif", TAGS)
+    assert np.isinf(read_one(output)[1][0, 0])
 
 
 def test_distance_steps_equal_the_direct_calls(tmp_path, layers):

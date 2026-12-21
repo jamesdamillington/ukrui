@@ -110,6 +110,7 @@ Each layer is a VRT in `data/derived/<run>/neighbourhood/` stacking single-band 
 | focal_valid_fraction | 100, 250, 500 m | 9 s | quick |
 | edge_sides, edge_largest_patch, edge_patch_id | 3 composites x 4 settlement sizes | 44 s (22 s on 4 cores, 2026-12-21) | slow |
 | nearest_settlement | index of the nearest settlement cell (0.4 ha) by surface distance, within the largest d | 9 s (2026-12-21) | quick |
+| surface_distance_island | surface distance to the interface island patches of each island parameter set (36 per composite), within the largest d, for the level table | 5 s each, 108 jobs 2 min on 4 cores (2026-12-21) | quick |
 | settlement_isolation | distance to a town of 100, 200, 300 ha, on settlements under 20 ha | 10 s (2026-12-21) | quick |
 | edge_ratio | 3 composites at the intermix radius (500 m) | 17 s (2026-12-21) | quick |
 

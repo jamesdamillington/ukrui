@@ -93,3 +93,9 @@ def island_patch_ids(
                            totals.barrier_sides, totals.area_ha, **params)
     in_island_group = group.map(group_passes).fillna(False).astype(bool)
     return np.sort(table.index[on_own | in_island_group].to_numpy())
+
+
+def island_set_name(enclosure_min: float, floor_min: float, max_ha: float) -> str:
+    """Name of one island parameter set in layer and column names, e.g.
+    "enc0.75_floor0_max2000ha"."""
+    return f"enc{enclosure_min:g}_floor{floor_min:g}_max{max_ha:g}ha"

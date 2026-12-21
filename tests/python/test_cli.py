@@ -273,3 +273,29 @@ def test_surface_nearest_command_writes_cell_indices(tmp_path):
                  str(tmp_path / "n.tif"), *TAGS])
 
     assert (read_bands(path)[0]["s"][:2, :2] == 0).all()
+
+
+def test_island_distance_command_reaches_its_step(tmp_path):
+    import pandas as pd
+    from ukrui.io import write_bands
+    from test_pipeline import GRID
+
+    vegetation = np.zeros((4, 4), dtype=np.uint8)
+    vegetation[:, 3] = 1
+    ids = np.where(vegetation == 1, 1, np.nan).astype(np.float32)
+    paths = {name: write_bands(tmp_path / f"{name}.tif", {name: array}, GRID, dtype, nodata)
+             for name, array, dtype, nodata in [("veg", vegetation, "uint8", 255), ("ids", ids, "float32", None),
+                                                ("b", np.zeros_like(vegetation), "uint8", 255)]}
+    sides = tmp_path / "sides.csv"
+    pd.DataFrame({"composite": ["veg"], "min_settlement_ha": [5], "patch_id": [1], "area_ha": [0.25],
+                  "settlement_sides": [9], "other_sides": [1], "barrier_sides": [0]}).to_csv(sides, index=False)
+
+    path = main(["island-distance", "--vegetation", str(paths["veg"]), "--patch-ids", str(paths["ids"]),
+                 "--sides", str(sides), "--barrier", str(paths["b"]), "--composite", "veg", "--settlement-ha", "5",
+                 "--enclosure-min", "0.75", "--floor-min", "0", "--max-ha", "2000", "--max-distance-m", "100",
+                 "--nodata-barrier", "--block-barrier-corners", "--layer", "i", "--output",
+                 str(tmp_path / "i.tif"), *TAGS])
+
+    distance = read_bands(path)[0]["i"]
+    assert distance[0, 3] == 0
+    assert distance[0, 0] == 3 * GRID.cell_size

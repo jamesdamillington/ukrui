@@ -21,6 +21,7 @@ from ukrui.distances import straight_distance, surface_distance, surface_nearest
 from ukrui.edge_ratio import edge_ratio
 from ukrui.edges import touching_patch_id, urban_edge
 from ukrui.focal import focal_radius_name, focal_share, focal_valid_fraction, focal_window
+from ukrui.islands import island_patch_ids
 from ukrui.isolated import isolation_layers
 from ukrui.io import (
     check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
@@ -240,6 +241,34 @@ def large_patch_distance_step(
     barrier, barrier_grid = _read_layer(barrier_path)
     grid = check_same_grid(check_same_grid(vegetation_grid, area_grid), barrier_grid)
     target = large_patch_mask(vegetation, area, min_ha)
+    distance = surface_distance(target, barrier, grid.cell_size, max_distance_m, nodata_barrier, block_corners)
+    return write_bands(output, {layer: distance}, grid, "float32", None, tags=tags)
+
+
+def island_distance_step(
+    vegetation_path: str | Path, ids_path: str | Path, sides_path: str | Path, pairs_path: str | Path | None,
+    barrier_path: str | Path, composite: str, settlement_ha: float, enclosure_min: float, floor_min: float,
+    max_ha: float, max_distance_m: float, layer: str, output: str | Path, tags: dict, nodata_barrier: bool = True,
+    block_corners: bool = True,
+) -> Path:
+    """Surface distance to the interface island patches of one island
+    parameter set (ukrui.islands.island_patch_ids), for the island reach
+    test: settlement within d of an island patch is island interface. Same
+    path search as surface_distance_step(); max_distance_m is the largest
+    reach d. One layer per parameter set (2026-12-21) so every set can be
+    used by the level table; sets giving the same patches repeat a search,
+    which costs less than tracking which sets coincide in Snakemake."""
+    vegetation, vegetation_grid = _read_layer(vegetation_path)
+    ids, ids_grid = _read_layer(ids_path)
+    barrier, barrier_grid = _read_layer(barrier_path)
+    grid = check_same_grid(check_same_grid(vegetation_grid, ids_grid), barrier_grid)
+    sides = pd.read_csv(sides_path)
+    pairs = pd.read_csv(pairs_path) if pairs_path else None
+    islands = island_patch_ids(sides, pairs, composite, settlement_ha, enclosure_min, floor_min, max_ha)
+    # Patch ids are NaN off patches; vegetation NoData stays NoData.
+    is_island = np.isin(np.nan_to_num(ids, nan=0).astype(np.int64), islands) & (vegetation == 1)
+    target = is_island.astype(np.uint8)
+    target[vegetation == MASK_NODATA] = MASK_NODATA
     distance = surface_distance(target, barrier, grid.cell_size, max_distance_m, nodata_barrier, block_corners)
     return write_bands(output, {layer: distance}, grid, "float32", None, tags=tags)
 

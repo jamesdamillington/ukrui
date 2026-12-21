@@ -43,6 +43,7 @@ from ukrui.outputs import git_commit, output_file
 from ukrui.focal import focal_radius_name
 from ukrui.patches import settlement_layer_name
 from ukrui.classic import large_patch_layer_name
+from ukrui.islands import island_set_name
 import json
 
 from ukrui.resources import (
@@ -96,6 +97,9 @@ ISLAND_SETTLEMENT_HA = NB["island_min_settlement_ha"]
 # distance layers: the largest reach d, as they are only compared with d.
 LARGE_PATCH_HA = NB["large_patch_ha"]
 LARGE_PATCH_CAP_M = max(NB["reach_distance_m"])
+# Every island parameter set swept (enclosure, floor, maximum size).
+ISLAND_SETS = [(e, f, m) for e in NB["island"]["enclosure_min"] for f in NB["island"]["floor_min"]
+               for m in NB["max_island_ha"]]
 if not set(ISLAND_SETTLEMENT_HA) <= set(MIN_SETTLEMENT_HA):
     raise ValueError("island_min_settlement_ha must be a subset of min_settlement_ha.")
 # Classic minimum settlement sizes S. The zone edge table restricts the edge
@@ -156,6 +160,13 @@ STACKS = {
     # Surface distance to vegetation in patches of at least L ha (classic
     # interface): one layer per composite and L, capped at the largest d.
     "surface_distance_large_patch": [f"{c}__{large_patch_layer_name(ha)}" for c in COMPOSITES for ha in LARGE_PATCH_HA],
+    # Surface distance to the interface island patches of each island
+    # parameter set (2026-12-21), for the level table's island reach test;
+    # capped at the largest d.
+    "surface_distance_island": [
+        f"{c}__{settlement_layer_name(ha)}__{island_set_name(*s)}"
+        for c in COMPOSITES for ha in ISLAND_SETTLEMENT_HA for s in ISLAND_SETS
+    ],
     "straight_distance_ember": EMBER_SETS,
     # Surface distance from settlement, read at vegetation cells (vegetation
     # within d of settlement). One layer per settlement size, not per
@@ -233,6 +244,9 @@ wildcard_constraints:
     min_ha=r"[0-9.]+",
     focal_mask="|".join(FOCAL_MASKS),
     radius=r"[0-9.]+",
+    enclosure=r"[0-9.]+",
+    floor=r"[0-9.]+",
+    max_ha=r"[0-9.]+",
 
 
 rule all:
@@ -374,6 +388,35 @@ rule surface_distance:
         "{STEP} surface-distance --target {input.target:q} --barrier {input.barrier:q} "
         "--max-distance-m {params.max_distance_m} {params.nodata_barrier} {params.block_corners} "
         "--layer {wildcards.composite} --output {output:q} {TAG_ARGS}"
+
+
+rule surface_distance_island:
+    input:
+        vegetation=layer("masks_vegetation", "{composite}"),
+        ids=layer("patch_ids_vegetation", "{composite}"),
+        sides=PATCH_SIDES,
+        pairs=ROAD_PAIRS,
+        barrier=layer("masks_base", "barrier"),
+    output:
+        layer("surface_distance_island",
+              "{composite}__settlement_{min_ha}ha__enc{enclosure}_floor{floor}_max{max_ha}ha"),
+    params:
+        max_distance_m=LARGE_PATCH_CAP_M,
+        nodata_barrier="--nodata-barrier" if NB["nodata_barrier"] else "--no-nodata-barrier",
+        block_corners="--block-barrier-corners" if NB["block_barrier_corners"] else "--no-block-barrier-corners",
+    resources:
+        mem_mb=LAYER_MB,
+    benchmark:
+        benchmark("surface_distance_island",
+                  "{composite}__settlement_{min_ha}ha__enc{enclosure}_floor{floor}_max{max_ha}ha")
+    shell:
+        "{STEP} island-distance --vegetation {input.vegetation:q} --patch-ids {input.ids:q} "
+        "--sides {input.sides:q} --road-pairs {input.pairs:q} --barrier {input.barrier:q} "
+        "--composite {wildcards.composite} --settlement-ha {wildcards.min_ha} "
+        "--enclosure-min {wildcards.enclosure} --floor-min {wildcards.floor} --max-ha {wildcards.max_ha} "
+        "--max-distance-m {params.max_distance_m} {params.nodata_barrier} {params.block_corners} "
+        "--layer {wildcards.composite}__settlement_{wildcards.min_ha}ha__enc{wildcards.enclosure}"
+        "_floor{wildcards.floor}_max{wildcards.max_ha}ha --output {output:q} {TAG_ARGS}"
 
 
 rule surface_distance_large_patch:

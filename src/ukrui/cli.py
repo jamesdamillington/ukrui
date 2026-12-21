@@ -112,6 +112,22 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--block-barrier-corners", action=argparse.BooleanOptionalAction, required=True)
     sub.add_argument("--layer", required=True)
 
+    sub = step("island-distance", "surface-spread distance to the interface island patches of one parameter set")
+    sub.add_argument("--vegetation", type=Path, required=True)
+    sub.add_argument("--patch-ids", type=Path, required=True)
+    sub.add_argument("--sides", type=Path, required=True, help="island table (vegetation_patch_sides.csv)")
+    sub.add_argument("--road-pairs", type=Path, help="road pair table; omit for no groups across roads")
+    sub.add_argument("--barrier", type=Path, required=True)
+    sub.add_argument("--composite", required=True)
+    sub.add_argument("--settlement-ha", type=float, required=True, help="enclosing settlement size")
+    sub.add_argument("--enclosure-min", type=float, required=True)
+    sub.add_argument("--floor-min", type=float, required=True)
+    sub.add_argument("--max-ha", type=float, required=True)
+    sub.add_argument("--max-distance-m", type=float, required=True)
+    sub.add_argument("--nodata-barrier", action=argparse.BooleanOptionalAction, required=True)
+    sub.add_argument("--block-barrier-corners", action=argparse.BooleanOptionalAction, required=True)
+    sub.add_argument("--layer", required=True)
+
     sub = step("straight-distance", "straight-line distance to one mask")
     sub.add_argument("--target", type=Path, required=True)
     sub.add_argument("--layer", required=True)
@@ -281,6 +297,12 @@ def main(argv: list[str] | None = None) -> Path:
                                                   args.max_distance_m, args.layer, args.output, tags,
                                                   nodata_barrier=args.nodata_barrier,
                                                   block_corners=args.block_barrier_corners)
+    if args.step == "island-distance":
+        return pipeline.island_distance_step(args.vegetation, args.patch_ids, args.sides, args.road_pairs,
+                                             args.barrier, args.composite, args.settlement_ha, args.enclosure_min,
+                                             args.floor_min, args.max_ha, args.max_distance_m, args.layer,
+                                             args.output, tags, nodata_barrier=args.nodata_barrier,
+                                             block_corners=args.block_barrier_corners)
     if args.step == "straight-distance":
         return pipeline.straight_distance_step(args.target, args.layer, args.output, tags)
     if args.step == "focal-share":

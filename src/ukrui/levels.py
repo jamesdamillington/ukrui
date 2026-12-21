@@ -93,8 +93,11 @@ def strips(height: int, strip_rows: int, halo_rows: int) -> list[Strip]:
 
 
 def halo_rows(max_reach_m: float, cell_size: float) -> int:
-    """Rows a nearest settlement cell can lie from a cell: surface paths
-    are at least as long as straight lines, so the reach in cells bounds it."""
+    """Rows a nearest settlement cell can lie from a cell. The path search
+    (ukrui.distances) steps only to the 8 neighbours, each step moving at
+    most one row and costing at least cell_size, so a path of at most
+    max_reach_m spans at most max_reach_m / cell_size rows. max_reach_m must
+    be the cap the nearest_settlement layer was built with."""
     return math.ceil(max_reach_m / cell_size)
 
 
