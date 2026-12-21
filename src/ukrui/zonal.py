@@ -13,9 +13,10 @@ import numpy as np
 import pandas as pd
 import rasterio
 from exactextract import exact_extract
-from exactextract.raster import RasterioRasterSource
+from exactextract.raster import NumPyRasterSource, RasterioRasterSource
 
-from ukrui.io import check_metric_crs
+from ukrui import MASK_NODATA
+from ukrui.io import Grid, check_metric_crs, check_same_grid, read_bands
 
 
 def class_fraction_name(class_code: int) -> str:
@@ -37,6 +38,12 @@ def _check_same_crs(src, zones: gpd.GeoDataFrame) -> None:
     # decision.
     check_metric_crs(src.crs, f"Raster {src.name}")
     if zones.crs != src.crs:
+        raise ValueError("Raster and zones have different CRS.")
+
+
+def _check_same_crs_grid(grid: Grid, zones: gpd.GeoDataFrame) -> None:
+    """As _check_same_crs, for a grid already read (Grid checks metres)."""
+    if zones.crs != grid.crs:
         raise ValueError("Raster and zones have different CRS.")
 
 
@@ -181,3 +188,118 @@ def zonal_patch_areas(ids_path: str | Path, zones: gpd.GeoDataFrame, id_field: s
         "patch_id": long["unique"].astype(np.int64).to_numpy(),
         "area_ha": (long["frac"].astype(float) * long["count"].astype(float) * cell_area_ha).to_numpy(),
     })
+
+
+def _numpy_source(values: np.ndarray, grid: Grid, name: str, nodata=None) -> NumPyRasterSource:
+    """An in-memory raster on grid, so masked layers need no temporary files.
+    name prefixes its output columns when several rasters go in one call."""
+    t = grid.transform
+    return NumPyRasterSource(
+        values, xmin=t.c, ymin=t.f + grid.height * t.e, xmax=t.c + grid.width * t.a, ymax=t.f,
+        nodata=nodata, name=name, srs_wkt=grid.crs.to_wkt(),
+    )
+
+
+def _read_single(path: str | Path) -> tuple[np.ndarray, Grid]:
+    """The one band of a single-band layer, with its grid."""
+    bands, grid = read_bands(path)
+    if len(bands) != 1:
+        raise ValueError(f"{path} has {len(bands)} bands; expected one layer.")
+    return next(iter(bands.values())), grid
+
+
+def zonal_edge_by_patch(
+    sides_path: str | Path, patch_id_path: str | Path, settlement_area_path: str | Path,
+    zones: gpd.GeoDataFrame, id_field: str, min_settlement_ha: list[float],
+) -> pd.DataFrame:
+    """Urban edge length in each zone, per vegetation patch it faces, counting
+    only settlement cells in settlement patches of at least each S.
+
+    Edge is cell sides facing vegetation times the cell size, assigned to the
+    zone holding the settlement cell and weighted by the fraction of the cell
+    the zone covers (wiki RUI definition, "Edge length"). Each cell's sides
+    all count against the largest vegetation patch it touches (edge_patch_id;
+    see ukrui.edges), so R can class each piece of edge by its patch: island
+    edge if the patch is an island, classic edge if it is at least L and not
+    an island, for any definition (decided 2026-12-21).
+
+    Args:
+        sides_path: edge_sides layer (0-4 sides; 255 NoData).
+        patch_id_path: edge_patch_id layer for the same composite and
+            settlement size (0 = no vegetation side).
+        settlement_area_path: settlement_patch_area layer (ha of the
+            settlement patch each cell is in; NaN off settlement).
+        zones: zone polygons in the rasters' CRS.
+        id_field: zone id column.
+        min_settlement_ha: classic minimum settlement sizes S. The edge
+            layer's own minimum must not exceed them (not checked here).
+
+    Returns:
+        Long DataFrame: id_field, min_settlement_ha, patch_id, edge_m. A zone
+        has no row for a patch its qualifying edge does not face.
+    """
+    sides, sides_grid = _read_single(sides_path)
+    patch_ids, ids_grid = _read_single(patch_id_path)
+    area, area_grid = _read_single(settlement_area_path)
+    grid = check_same_grid(sides_grid, ids_grid, area_grid)
+    _check_same_crs_grid(grid, zones)
+    has_edge = (sides > 0) & (sides != MASK_NODATA) & (patch_ids > 0)
+    tables = []
+    for min_ha in min_settlement_ha:
+        # NaN area (off settlement) compares False, so only settlement cells pass.
+        keep = has_edge & (area >= min_ha)
+        kept_sides = np.where(keep, sides, 0).astype(np.float64)
+        kept_ids = np.where(keep, patch_ids, 0).astype(np.int32)
+        # One pass (the cost is in the zone-cell overlaps, not the rasters):
+        # the sum of coverage-weighted sides per zone ("sides_sum"), and each
+        # patch's share of those sides ("ids_weights_weighted_frac": the id
+        # raster's unique values, weighted by sides). Other columns unused.
+        sides_source = _numpy_source(kept_sides, grid, "sides")
+        extracted = exact_extract(
+            [_numpy_source(kept_ids, grid, "ids", nodata=0), sides_source], zones,
+            ["unique", "weighted_frac", "sum"], weights=_numpy_source(kept_sides, grid, "weights"),
+            include_cols=[id_field], output="pandas",
+        )
+        unique, frac = "ids_unique", "ids_weights_weighted_frac"
+        long = extracted.explode([unique, frac]).dropna(subset=[unique])
+        tables.append(pd.DataFrame({
+            id_field: long[id_field].to_numpy(),
+            "min_settlement_ha": min_ha,
+            "patch_id": long[unique].astype(np.int64).to_numpy(),
+            "edge_m": (long[frac].astype(float) * long["sides_sum"].astype(float) * grid.cell_size).to_numpy(),
+        }))
+    return pd.concat(tables, ignore_index=True)
+
+
+def zonal_settlement_area(
+    settlement_area_path: str | Path, zones: gpd.GeoDataFrame, id_field: str, min_settlement_ha: list[float],
+) -> pd.DataFrame:
+    """Area of settlement in settlement patches of at least each S, per zone:
+    the denominator for edge length per settlement area.
+
+    Args:
+        settlement_area_path: settlement_patch_area layer (NaN off settlement).
+        zones: zone polygons in the raster's CRS.
+        id_field: zone id column.
+        min_settlement_ha: minimum settlement sizes S.
+
+    Returns:
+        Long DataFrame: id_field, min_settlement_ha, settlement_ha; one row
+        per zone and S, zero included.
+    """
+    area, grid = _read_single(settlement_area_path)
+    _check_same_crs_grid(grid, zones)
+    # All S in one pass, one 0/1 raster each (NaN area compares False).
+    sources = [_numpy_source((area >= min_ha).astype(np.float32), grid, f"s{i}")
+               for i, min_ha in enumerate(min_settlement_ha)]
+    totals = exact_extract(sources, zones, ["sum"], include_cols=[id_field], output="pandas")
+    # exactextract prefixes columns with raster names only for several rasters.
+    column = (lambda i: f"s{i}_sum") if len(sources) > 1 else (lambda i: "sum")
+    return pd.concat([
+        pd.DataFrame({
+            id_field: totals[id_field].to_numpy(),
+            "min_settlement_ha": min_ha,
+            "settlement_ha": totals[column(i)].astype(float).to_numpy() * grid.cell_area_ha,
+        })
+        for i, min_ha in enumerate(min_settlement_ha)
+    ], ignore_index=True)

@@ -15,7 +15,9 @@ from ukrui.zonal import (
     summarise_class_groups,
     zonal_class_fractions,
     zonal_confidence_summary,
+    zonal_edge_by_patch,
     zonal_patch_areas,
+    zonal_settlement_area,
     zone_composition,
 )
 
@@ -166,3 +168,91 @@ def test_zonal_patch_areas_weights_cells_by_zone_coverage(tmp_path):
     assert area[("half_cell", 7)] == pytest.approx(0.5 * cell_ha)
     assert "empty" not in set(table["zone_id"])
     assert table["patch_id"].dtype == np.int64
+
+
+# Edge tables (classic interface, 2026-12-21). Settlement cells in column 0
+# (a 30 ha settlement patch) and column 3, rows 2-3 (a 60 ha one); sides =
+# cell sides facing vegetation; patch id = the vegetation patch they face.
+EDGE_SIDES = np.array([
+    [1, 0, 0, 0],
+    [2, 0, 0, 0],
+    [0, 0, 0, 3],
+    [0, 0, 0, 1],
+], dtype=np.uint8)
+EDGE_IDS = np.array([
+    [5, 0, 0, 0],
+    [6, 0, 0, 0],
+    [0, 0, 0, 5],
+    [0, 0, 0, 5],
+], dtype=np.int32)
+SETTLEMENT_HA = np.array([
+    [30, np.nan, np.nan, np.nan],
+    [30, np.nan, np.nan, np.nan],
+    [30, np.nan, np.nan, 60],
+    [30, np.nan, np.nan, 60],
+], dtype=np.float32)
+EDGE_ZONES = gpd.GeoDataFrame(
+    {"zone_id": ["left", "right", "half_cell"]},
+    # left: columns 0-1; right: columns 2-3; half_cell: half of cell (3, 3).
+    geometry=[box(0, 0, 50, 100), box(50, 0, 100, 100), box(87.5, 0, 100, 25)],
+    crs=27700,
+)
+
+
+@pytest.fixture
+def edge_layers(tmp_path):
+    return {
+        "sides_path": write_bands(tmp_path / "sides.tif", {"s": EDGE_SIDES}, GRID, "uint8", 255),
+        "patch_id_path": write_bands(tmp_path / "ids.tif", {"s": EDGE_IDS}, GRID, "int32", 0),
+        "settlement_area_path": write_bands(tmp_path / "area.tif", {"a": SETTLEMENT_HA}, GRID, "float32", None),
+    }
+
+
+def edge_lookup(table):
+    return {(r.zone_id, r.min_settlement_ha, r.patch_id): r.edge_m for r in table.itertuples()}
+
+
+def test_edge_by_patch_sums_sides_times_cell_size_per_facing_patch(edge_layers):
+    edge = edge_lookup(zonal_edge_by_patch(**edge_layers, zones=EDGE_ZONES, id_field="zone_id",
+                                           min_settlement_ha=[20]))
+
+    assert edge[("left", 20, 5)] == pytest.approx(25)
+    assert edge[("left", 20, 6)] == pytest.approx(50)
+    assert edge[("right", 20, 5)] == pytest.approx(100)  # 3 + 1 sides
+    # Cell (3, 3) is half in the zone: its one side counts half.
+    assert edge[("half_cell", 20, 5)] == pytest.approx(12.5)
+    assert len(edge) == 4  # no rows for patches a zone's edge does not face
+
+
+def test_edge_by_patch_keeps_only_settlement_patches_of_at_least_s(edge_layers):
+    table = zonal_edge_by_patch(**edge_layers, zones=EDGE_ZONES, id_field="zone_id", min_settlement_ha=[20, 50])
+    edge = edge_lookup(table)
+
+    assert not any(key[0] == "left" and key[1] == 50 for key in edge)  # 30 ha settlement < 50
+    assert edge[("right", 50, 5)] == pytest.approx(100)
+    assert set(table.columns) == {"zone_id", "min_settlement_ha", "patch_id", "edge_m"}
+
+
+def test_settlement_area_counts_settlement_cells_in_patches_of_at_least_s(edge_layers):
+    table = zonal_settlement_area(edge_layers["settlement_area_path"], EDGE_ZONES, "zone_id",
+                                  min_settlement_ha=[20, 50])
+    area = {(r.zone_id, r.min_settlement_ha): r.settlement_ha for r in table.itertuples()}
+
+    assert area[("left", 20)] == pytest.approx(4 * 0.0625)
+    assert area[("left", 50)] == 0  # every zone and S has a row, zero included
+    assert area[("right", 50)] == pytest.approx(2 * 0.0625)
+    assert area[("half_cell", 20)] == pytest.approx(0.5 * 0.0625)
+
+
+def test_settlement_area_works_with_a_single_s(edge_layers):
+    table = zonal_settlement_area(edge_layers["settlement_area_path"], EDGE_ZONES, "zone_id", min_settlement_ha=[50])
+
+    assert table.set_index("zone_id").loc["right", "settlement_ha"] == pytest.approx(2 * 0.0625)
+
+
+def test_edge_by_patch_refuses_layers_on_different_grids(edge_layers, tmp_path):
+    shifted = Grid(4, 4, Affine(25, 0, 25, 0, -25, 100), CRS.from_epsg(27700))
+    edge_layers["patch_id_path"] = write_bands(tmp_path / "shifted.tif", {"s": EDGE_IDS}, shifted, "int32", 0)
+
+    with pytest.raises(ValueError):
+        zonal_edge_by_patch(**edge_layers, zones=EDGE_ZONES, id_field="zone_id", min_settlement_ha=[20])
