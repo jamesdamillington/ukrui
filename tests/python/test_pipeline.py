@@ -490,3 +490,38 @@ def test_zone_classic_step_writes_levels_with_the_composite(tmp_path):
     assert list(table.columns) == ["composite", "LSOA21CD", "min_settlement_ha", "reach_m", "large_patch_ha",
                                    "settlement_ha"]
     assert table["settlement_ha"].tolist() == pytest.approx([0.25, 0.25])  # within 25 m and 100 m
+
+
+def test_isolation_step_writes_distance_to_a_town_on_small_settlement_cells(tmp_path):
+    from ukrui.pipeline import isolation_step
+
+    # 25 m cells (0.0625 ha): a 1-cell hamlet at column 0 and a 4-cell
+    # "town" (0.25 ha) at columns 2-3, rows 0-3 of column 3 only.
+    built = np.zeros((4, 4), dtype=np.uint8)
+    built[0, 0] = 1
+    built[:, 3] = 1
+    built_path = write_bands(tmp_path / "built.tif", {"built": built}, GRID, "uint8", 255)
+
+    path = isolation_step(built_path, min_ha=0.0625, small_ha=0.1, town_ha=0.25, layer="town_0.25ha",
+                          output=tmp_path / "town.tif", tags=TAGS)
+
+    distance = read_bands(path)[0]["town_0.25ha"]
+    assert distance[0, 0] == pytest.approx(75)  # cell centres 3 columns apart
+    assert np.isnan(distance[:, 3]).all()       # the town itself
+    assert np.isnan(distance[1, 0])             # open land
+
+
+def test_edge_ratio_step_writes_one_radius(tmp_path):
+    from ukrui.pipeline import edge_ratio_step
+
+    settlement = np.array([[1, 1, 0, 0]] * 4, dtype=np.uint8)
+    vegetation = 1 - settlement
+    s_path = write_bands(tmp_path / "s.tif", {"s": settlement}, GRID, "uint8", 255)
+    v_path = write_bands(tmp_path / "v.tif", {"v": vegetation}, GRID, "uint8", 255)
+
+    path = edge_ratio_step(s_path, v_path, radius_m=50, layer="veg__r50m", output=tmp_path / "ratio.tif",
+                           tags=TAGS)
+
+    ratio = read_bands(path)[0]["veg__r50m"]
+    assert ratio.dtype == np.float32
+    assert ratio[1, 1] > 0  # a straight edge runs through the window

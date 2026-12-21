@@ -105,6 +105,13 @@ CLASSIC_SETTLEMENT_HA = NB["classic_min_settlement_ha"]
 EDGE_TABLE_SETTLEMENT = settlement_layer_name(min(MIN_SETTLEMENT_HA))
 if min(MIN_SETTLEMENT_HA) > min(CLASSIC_SETTLEMENT_HA):
     raise ValueError("classic_min_settlement_ha must not be below the smallest min_settlement_ha.")
+# Isolated interface (2026-12-21): distance from each small settlement to the
+# nearest town, one layer per town size swept or used by the nearby
+# condition. Intermix: edge ratio at the intermix window radius, from the
+# same settlement mask as the zone edge table.
+ISOLATED = NB["isolated"]
+TOWN_HA = sorted(set(ISOLATED["town_min_ha"]) | {ISOLATED["nearby_settlement"]["min_ha"]})
+INTERMIX_RADIUS_M = NB["intermix"]["default"]["radius_m"]
 
 # Major roads (config neighbourhood: roads, decided 2026-12-15), two
 # independent parts. relabel_built: settlements form from the built land left
@@ -170,6 +177,10 @@ STACKS = {
     "edge_patch_id": [f"{c}__{settlement_layer_name(ha)}" for c in COMPOSITES for ha in MIN_SETTLEMENT_HA],
     "focal_share": [f"{mask}__{focal_radius_name(r)}" for mask in FOCAL_MASKS for r in FOCAL_RADII],
     "focal_valid_fraction": [focal_radius_name(r) for r in FOCAL_RADII],
+    # Isolated and intermix tests as layers (2026-12-21), so that any
+    # threshold can be applied without recomputing.
+    "settlement_isolation": [f"town_{ha:g}ha" for ha in TOWN_HA],
+    "edge_ratio": [f"{c}__{focal_radius_name(INTERMIX_RADIUS_M)}" for c in COMPOSITES],
 }
 
 
@@ -497,6 +508,43 @@ rule settlement_area:
     shell:
         "{STEP} settlement-area --built {input.built:q} {params.road_lines} --directions {params.directions} "
         "--layer area_ha --output {output:q} {TAG_ARGS}"
+
+
+rule isolation:
+    input:
+        built=layer("roads", "built") if ROADS["relabel_built"] else layer("masks_base", "built"),
+        road_lines=[layer("roads", "barrier_line")] if ROADS["barrier"] else [],
+    output:
+        layer("settlement_isolation", "town_{town_ha}ha"),
+    params:
+        road_lines=lambda wc, input: f"--road-lines '{input.road_lines[0]}'" if input.road_lines else "",
+        min_ha=min(MIN_SETTLEMENT_HA),
+        small_ha=ISOLATED["max_settlement_ha"],
+        directions=NB["patch_directions"],
+    resources:
+        mem_mb=LAYER_MB,
+    benchmark:
+        benchmark("isolation", "town_{town_ha}ha")
+    shell:
+        "{STEP} isolation --built {input.built:q} {params.road_lines} --min-ha {params.min_ha} "
+        "--small-ha {params.small_ha} --town-ha {wildcards.town_ha} --directions {params.directions} "
+        "--layer town_{wildcards.town_ha}ha --output {output:q} {TAG_ARGS}"
+
+
+rule edge_ratio:
+    input:
+        settlement=layer("settlement_masks", EDGE_TABLE_SETTLEMENT),
+        vegetation=layer("masks_vegetation", "{composite}"),
+    output:
+        layer("edge_ratio", "{composite}__r{radius}m"),
+    resources:
+        mem_mb=FOCAL_MB,
+    benchmark:
+        benchmark("edge_ratio", "{composite}__r{radius}m")
+    shell:
+        "{STEP} edge-ratio --settlement {input.settlement:q} --vegetation {input.vegetation:q} "
+        "--radius-m {wildcards.radius} --layer {wildcards.composite}__r{wildcards.radius}m "
+        "--output {output:q} {TAG_ARGS}"
 
 
 rule focal_share:

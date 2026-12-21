@@ -238,3 +238,22 @@ def test_zone_table_commands_reach_their_steps(tmp_path):
     assert pd.read_csv(edge)["edge_m"].tolist() == pytest.approx([100])
     assert len(pd.read_csv(settlement)) == 4
     assert set(pd.read_csv(classic)["reach_m"]) == {25, 100}
+
+
+def test_isolation_and_edge_ratio_commands_write_their_layers(tmp_path):
+    from ukrui.io import write_bands
+    from test_pipeline import GRID
+
+    built = np.zeros((4, 4), dtype=np.uint8)
+    built[0, 0] = 1
+    built[:, 3] = 1
+    built_path = write_bands(tmp_path / "built.tif", {"built": built}, GRID, "uint8", 255)
+    vegetation_path = write_bands(tmp_path / "veg.tif", {"veg": 1 - built}, GRID, "uint8", 255)
+
+    isolation = main(["isolation", "--built", str(built_path), "--min-ha", "0.0625", "--small-ha", "0.1",
+                      "--town-ha", "0.25", "--layer", "town_0.25ha", "--output", str(tmp_path / "iso.tif"), *TAGS])
+    ratio = main(["edge-ratio", "--settlement", str(built_path), "--vegetation", str(vegetation_path),
+                  "--radius-m", "50", "--layer", "veg__r50m", "--output", str(tmp_path / "ratio.tif"), *TAGS])
+
+    assert read_bands(isolation)[0]["town_0.25ha"][0, 0] == pytest.approx(75)
+    assert read_bands(ratio)[0]["veg__r50m"].dtype == np.float32

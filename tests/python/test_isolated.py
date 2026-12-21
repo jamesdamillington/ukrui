@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from ukrui.isolated import isolated_by_rule, isolated_cells, settlement_isolation
+from ukrui.isolated import isolated_by_rule, isolated_cells, isolation_layers, settlement_isolation
 from ukrui.patches import patch_ids
 
 
@@ -73,3 +73,23 @@ def test_the_config_rule_applies_the_extra_condition_only_when_asked():
 
     assert isolated_by_rule(ids, 100, 1, rule).sum() == 3
     assert isolated_by_rule(ids, 100, 1, rule, use_nearby=True).sum() == 2
+
+
+def test_isolation_layers_put_each_small_settlement_s_distance_on_its_cells():
+    ids = landscape()
+    layers = isolation_layers(ids, 100, min_ha=1, small_ha=3, town_ha=[4, 9])
+
+    assert list(layers) == ["town_4ha", "town_9ha"]
+    to_9 = layers["town_9ha"]
+    assert to_9.dtype == np.float32
+    assert to_9[0, 4] == 1300                       # 1 ha hamlet
+    assert (to_9[0, 10:12] == 600).all()            # both cells of the 2 ha hamlet
+    assert np.isnan(to_9[0, 0]) and np.isnan(to_9[0, 17]) and np.isnan(to_9[4, 4])  # towns, open land
+
+
+def test_isolation_layers_give_the_same_cells_as_isolated_cells():
+    ids = landscape()
+    distance = isolation_layers(ids, 100, min_ha=1, small_ha=3, town_ha=[9])["town_9ha"]
+    expected = isolated_cells(ids, 100, min_ha=1, max_ha=3, town_ha=9, distance_m=500)
+
+    np.testing.assert_array_equal(distance > 500, expected)  # NaN compares False

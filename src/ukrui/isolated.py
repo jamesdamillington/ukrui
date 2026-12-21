@@ -66,6 +66,34 @@ def settlement_isolation(
     return table
 
 
+
+def isolation_layers(
+    ids: np.ndarray, cell_size: float, min_ha: float, small_ha: float, town_ha: list[float]
+) -> dict[str, np.ndarray]:
+    """Distance from each small settlement to the nearest town, on its cells:
+    the isolated test as a layer, so any distance threshold (and the nearby
+    condition, a distance to a smaller town) can be applied later without
+    recomputing (pipeline layer settlement_isolation, 2026-12-21).
+
+    Args:
+        ids, cell_size, min_ha, small_ha: as settlement_isolation().
+        town_ha: town minimum sizes, one layer each.
+
+    Returns:
+        "town_<size>ha" -> float32 distance in metres on the cells of
+        settlements from min_ha up to small_ha (Inf if there is no such
+        town), NaN on all other cells. Isolated under (size, distance) is
+        layer > distance.
+    """
+    table = settlement_isolation(ids, cell_size, min_ha, small_ha, town_ha)
+    layers = {}
+    for size in town_ha:
+        by_id = np.full(int(ids.max()) + 1, np.nan, dtype=np.float32)
+        by_id[table["id"].to_numpy()] = table[f"distance_to_{size:g}ha_m"].to_numpy()
+        by_id[0] = np.nan  # 0 = not a built patch
+        layers[f"town_{size:g}ha"] = by_id[ids]
+    return layers
+
 def isolated_cells(
     ids: np.ndarray, cell_size: float, min_ha: float, max_ha: float, town_ha: float, distance_m: float,
     nearby_ha: float | None = None, nearby_m: float | None = None,

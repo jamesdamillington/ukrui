@@ -18,8 +18,10 @@ from ukrui import MASK_NODATA
 from ukrui.classic import large_patch_mask
 from ukrui.clip import LCM_BAND_NAMES, buffer_study_area, clip_raster, select_zones, study_area
 from ukrui.distances import straight_distance, surface_distance
+from ukrui.edge_ratio import edge_ratio
 from ukrui.edges import touching_patch_id, urban_edge
-from ukrui.focal import focal_share, focal_valid_fraction, focal_window
+from ukrui.focal import focal_radius_name, focal_share, focal_valid_fraction, focal_window
+from ukrui.isolated import isolation_layers
 from ukrui.io import (
     check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
 )
@@ -334,6 +336,39 @@ def settlement_area_step(built_path: str | Path, layer: str, output: str | Path,
         area[lines == 1] = np.nan
     return write_bands(output, {layer: area}, grid, "float32", None, tags=tags)
 
+
+
+def isolation_step(built_path: str | Path, min_ha: float, small_ha: float, town_ha: float, layer: str,
+                   output: str | Path, tags: dict, road_lines_path: str | Path | None = None,
+                   directions: int = 8) -> Path:
+    """Straight-line distance in metres from each small settlement (min_ha up
+    to small_ha) to the nearest town of at least town_ha, on its cells
+    (isolated.isolation_layers(); float32, NaN elsewhere). The isolated test
+    for any distance is then layer > distance (decided 2026-12-21).
+
+    Settlements are built patches before barrier road lines are taken out,
+    as in settlement_area_step(), so a road does not split a place; road
+    line cells are then NaN."""
+    built, grid = _read_layer(built_path)
+    ids, _ = patch_ids(built, directions)
+    distance = isolation_layers(ids, grid.cell_size, min_ha, small_ha, [town_ha])[f"town_{town_ha:g}ha"]
+    del ids
+    if road_lines_path is not None:
+        lines, lines_grid = _read_layer(road_lines_path)
+        check_same_grid(grid, lines_grid)
+        distance[lines == 1] = np.nan
+    return write_bands(output, {layer: distance}, grid, "float32", None, tags=tags)
+
+
+def edge_ratio_step(settlement_path: str | Path, vegetation_path: str | Path, radius_m: float, layer: str,
+                    output: str | Path, tags: dict) -> Path:
+    """Edge ratio (edge_ratio.edge_ratio()) at one window radius: the intermix
+    measure beside the focal vegetation share."""
+    settlement, grid = _read_layer(settlement_path)
+    vegetation, vegetation_grid = _read_layer(vegetation_path)
+    check_same_grid(grid, vegetation_grid)
+    ratio = edge_ratio(settlement, vegetation, [radius_m], grid.cell_size)[focal_radius_name(radius_m)]
+    return write_bands(output, {layer: ratio}, grid, "float32", None, tags=tags)
 
 def vegetation_patches_step(
     mask_path: str | Path, layer: str, ids_output: str | Path, area_output: str | Path, tags: dict,

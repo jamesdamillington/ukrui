@@ -149,6 +149,21 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--layer", required=True)
     sub.add_argument("--directions", type=int, default=8, choices=[4, 8])
 
+    sub = step("isolation", "distance from each small settlement to the nearest town, on its cells")
+    sub.add_argument("--built", type=Path, required=True)
+    sub.add_argument("--road-lines", type=Path, help="barrier road lines, set to NaN after patches are formed")
+    sub.add_argument("--min-ha", type=float, required=True, help="smallest settlement")
+    sub.add_argument("--small-ha", type=float, required=True, help="settlements below this are measured")
+    sub.add_argument("--town-ha", type=float, required=True, help="smallest town")
+    sub.add_argument("--layer", required=True)
+    sub.add_argument("--directions", type=int, default=8, choices=[4, 8])
+
+    sub = step("edge-ratio", "edge ratio of settlement and one vegetation composite at one window radius")
+    sub.add_argument("--settlement", type=Path, required=True)
+    sub.add_argument("--vegetation", type=Path, required=True)
+    sub.add_argument("--radius-m", type=float, required=True)
+    sub.add_argument("--layer", required=True)
+
     sub = step("patches", "patch ids and area for one vegetation composite (--output is the ids file)")
     sub.add_argument("--mask", type=Path, required=True)
     sub.add_argument("--area-output", type=Path, required=True)
@@ -270,6 +285,13 @@ def main(argv: list[str] | None = None) -> Path:
     if args.step == "settlement-area":
         return pipeline.settlement_area_step(args.built, args.layer, args.output, tags,
                                              road_lines_path=args.road_lines, directions=args.directions)
+    if args.step == "isolation":
+        return pipeline.isolation_step(args.built, args.min_ha, args.small_ha, args.town_ha, args.layer,
+                                       args.output, tags, road_lines_path=args.road_lines,
+                                       directions=args.directions)
+    if args.step == "edge-ratio":
+        return pipeline.edge_ratio_step(args.settlement, args.vegetation, args.radius_m, args.layer, args.output,
+                                        tags)
     if args.step == "road-lines":
         return pipeline.road_lines_step(args.reference, args.tiles_dir, args.tile_pattern, args.selection,
                                         args.output, tags)
