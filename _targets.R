@@ -191,5 +191,39 @@ list(
   tar_target(
     zone_classic_levels,
     readr::read_csv(zone_classic_levels_file, show_col_types = FALSE)
+  ),
+
+  # Level table (option B, 2026-12-21; Python rule level_table): per
+  # composite, the area of each combination of test levels per zone, and the
+  # island parameter sets behind its island_<k> columns. rui_type_area()
+  # (R/rui_types.R) applies type order to it for any definition.
+  tar_target(composites, unlist(run_config$neighbourhood$vegetation_composites)),
+  tar_target(
+    level_table_files,
+    file.path(run_output_dir, "level_table", paste0(composites, ".parquet")),
+    format = "file"
+  ),
+  tar_target(level_table, read_level_table(level_table_files)),
+  tar_target(
+    level_island_sets_files,
+    file.path(run_output_dir, "level_table", paste0(composites, "__island_sets.csv")),
+    format = "file"
+  ),
+  tar_target(
+    level_island_sets,
+    level_island_sets_files |>
+      purrr::map(\(path) readr::read_csv(path, show_col_types = FALSE)) |>
+      purrr::list_rbind()
+  ),
+  tar_target(level_sweep_values, level_sweep(run_config$neighbourhood)),
+  # RUI type area per zone under the default definition, each composite.
+  tar_target(
+    rui_types_default,
+    composites |>
+      purrr::map(\(composite) rui_type_area(
+        level_table, level_island_sets, default_definition(run_config$neighbourhood, composite),
+        level_sweep_values, zone_id_field
+      )) |>
+      purrr::list_rbind()
   )
 )

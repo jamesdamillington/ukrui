@@ -352,6 +352,10 @@ neighbourhood:
   # of metres, not hundreds. 25 m = settlement cell touching vegetation (one
   # cell step), close to the urban edge itself. Map scripts use 100 m.
   reach_distance_m: [25, 50, 75, 100, 125, 250, 500]
+  # Reach d used when not sweeping (e.g. the default RUI definition in R,
+  # R/rui_types.R, and analysis/map_rui_types.py): 100 m, the middle of the
+  # OS-style urban-edge buffer range. Provisional until the fire sweep.
+  default_reach_distance_m: 100
   # Spotting distance S in metres (sweep): a settlement cell is in reach if its
   # straight-line distance to ember-producing vegetation is at most S.
   # Adopted 2026-12-21 for now (docs/research/ember_surface_interface_purpose.md;
@@ -392,6 +396,9 @@ neighbourhood:
   # 125 ha under veg_all. Each value adds one surface distance layer per
   # composite (classic interface), capped at the largest reach_distance_m.
   large_patch_ha: [50, 100, 500]
+  # L used when not sweeping (the four-type maps since 2026-12-18): the
+  # smallest large patch. Provisional until the fire sweep.
+  default_large_patch_ha: 50
   # Classic interface minimum settlement size S in ha (sweep): settlement
   # patches smaller than S within reach are intermix, not classic (decided
   # 2026-12-18). 50 ha is the provisional default; no literature supports
@@ -400,6 +407,8 @@ neighbourhood:
   # zone_classic_levels) and analysis/map_rui_types.py. Must be at least the
   # smallest min_settlement_ha, whose edge layers the zone edge table uses.
   classic_min_settlement_ha: [20, 50, 100]
+  # S used when not sweeping (provisional, see above).
+  default_classic_min_settlement_ha: 50
   # Isolated interface (definition in src/ukrui/isolated.py), applied before
   # intermix: small settlements far from any town, by straight-line distance.
   # Decided 2026-12-16 from maps of England.

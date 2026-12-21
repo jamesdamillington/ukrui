@@ -21,18 +21,19 @@ A record of methods decisions and open questions for a solo research project on 
 - **Known errors.**
   - Airfields score as intermix.
   - Vegetation wedges that cut into towns have no rule yet; they are deferred until road and rail corridors are looked at.
-  - The four rules are still in exploratory Python scripts. Zone tables for classic interface and edge, and the R island rule (`R/islands.R`, identical to `ukrui.islands` on London SE for all 36 parameter sets), were written on 2026-12-21; type order in R is not.
+  - The four rules are now pipeline layers summarised in a level table per composite, with type order applied in R for any definition (`R/rui_types.R`, 2026-12-21). On London SE, settlement per type matches the exploratory maps in every LSOA; vegetation differs by 0.1-1% per type, from settlement cells tied for nearest. England not yet run.
 - **Three rule sets to compare.** These are a fixed Schug-style WUI benchmark, the four FC RUI types with their parameters swept, and a setting × form framework. They will be compared by LSOA and by uniform grid or hexagon zones. Which settlement setting axis to use is the open design question for this session.
-- **Pipeline.** The raster stage runs in Python (`src/ukrui`, run by Snakemake), with 270 Python tests and 61 R tests (2026-12-21). R's `_targets.R` reads its outputs. London SE runs in about 2 minutes on the laptop. England runs in about 12 minutes on a local workstation, with no job above 13.2 GB, so it needs no tiling so far ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")).
+- **Pipeline.** The raster stage runs in Python (`src/ukrui`, run by Snakemake), with 303 Python tests and 81 R test expectations (2026-12-21). R's `_targets.R` reads its outputs. London SE runs in about 2 minutes on the laptop. England runs in about 12 minutes on a local workstation, with no job above 13.2 GB, so it needs no tiling so far ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51")).
 - **Next:**
   - decide the setting axis;
-  - type order in R, with the rule sets as named parameter sets that R loops over;
-  - England runs of the zone tables;
+  - England runs of the new layers, zone tables and level table on the local workstation;
+  - definition sweeps in R (named parameter sets looped over `rui_type_area()`);
   - zone summaries, then validation against fire data.
 - **External input.** The Forestry Commission's slides and written evidence name the four RUI types but give no criteria; a fuller reply is awaited. Questions on spotting (which vegetation produces embers, and over what distance) went to colleagues on 2026-12-18. Until they reply, definitions use surface spread only ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")).
 
 ## Recent decisions
 
+- 2026-12-21: zone summaries use one level table per composite, with type order applied in R for any definition (option B) ([Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"))
 - 2026-12-21: spotting distance S 50, 100, 250, 500 m, ember sets conifer, conifer + heath_bog, woodland + heath_bog ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-21: island defaults: enclosure 0.75, no settlement floor, at most 2,000 ha (2,000 added to the sweep); zone summaries count cells, not patches ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
 - 2026-12-18: interface islands: a road side counts as what lies across the road, and patches facing each other across major roads are judged as one group; maximum island size swept at 500, 1,000 and 2,500 ha ([RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"))
