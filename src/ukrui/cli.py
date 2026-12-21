@@ -180,6 +180,31 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--id-field", required=True)
     sub.add_argument("--composite", required=True)
 
+    def zone_options(sub):
+        sub.add_argument("--zones", type=Path, required=True)
+        sub.add_argument("--id-field", required=True)
+        sub.add_argument("--min-settlement-ha", type=float, nargs="+", required=True,
+                         help="classic minimum settlement sizes S")
+
+    sub = step("zone-edge", "urban edge per zone and facing vegetation patch (CSV)", tagged=False)
+    sub.add_argument("--sides", type=Path, required=True, help="edge_sides layer")
+    sub.add_argument("--ids", type=Path, required=True, help="edge_patch_id layer")
+    sub.add_argument("--settlement-area", type=Path, required=True, help="settlement_patch_area layer")
+    sub.add_argument("--composite", required=True)
+    zone_options(sub)
+
+    sub = step("zone-settlement-area", "settlement area per zone for each S (CSV)", tagged=False)
+    sub.add_argument("--settlement-area", type=Path, required=True, help="settlement_patch_area layer")
+    zone_options(sub)
+
+    sub = step("zone-classic", "settlement area per zone by classic level (CSV)", tagged=False)
+    sub.add_argument("--settlement-area", type=Path, required=True, help="settlement_patch_area layer")
+    sub.add_argument("--distances", type=_layer, nargs="+", required=True, metavar="L=PATH",
+                     help="surface distance layer per minimum vegetation patch size L in ha (0 = any patch)")
+    sub.add_argument("--reach-m", type=float, nargs="+", required=True, help="surface reach values d")
+    sub.add_argument("--composite", required=True)
+    zone_options(sub)
+
     sub = step("concat-tables", "one CSV from several with the same columns", tagged=False)
     sub.add_argument("--tables", type=Path, nargs="+", required=True)
 
@@ -261,6 +286,18 @@ def main(argv: list[str] | None = None) -> Path:
                                        road_across_m=args.road_across_m, pairs_output=args.pairs_output)
     if args.step == "patch-areas":
         return pipeline.patch_areas_step(args.ids, args.zones, args.id_field, args.composite, args.output)
+    if args.step == "zone-edge":
+        return pipeline.zone_edge_step(args.sides, args.ids, args.settlement_area, args.zones, args.id_field,
+                                       args.composite, args.min_settlement_ha, args.output)
+    if args.step == "zone-settlement-area":
+        return pipeline.zone_settlement_area_step(args.settlement_area, args.zones, args.id_field,
+                                                  args.min_settlement_ha, args.output)
+    if args.step == "zone-classic":
+        # Order by L, as classic_levels needs increasing sizes.
+        distances = sorted((float(size), path) for size, path in args.distances)
+        return pipeline.zone_classic_step(args.settlement_area, [path for _, path in distances],
+                                          [size for size, _ in distances], args.zones, args.id_field,
+                                          args.composite, args.reach_m, args.min_settlement_ha, args.output)
     if args.step == "concat-tables":
         return pipeline.concat_tables_step(args.tables, args.output)
     if args.step == "edge":

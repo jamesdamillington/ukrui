@@ -24,7 +24,13 @@ from ukrui.io import (
     check_same_grid, copy_style, read_bands, read_zones, write_bands, write_stack_vrt, write_vector_layers,
 )
 from ukrui.masks import LCM_NODATA, class_mask
-from ukrui.zonal import zonal_patch_areas, zone_composition
+from ukrui.zonal import (
+    zonal_classic_levels,
+    zonal_edge_by_patch,
+    zonal_patch_areas,
+    zonal_settlement_area,
+    zone_composition,
+)
 from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint, road_lines
 from ukrui.patches import (
     enclosure_from_sides,
@@ -135,6 +141,45 @@ def patch_areas_step(ids_path: str | Path, zones_path: str | Path, id_field: str
     table.to_csv(output, index=False)
     return output
 
+
+
+def _write_csv(table, output: str | Path) -> Path:
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(output, index=False)
+    return output
+
+
+def zone_edge_step(sides_path: str | Path, ids_path: str | Path, settlement_area_path: str | Path,
+                   zones_path: str | Path, id_field: str, composite: str, min_settlement_ha: list[float],
+                   output: str | Path) -> Path:
+    """Urban edge per zone and facing vegetation patch, for settlement
+    patches of at least each S (zonal_edge_by_patch()), as a CSV with a
+    composite column first."""
+    zones = gpd.read_file(zones_path, layer="zones")
+    table = zonal_edge_by_patch(sides_path, ids_path, settlement_area_path, zones, id_field, min_settlement_ha)
+    table.insert(0, "composite", composite)
+    return _write_csv(table, output)
+
+
+def zone_settlement_area_step(settlement_area_path: str | Path, zones_path: str | Path, id_field: str,
+                              min_settlement_ha: list[float], output: str | Path) -> Path:
+    """Settlement area per zone in settlement patches of at least each S
+    (zonal_settlement_area()), as a CSV. Not per composite."""
+    zones = gpd.read_file(zones_path, layer="zones")
+    return _write_csv(zonal_settlement_area(settlement_area_path, zones, id_field, min_settlement_ha), output)
+
+
+def zone_classic_step(settlement_area_path: str | Path, distance_paths: list[str | Path],
+                      large_patch_ha: list[float], zones_path: str | Path, id_field: str, composite: str,
+                      reach_m: list[float], min_settlement_ha: list[float], output: str | Path) -> Path:
+    """Settlement area per zone by classic level (zonal_classic_levels()), as
+    a CSV with a composite column first."""
+    zones = gpd.read_file(zones_path, layer="zones")
+    table = zonal_classic_levels(settlement_area_path, distance_paths, large_patch_ha, zones, id_field, reach_m,
+                                 min_settlement_ha)
+    table.insert(0, "composite", composite)
+    return _write_csv(table, output)
 
 # ---- Neighbourhood layers ------------------------------------------------------
 # Each reads single-band layer files written by earlier steps.

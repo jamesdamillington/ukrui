@@ -1,7 +1,7 @@
 """Tests for src/ukrui/resources.py: estimates cover the measured peaks."""
 
 from ukrui.resources import (
-    clip_cells, composition_mem_mb, edge_mem_mb, focal_mem_mb, layer_mem_mb, study_area_mem_mb,
+    clip_cells, composition_mem_mb, edge_mem_mb, zone_classic_mem_mb, zone_edge_mem_mb, focal_mem_mb, layer_mem_mb, study_area_mem_mb,
 )
 
 LONDON_SE_CELLS = 8860 * 5985
@@ -33,3 +33,9 @@ def test_edge_estimate_lets_two_england_edge_jobs_share_the_workstation():
 
 def test_layer_estimate_lets_four_england_layers_share_the_workstation():
     assert 4 * layer_mem_mb(ENGLAND_CELLS) <= 56_000
+
+
+def test_zone_table_estimates_cover_london_se_measurements():
+    assert zone_edge_mem_mb(LONDON_SE_CELLS) >= 2430     # edge and settlement area tables, veg_all
+    assert zone_classic_mem_mb(LONDON_SE_CELLS) >= 3290  # 4 L x 7 d x 3 S, veg_all
+    assert zone_classic_mem_mb(ENGLAND_CELLS) <= 56_000  # fits the workstation's limit

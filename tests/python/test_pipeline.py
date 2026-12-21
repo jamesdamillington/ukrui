@@ -434,3 +434,59 @@ def test_patch_areas_step_writes_a_long_table_with_the_composite(tmp_path):
     assert set(table["composite"]) == {"veg"}
     area = {(z, p): a for z, p, a in table[["LSOA21CD", "patch_id", "area_ha"]].itertuples(index=False)}
     assert area == pytest.approx({("a", 1): 8 * 0.0625, ("b", 2): 4 * 0.0625})
+
+
+def zone_table_layers(tmp_path):
+    """One settlement patch (column 0, 30 ha) facing vegetation patch 5; zones
+    a (columns 0-1) and b (columns 2-3, no settlement)."""
+    sides = np.array([[1, 0, 0, 0]] * 4, dtype=np.uint8)
+    ids = np.array([[5, 0, 0, 0]] * 4, dtype=np.int32)
+    area = np.array([[30, np.nan, np.nan, np.nan]] * 4, dtype=np.float32)
+    distance = np.array([[10, np.inf, np.inf, np.inf]] * 4, dtype=np.float32)
+    zones_path = tmp_path / "zones.gpkg"
+    frame((0, 0, 50, 100), (50, 0, 100, 100), LSOA21CD=["a", "b"]).to_file(zones_path, layer="zones")
+    return {
+        "sides": write_bands(tmp_path / "sides.tif", {"s": sides}, GRID, "uint8", 255),
+        "ids": write_bands(tmp_path / "ids.tif", {"s": ids}, GRID, "int32", 0),
+        "area": write_bands(tmp_path / "area.tif", {"a": area}, GRID, "float32", None),
+        "distance": write_bands(tmp_path / "distance.tif", {"d": distance}, GRID, "float32", None),
+        "zones": zones_path,
+    }
+
+
+def test_zone_edge_step_writes_edge_per_facing_patch_with_the_composite(tmp_path):
+    import pandas as pd
+    from ukrui.pipeline import zone_edge_step
+
+    f = zone_table_layers(tmp_path)
+    table = pd.read_csv(zone_edge_step(f["sides"], f["ids"], f["area"], f["zones"], "LSOA21CD", "veg", [20, 50],
+                                       tmp_path / "edge.csv"))
+
+    assert list(table.columns) == ["composite", "LSOA21CD", "min_settlement_ha", "patch_id", "edge_m"]
+    assert table.to_dict("records") == [
+        {"composite": "veg", "LSOA21CD": "a", "min_settlement_ha": 20, "patch_id": 5, "edge_m": pytest.approx(100)}]
+
+
+def test_zone_settlement_area_step_writes_every_zone_and_s(tmp_path):
+    import pandas as pd
+    from ukrui.pipeline import zone_settlement_area_step
+
+    f = zone_table_layers(tmp_path)
+    table = pd.read_csv(zone_settlement_area_step(f["area"], f["zones"], "LSOA21CD", [20, 50],
+                                                  tmp_path / "settlement.csv"))
+
+    assert len(table) == 4
+    assert table.set_index(["LSOA21CD", "min_settlement_ha"]).loc[("a", 20), "settlement_ha"] == pytest.approx(0.25)
+
+
+def test_zone_classic_step_writes_levels_with_the_composite(tmp_path):
+    import pandas as pd
+    from ukrui.pipeline import zone_classic_step
+
+    f = zone_table_layers(tmp_path)
+    table = pd.read_csv(zone_classic_step(f["area"], [f["distance"]], [0], f["zones"], "LSOA21CD", "veg",
+                                          [25, 100], [20], tmp_path / "classic.csv"))
+
+    assert list(table.columns) == ["composite", "LSOA21CD", "min_settlement_ha", "reach_m", "large_patch_ha",
+                                   "settlement_ha"]
+    assert table["settlement_ha"].tolist() == pytest.approx([0.25, 0.25])  # within 25 m and 100 m

@@ -386,6 +386,14 @@ neighbourhood:
   # 125 ha under veg_all. Each value adds one surface distance layer per
   # composite (classic interface), capped at the largest reach_distance_m.
   large_patch_ha: [50, 100, 500]
+  # Classic interface minimum settlement size S in ha (sweep): settlement
+  # patches smaller than S within reach are intermix, not classic (decided
+  # 2026-12-18). 50 ha is the provisional default; no literature supports
+  # any value (it stands in for a village setting until the setting axis is
+  # designed). Used by the zone tables (zone_edge, zone_settlement_area,
+  # zone_classic_levels) and analysis/map_rui_types.py. Must be at least the
+  # smallest min_settlement_ha, whose edge layers the zone edge table uses.
+  classic_min_settlement_ha: [20, 50, 100]
   # Isolated interface (definition in src/ukrui/isolated.py), applied before
   # intermix: small settlements far from any town, by straight-line distance.
   # Decided 2026-12-16 from maps of England.

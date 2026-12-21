@@ -219,3 +219,22 @@ def test_road_lines_reach_the_mask_settlement_and_patches_commands(tmp_path):
     assert read_bands(p["barrier"])[0]["barrier"][:, 1].tolist() == [1, 1, 1]
     assert read_bands(p["veg"])[0]["veg"][:, 1].tolist() == [0, 0, 0]
     assert read_bands(p["ids"])[0]["veg"].max() == 2
+
+
+def test_zone_table_commands_reach_their_steps(tmp_path):
+    import pandas as pd
+    from test_pipeline import zone_table_layers
+
+    f = zone_table_layers(tmp_path)
+    common = ["--zones", str(f["zones"]), "--id-field", "LSOA21CD", "--min-settlement-ha", "20", "50"]
+    edge = main(["zone-edge", "--sides", str(f["sides"]), "--ids", str(f["ids"]), "--settlement-area",
+                 str(f["area"]), "--composite", "veg", *common, "--output", str(tmp_path / "edge.csv")])
+    settlement = main(["zone-settlement-area", "--settlement-area", str(f["area"]), *common,
+                       "--output", str(tmp_path / "settlement.csv")])
+    classic = main(["zone-classic", "--settlement-area", str(f["area"]), "--distances", f"0={f['distance']}",
+                    "--reach-m", "25", "100", "--composite", "veg", *common,
+                    "--output", str(tmp_path / "classic.csv")])
+
+    assert pd.read_csv(edge)["edge_m"].tolist() == pytest.approx([100])
+    assert len(pd.read_csv(settlement)) == 4
+    assert set(pd.read_csv(classic)["reach_m"]) == {25, 100}

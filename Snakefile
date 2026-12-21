@@ -47,6 +47,7 @@ import json
 
 from ukrui.resources import (
     clip_cells, composition_mem_mb, edge_mem_mb, focal_mem_mb, layer_mem_mb, roads_mem_mb, study_area_mem_mb,
+    zone_classic_mem_mb, zone_edge_mem_mb,
 )
 
 CFG = load_run_config("config/config.yml", config.get("run"))
@@ -73,6 +74,8 @@ CELLS = clip_cells(
 LAYER_MB = layer_mem_mb(CELLS)
 FOCAL_MB = focal_mem_mb(CELLS)
 EDGE_MB = edge_mem_mb(CELLS)
+ZONE_EDGE_MB = zone_edge_mem_mb(CELLS)
+ZONE_CLASSIC_MB = zone_classic_mem_mb(CELLS)
 ROADS_MB = roads_mem_mb(CELLS)
 STUDY_AREA_MB = study_area_mem_mb(Path(CFG["study_area_path"]).stat().st_size)
 COMPOSITION_MB = composition_mem_mb(CELLS)
@@ -95,6 +98,13 @@ LARGE_PATCH_HA = NB["large_patch_ha"]
 LARGE_PATCH_CAP_M = max(NB["reach_distance_m"])
 if not set(ISLAND_SETTLEMENT_HA) <= set(MIN_SETTLEMENT_HA):
     raise ValueError("island_min_settlement_ha must be a subset of min_settlement_ha.")
+# Classic minimum settlement sizes S. The zone edge table restricts the edge
+# layers of the smallest settlement size to settlement patches >= S, so that
+# size must not exceed any S.
+CLASSIC_SETTLEMENT_HA = NB["classic_min_settlement_ha"]
+EDGE_TABLE_SETTLEMENT = settlement_layer_name(min(MIN_SETTLEMENT_HA))
+if min(MIN_SETTLEMENT_HA) > min(CLASSIC_SETTLEMENT_HA):
+    raise ValueError("classic_min_settlement_ha must not be below the smallest min_settlement_ha.")
 
 # Major roads (config neighbourhood: roads, decided 2026-12-15), two
 # independent parts. relabel_built: settlements form from the built land left
@@ -182,6 +192,12 @@ COMPOSITION = out(Path(CFG["output_dir"]) / RUN, "zone_composition", ".csv")
 # Area of each vegetation patch within each zone, all composites (R joins it
 # to PATCH_SIDES to sum island area per zone for each candidate definition).
 PATCH_AREA = out(Path(CFG["output_dir"]) / RUN, "zone_patch_area", ".csv")
+# Zone tables for the classic and island edge rules (2026-12-21), all
+# composites: edge per facing vegetation patch, settlement area (the
+# denominator), and settlement area by classic level.
+ZONE_EDGE = out(Path(CFG["output_dir"]) / RUN, "zone_edge", ".csv")
+ZONE_SETTLEMENT = out(Path(CFG["output_dir"]) / RUN, "zone_settlement_area", ".csv")
+ZONE_CLASSIC = out(Path(CFG["output_dir"]) / RUN, "zone_classic_levels", ".csv")
 # Time and peak memory of each job, to set memory resources from.
 BENCHMARK = f"outputs/logs/benchmarks/{RUN}/{{rule}}/{{name}}.tsv"
 
@@ -215,6 +231,9 @@ rule all:
         ROAD_PAIRS,
         COMPOSITION,
         PATCH_AREA,
+        ZONE_EDGE,
+        ZONE_SETTLEMENT,
+        ZONE_CLASSIC,
 
 
 def codes_arg(groups):
@@ -679,3 +698,96 @@ rule stack:
         mem_mb=SMALL_MB,
     shell:
         "{STEP} stack --layers {params.layers} --style-reference {params.style:q} --output {output:q} {TAG_ARGS}"
+
+
+def zone_args():
+    """Options shared by the zone table commands."""
+    return (f"--id-field {CFG['zone_id_name']} --min-settlement-ha "
+            + " ".join(f"{ha:g}" for ha in CLASSIC_SETTLEMENT_HA))
+
+
+rule zone_edge:
+    input:
+        sides=layer("edge_sides", f"{{composite}}__{EDGE_TABLE_SETTLEMENT}"),
+        ids=layer("edge_patch_id", f"{{composite}}__{EDGE_TABLE_SETTLEMENT}"),
+        area=layer("settlement_patch_area", "area_ha"),
+        zones=ZONES,
+    output:
+        # Intermediate, one per composite so they run in parallel.
+        out(NB_DIR / "layers" / "zone_edge", "{composite}", ".csv"),
+    params:
+        zone_args=zone_args(),
+    resources:
+        mem_mb=ZONE_EDGE_MB,
+    benchmark:
+        benchmark("zone_edge", "{composite}")
+    shell:
+        "{STEP} zone-edge --sides {input.sides:q} --ids {input.ids:q} --settlement-area {input.area:q} "
+        "--zones {input.zones:q} --composite {wildcards.composite} {params.zone_args} --output {output:q}"
+
+
+rule combine_zone_edge:
+    input:
+        expand(out(NB_DIR / "layers" / "zone_edge", "{composite}", ".csv"), composite=COMPOSITES),
+    output:
+        ZONE_EDGE,
+    resources:
+        mem_mb=SMALL_MB,
+    shell:
+        "{STEP} concat-tables --tables {input:q} --output {output:q}"
+
+
+rule zone_settlement_area:
+    input:
+        area=layer("settlement_patch_area", "area_ha"),
+        zones=ZONES,
+    output:
+        ZONE_SETTLEMENT,
+    params:
+        zone_args=zone_args(),
+    resources:
+        mem_mb=ZONE_EDGE_MB,
+    benchmark:
+        benchmark("zone_settlement_area", "area_ha")
+    shell:
+        "{STEP} zone-settlement-area --settlement-area {input.area:q} --zones {input.zones:q} "
+        "{params.zone_args} --output {output:q}"
+
+
+def classic_distances(wildcards):
+    """L=PATH pairs: any patch (L = 0) and each large_patch_ha layer."""
+    pairs = {"0": layer("surface_distance_vegetation", wildcards.composite)}
+    for ha in LARGE_PATCH_HA:
+        pairs[f"{ha:g}"] = layer("surface_distance_large_patch", f"{wildcards.composite}__{large_patch_layer_name(ha)}")
+    return pairs
+
+
+rule zone_classic:
+    input:
+        unpack(lambda wc: {"area": layer("settlement_patch_area", "area_ha"), "zones": ZONES,
+                           "distances": list(classic_distances(wc).values())}),
+    output:
+        out(NB_DIR / "layers" / "zone_classic_levels", "{composite}", ".csv"),
+    params:
+        distances=lambda wc: " ".join(f"{size}='{path}'" for size, path in classic_distances(wc).items()),
+        reach=" ".join(f"{d:g}" for d in NB["reach_distance_m"]),
+        zone_args=zone_args(),
+    resources:
+        mem_mb=ZONE_CLASSIC_MB,
+    benchmark:
+        benchmark("zone_classic", "{composite}")
+    shell:
+        "{STEP} zone-classic --settlement-area {input.area:q} --distances {params.distances} "
+        "--reach-m {params.reach} --zones {input.zones:q} --composite {wildcards.composite} "
+        "{params.zone_args} --output {output:q}"
+
+
+rule combine_zone_classic:
+    input:
+        expand(out(NB_DIR / "layers" / "zone_classic_levels", "{composite}", ".csv"), composite=COMPOSITES),
+    output:
+        ZONE_CLASSIC,
+    resources:
+        mem_mb=SMALL_MB,
+    shell:
+        "{STEP} concat-tables --tables {input:q} --output {output:q}"

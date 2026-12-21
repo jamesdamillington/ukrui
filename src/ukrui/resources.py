@@ -50,6 +50,24 @@ def edge_mem_mb(cells: int) -> int:
     return math.ceil(1500 + 36 * cells / 1e6)
 
 
+
+def zone_edge_mem_mb(cells: int) -> int:
+    """Zone edge and settlement area tables (zonal_edge_by_patch,
+    zonal_settlement_area): 1.5 GB plus 40 bytes per cell. They read whole
+    layers (uint8 sides, int32 ids, float32 settlement area) and pass float64
+    sides and int32 ids to exactextract from memory. Measured 2026-12-21:
+    London SE 2.4 GB (both tables in one process); England not yet."""
+    return math.ceil(1500 + 40 * cells / 1e6)
+
+
+def zone_classic_mem_mb(cells: int) -> int:
+    """Zone classic levels (zonal_classic_levels): 1.5 GB plus 56 bytes per
+    cell, for one float32 distance layer per L (four), the settlement area
+    and one uint8 level raster per d (seven) held for one exactextract pass.
+    Measured 2026-12-21: London SE 3.3 GB; England not yet (estimate
+    36 GB, so classic jobs run about one at a time there)."""
+    return math.ceil(1500 + 56 * cells / 1e6)
+
 def roads_mem_mb(cells: int) -> int:
     """Roads relabelling (ukrui.roads): 1.5 GB plus 20 bytes per cell. It
     holds the float64 centreline distance and the EDT's temporaries, int32
