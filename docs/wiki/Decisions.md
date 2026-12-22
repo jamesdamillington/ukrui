@@ -8,6 +8,10 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-22, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), definitions compared across zone sets, first LSOAs and BNG squares of 1 km and 500 m; cell-level maps only for chosen definitions
+- 2026-12-22, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), grids from existing tools (BNG squares in code, hexagons from sf), not a separate zones package or repository
+- 2026-12-22, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), LSOA hex cartogram deferred
+- 2026-12-22, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), level table split into a per-cell combination-code raster (once per composite) and a zone-levels step per zone set
 - 2026-12-22, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), Schug WUI tiles for a run chosen from the buffered study-area bounding box, not by intersecting the full-resolution boundary
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), settlement patches bridged across water (not land) gaps up to 100 m wherever settlement size is used; swept 0, 100, 150 m
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), setting size from LCM only, not BUA 2022 polygons, for comparison over time
