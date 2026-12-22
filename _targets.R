@@ -25,7 +25,7 @@
 library(targets)
 
 tar_option_set(
-  packages = c("sf", "readr", "dplyr", "purrr")
+  packages = c("sf", "readr", "dplyr", "purrr", "tidyr", "tibble")
 )
 
 tar_source("R")
@@ -88,17 +88,32 @@ list(
     format = "file"
   ),
   tar_target(zones, sf::st_read(zones_file, layer = "zones", quiet = TRUE)),
-  # Composition of each zone: class fractions, areas, group (grp_) and
-  # composite (cmp_) sums, mean probability and purity.
+  # Composition of each zone of every zone set: class fractions, areas
+  # (zone_area_m2, valid_area_m2, valid_area_share: the share with LCM data,
+  # low for coastal squares), group (grp_) and composite (cmp_) sums, mean
+  # probability and purity. One branch per zone set, stacked with zone_set
+  # and zone_id (R/zone_sets.R); zone_composition is the primary set's, under
+  # its own id column.
+  tar_target(
+    zone_set_grid,
+    tibble::tibble(
+      zone_set = names(run_config$zone_sets),
+      id_name = unname(purrr::map_chr(run_config$zone_sets, "id_name"))
+    )
+  ),
   tar_target(
     zone_composition_file,
-    file.path(zone_dir, "zone_composition.csv"),
+    file.path(run_output_dir, "zones", zone_set_grid$zone_set, "zone_composition.csv"),
+    pattern = map(zone_set_grid),
     format = "file"
   ),
   tar_target(
-    zone_composition,
-    readr::read_csv(zone_composition_file, show_col_types = FALSE)
+    zone_composition_sets,
+    readr::read_csv(zone_composition_file, show_col_types = FALSE) |>
+      with_zone_set(zone_set_grid$zone_set, zone_set_grid$id_name),
+    pattern = map(zone_set_grid, zone_composition_file)
   ),
+  tar_target(zone_composition, from_zone_set(zone_composition_sets, primary_zone_set, zone_id_field)),
   # Wall-to-wall neighbourhood layers; value codes on the wiki page
   # "RUI definition/Raster codes".
   tar_target(
@@ -203,18 +218,25 @@ list(
     readr::read_csv(zone_classic_levels_file, show_col_types = FALSE)
   ),
 
-  # Level table (option B, 2026-12-21; Python rule level_table): per
-  # composite, the area of each combination of test levels per zone, and the
-  # island parameter sets behind its island_<k> columns (beside the level
-  # codes, as they do not depend on zones). rui_type_area()
+  # Level table (option B, 2026-12-21; Python rule level_table): per zone set
+  # and composite, the area of each combination of test levels per zone, and
+  # per composite the island parameter sets behind its island_<k> columns
+  # (beside the level codes, as they do not depend on zones). rui_type_area()
   # (R/rui_types.R) applies type order to it for any definition.
+  #
+  # One branch per zone set and composite (2026-12-22): each branch reads its
+  # own table and keeps only the per-zone result, so memory holds one table
+  # at a time (England 500 m veg_all: 7.3 million rows) and the tables never
+  # enter the targets store.
   tar_target(composites, unlist(run_config$neighbourhood$vegetation_composites)),
   tar_target(
-    level_table_files,
-    file.path(zone_dir, "level_table", paste0(composites, ".parquet")),
-    format = "file"
+    level_grid,
+    tidyr::expand_grid(zone_set_grid, composite = composites) |>
+      dplyr::mutate(path = file.path(
+        run_output_dir, "zones", .data$zone_set, "level_table", paste0(.data$composite, ".parquet")
+      ))
   ),
-  tar_target(level_table, read_level_table(level_table_files)),
+  tar_target(level_table_file, level_grid$path, pattern = map(level_grid), format = "file"),
   tar_target(
     level_island_sets_files,
     file.path(neighbourhood_dir, "layers", "level_codes", paste0(composites, "__island_sets.csv")),
@@ -227,25 +249,32 @@ list(
       purrr::list_rbind()
   ),
   tar_target(level_sweep_values, level_sweep(run_config$neighbourhood)),
-  # RUI type area per zone under the default definition, each composite.
+  # RUI type area per zone under the default definition, each zone set and
+  # composite; rui_types_default is the primary set's, under its own id
+  # column.
   tar_target(
-    rui_types_default,
-    composites |>
-      purrr::map(\(composite) rui_type_area(
-        level_table, level_island_sets, default_definition(run_config$neighbourhood, composite),
-        level_sweep_values, zone_id_field
-      )) |>
-      purrr::list_rbind()
+    rui_types_sets,
+    read_level_table(level_table_file) |>
+      rui_type_area(
+        level_island_sets, default_definition(run_config$neighbourhood, level_grid$composite),
+        level_sweep_values, level_grid$id_name
+      ) |>
+      with_zone_set(level_grid$zone_set, level_grid$id_name),
+    pattern = map(level_grid, level_table_file)
   ),
+  tar_target(rui_types_default, from_zone_set(rui_types_sets, primary_zone_set, zone_id_field)),
   # Rule set (c) (2026-12-22): area per zone of each form and setting (size
-  # class x remoteness) under the default definition, each composite.
+  # class x remoteness) under the default definition, each zone set and
+  # composite; rui_setting_default is the primary set's.
   tar_target(
-    rui_setting_default,
-    composites |>
-      purrr::map(\(composite) rui_setting_area(
-        level_table, level_island_sets, default_definition(run_config$neighbourhood, composite),
-        level_sweep_values, zone_id_field
-      )) |>
-      purrr::list_rbind()
-  )
+    rui_setting_sets,
+    read_level_table(level_table_file) |>
+      rui_setting_area(
+        level_island_sets, default_definition(run_config$neighbourhood, level_grid$composite),
+        level_sweep_values, level_grid$id_name
+      ) |>
+      with_zone_set(level_grid$zone_set, level_grid$id_name),
+    pattern = map(level_grid, level_table_file)
+  ),
+  tar_target(rui_setting_default, from_zone_set(rui_setting_sets, primary_zone_set, zone_id_field))
 )
