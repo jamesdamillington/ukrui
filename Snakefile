@@ -48,8 +48,8 @@ from ukrui.islands import island_set_name
 import json
 
 from ukrui.resources import (
-    clip_cells, clip_shape, composition_mem_mb, edge_mem_mb, focal_mem_mb, layer_mem_mb, level_table_mem_mb,
-    roads_mem_mb, study_area_mem_mb, zone_classic_mem_mb, zone_edge_mem_mb,
+    clip_cells, clip_shape, composition_mem_mb, edge_mem_mb, focal_mem_mb, layer_mem_mb, level_codes_mem_mb,
+    roads_mem_mb, study_area_mem_mb, zone_classic_mem_mb, zone_edge_mem_mb, zone_level_table_mem_mb,
 )
 
 CFG = load_run_config("config/config.yml", config.get("run"))
@@ -80,9 +80,9 @@ EDGE_MB = edge_mem_mb(CELLS)
 ZONE_EDGE_MB = zone_edge_mem_mb(CELLS)
 ZONE_CLASSIC_MB = zone_classic_mem_mb(CELLS)
 ROADS_MB = roads_mem_mb(CELLS)
-# Level table strips: rows per strip, and the halo of the largest reach d.
+# Level codes strips: rows per strip, and the halo of the largest reach d.
 LEVEL_STRIP_ROWS = CFG["python"]["level_table_strip_rows"]
-LEVEL_TABLE_MB = level_table_mem_mb(CLIP_ROWS, CLIP_COLUMNS, LEVEL_STRIP_ROWS,
+LEVEL_CODES_MB = level_codes_mem_mb(CLIP_ROWS, CLIP_COLUMNS, LEVEL_STRIP_ROWS,
                                     math.ceil(max(CFG["neighbourhood"]["reach_distance_m"])
                                               / read_grid(CFG["lcm_path"]).cell_size))
 STUDY_AREA_MB = study_area_mem_mb(Path(CFG["study_area_path"]).stat().st_size)
@@ -242,9 +242,13 @@ PATCH_AREA = out(Path(CFG["output_dir"]) / RUN, "zone_patch_area", ".csv")
 ZONE_EDGE = out(Path(CFG["output_dir"]) / RUN, "zone_edge", ".csv")
 ZONE_SETTLEMENT = out(Path(CFG["output_dir"]) / RUN, "zone_settlement_area", ".csv")
 ZONE_CLASSIC = out(Path(CFG["output_dir"]) / RUN, "zone_classic_levels", ".csv")
-# Level table (option B, 2026-12-21): per composite, area per zone of each
-# combination of RUI test levels (Parquet), and the island parameter sets
-# behind its island columns (CSV). R applies type order to it.
+# Level table (option B, 2026-12-21), in two steps since 2026-12-22: per
+# composite, a raster coding each cell by its combination of RUI test levels
+# plus the code lookup (built once), then the area per zone of each
+# combination (Parquet), and the island parameter sets behind its island
+# columns (CSV). R applies type order to the table.
+LEVEL_CODES = out(NB_DIR / "layers" / "level_codes", "{composite}")
+LEVEL_LOOKUP = out(NB_DIR / "layers" / "level_codes", "{composite}__lookup", ".parquet")
 LEVEL_TABLE = out(Path(CFG["output_dir"]) / RUN / "level_table", "{composite}", ".parquet")
 LEVEL_SETS = out(Path(CFG["output_dir"]) / RUN / "level_table", "{composite}__island_sets", ".csv")
 # Time and peak memory of each job, to set memory resources from.
@@ -947,8 +951,8 @@ rule zone_classic:
 
 
 def level_inputs(wildcards):
-    """Read key -> layer file for the level table of one composite
-    (ukrui.levels.level_table)."""
+    """Read key -> layer file for the level codes of one composite
+    (ukrui.levels.level_codes)."""
     c = wildcards.composite
     radius = focal_radius_name(INTERMIX_RADIUS_M)
     settlement = settlement_layer_name(min(MIN_SETTLEMENT_HA))
@@ -969,7 +973,7 @@ def level_inputs(wildcards):
         "patch_ids": layer("patch_ids_vegetation", c),
     }
     if settlement != EDGE_TABLE_SETTLEMENT:
-        raise ValueError("The level table assumes nearest_settlement is built for the smallest settlement size.")
+        raise ValueError("The level codes assume nearest_settlement is built for the smallest settlement size.")
     return inputs
 
 
@@ -982,16 +986,17 @@ def level_island_layers(wildcards):
 
 
 if len(ISLAND_SETTLEMENT_HA) != 1:
-    raise ValueError("The level table needs one island_min_settlement_ha.")
+    raise ValueError("The level codes need one island_min_settlement_ha.")
 
 
-rule level_table:
+rule level_codes:
     input:
-        unpack(lambda wc: {"zones": ZONES, "sides": PATCH_SIDES, "pairs": ROAD_PAIRS,
+        unpack(lambda wc: {"sides": PATCH_SIDES, "pairs": ROAD_PAIRS,
                            "layers": list(level_inputs(wc).values()),
                            "islands": list(level_island_layers(wc).values())}),
     output:
-        table=LEVEL_TABLE,
+        codes=LEVEL_CODES,
+        lookup=LEVEL_LOOKUP,
         sets=LEVEL_SETS,
     params:
         inputs=lambda wc: " ".join(f"{key}='{path}'" for key, path in level_inputs(wc).items()),
@@ -1009,15 +1014,33 @@ rule level_table:
             "--ratio-min", *[f"{v:g}" for v in NB["intermix"]["ratio_min"]],
         ]),
     resources:
-        mem_mb=LEVEL_TABLE_MB,
+        mem_mb=LEVEL_CODES_MB,
+    benchmark:
+        benchmark("level_codes", "{composite}")
+    shell:
+        "{STEP} level-codes --inputs {params.inputs} --island-layers {params.islands} --sides {input.sides:q} "
+        "--road-pairs {input.pairs:q} --composite {wildcards.composite} "
+        "--island-settlement-ha {ISLAND_SETTLEMENT_HA[0]} {params.thresholds} --strip-rows {LEVEL_STRIP_ROWS} "
+        "--output {output.codes:q} --lookup-output {output.lookup:q} --sets-output {output.sets:q} {TAG_ARGS}"
+
+
+# One exactextract pass of the code raster over the zones (2026-12-22): a new
+# zone set reruns only this rule, not level_codes.
+rule level_table:
+    input:
+        codes=LEVEL_CODES,
+        lookup=LEVEL_LOOKUP,
+        zones=ZONES,
+    output:
+        LEVEL_TABLE,
+    resources:
+        mem_mb=zone_level_table_mem_mb(),
     benchmark:
         benchmark("level_table", "{composite}")
     shell:
-        "{STEP} level-table --inputs {params.inputs} --island-layers {params.islands} --sides {input.sides:q} "
-        "--road-pairs {input.pairs:q} --composite {wildcards.composite} "
-        "--island-settlement-ha {ISLAND_SETTLEMENT_HA[0]} --zones {input.zones:q} "
-        "--id-field {CFG[zone_id_name]} {params.thresholds} --strip-rows {LEVEL_STRIP_ROWS} "
-        "--output {output.table:q} --sets-output {output.sets:q}"
+        "{STEP} zone-level-table --codes {input.codes:q} --lookup {input.lookup:q} "
+        "--composite {wildcards.composite} --zones {input.zones:q} --id-field {CFG[zone_id_name]} "
+        "--output {output:q}"
 
 
 rule combine_zone_classic:

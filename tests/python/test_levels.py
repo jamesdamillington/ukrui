@@ -370,3 +370,95 @@ def test_road_groups_label_patches_joined_across_roads():
     assert groups[1] == groups[2] == groups[3]       # a chain is one group
     assert groups[7] == groups[8] != groups[1]
     assert road_groups(None, "veg", 5.0).empty
+
+
+# ---- two steps: code raster once, then any zones (2026-12-22) -------------------
+
+from ukrui.levels import CodeBook, is_vegetation_column, level_codes, zone_level_table  # noqa: E402
+from ukrui.zonal import _numpy_source  # noqa: E402
+
+
+def test_code_book_gives_a_combination_the_same_code_in_every_strip():
+    book = CodeBook()
+    include = np.array([[True, True, True]])
+    first = book.encode("settlement", {"a": np.array([[1, 2, 1]], np.uint8)}, include)
+    # Two combinations, numbered from 1 in order of appearance: a=1 -> 1, a=2 -> 2.
+    assert first.tolist() == [[1, 2, 1]]
+    second = book.encode("settlement", {"a": np.array([[2, 3, 1]], np.uint8)}, include)
+    # A later strip: a=2 and a=1 keep codes 2 and 1; a=3 is new, so 3.
+    assert second.tolist() == [[2, 3, 1]]
+    # Vegetation shares the counter, so its first combination is 4, and a
+    # cell left out gets 0.
+    veg = book.encode("vegetation", {"a": np.array([[1, 1, 1]], np.uint8), "veg_reach": np.array([[2, 2, 2]], np.uint8)},
+                      np.array([[True, False, True]]))
+    assert veg.tolist() == [[4, 0, 4]]
+    lookup = book.lookup(["a", "veg_reach"])
+    assert lookup["code"].tolist() == [1, 2, 3, 4]
+    assert lookup["kind"].tolist() == ["settlement"] * 3 + ["vegetation"]
+    assert lookup["a"].tolist() == [1, 2, 3, 1]  # the levels behind codes 1-4
+    assert lookup["veg_reach"].isna().tolist() == [True, True, True, False]  # settlement lacks veg_reach
+
+
+def test_code_book_refuses_columns_that_change_between_strips():
+    book = CodeBook()
+    book.encode("settlement", {"a": np.array([[1]], np.uint8)}, np.array([[True]]))
+    with pytest.raises(ValueError, match="changed"):
+        book.encode("settlement", {"b": np.array([[1]], np.uint8)}, np.array([[True]]))
+
+
+def test_is_vegetation_column_picks_out_the_vegetation_only_columns():
+    spec = replace(SPEC, n_island_sets=2)
+    assert [c for c in spec.settlement_columns() if is_vegetation_column(c)] == []
+    assert all(is_vegetation_column(c) for c in spec.vegetation_columns())  # veg_reach, in_island_1, in_island_2
+
+
+def two_step_table(arrays, g, z, spec, strip_rows, **kwargs):
+    """level_codes() into an in-memory raster, then zone_level_table()."""
+    codes = np.zeros((g.height, g.width), dtype=np.uint32)
+
+    def write(row_start, strip_codes):
+        codes[row_start:row_start + strip_codes.shape[0]] = strip_codes
+
+    lookup = level_codes(reader(arrays), g, spec, strip_rows, write, **kwargs)
+    return zone_level_table(_numpy_source(codes, g, "levels", nodata=0), g, z, "zone", lookup), codes, lookup
+
+
+def test_two_steps_give_the_same_table_as_level_table():
+    arrays, g = synthetic_inputs()
+    # Three zones cut across the 3-row strips (12 rows: strips 0-2, 3-5, ...).
+    z = zones([box(0, 0, 3 * CELL, 12 * CELL), box(3 * CELL, 0, 6 * CELL, 5.5 * CELL),
+               box(3 * CELL, 5.5 * CELL, 6 * CELL, 12 * CELL)])
+    expected = level_table(reader(arrays), g, z, "zone", SPEC, strip_rows=3)
+    got, _, _ = two_step_table(arrays, g, z, SPEC, strip_rows=3)
+    pd.testing.assert_frame_equal(got, expected)  # same rows, order, dtypes and areas
+
+
+def test_two_steps_match_level_table_for_enclosed_islands_and_any_strip_size():
+    arrays, g = ring_town()
+    spec = replace(SPEC, n_island_sets=1)
+    expected = level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=2, enclosing_ha=5)
+    for strip_rows in (2, 9):  # strips, and the whole raster as one strip
+        got, _, _ = two_step_table(arrays, g, one_zone(g), spec, strip_rows, enclosing_ha=5)
+        pd.testing.assert_frame_equal(got, expected)
+
+
+def test_code_raster_codes_only_cells_the_table_counts():
+    arrays, g = synthetic_inputs(height=1)
+    _, codes, lookup = two_step_table(arrays, g, one_zone(g), SPEC, strip_rows=1)
+    # Row 0: columns 0-1 settlement in reach of vegetation; columns 2-3
+    # vegetation within 50 m of settlement; column 4 (75 m) out of reach and
+    # not in an island; column 5 in an island patch (island_1 = 0).
+    assert (codes[0] > 0).tolist() == [True, True, True, True, False, True]
+    kinds = lookup.set_index("code").loc[codes[0][codes[0] > 0], "kind"].tolist()
+    assert kinds == ["settlement", "settlement", "vegetation", "vegetation", "vegetation"]
+
+
+def test_level_codes_refuse_cells_that_are_both_settlement_and_vegetation():
+    arrays, g = synthetic_inputs(height=1)
+    # Column 1 becomes vegetation too, while staying settlement; it is
+    # within reach of vegetation (25 m), so it would be coded twice.
+    arrays["vegetation"] = arrays["vegetation"].copy()
+    arrays["vegetation"][0, 1] = 1
+    arrays["settlement_distance"] = np.where(arrays["vegetation"] == 1, 25.0, 0.0)
+    with pytest.raises(ValueError, match="both settlement and vegetation"):
+        level_codes(reader(arrays), g, SPEC, 1, lambda row, codes: None)

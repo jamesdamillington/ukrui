@@ -14,6 +14,8 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import rasterio
+from exactextract.raster import RasterioRasterSource
 
 from ukrui import MASK_NODATA
 from ukrui.classic import large_patch_mask
@@ -25,11 +27,11 @@ from ukrui.focal import focal_radius_name, focal_share, focal_valid_fraction, fo
 from ukrui.islands import (
     enclosure_from_sides, island_patch_ids, perimeter_sides_by_id, road_groups, vegetation_enclosure,
 )
-from ukrui.levels import LevelSpec, level_table
+from ukrui.levels import LevelSpec, level_codes, zone_level_table
 from ukrui.isolated import isolation_layers
 from ukrui.io import (
-    check_same_grid, copy_style, read_band_rows, read_bands, read_grid, read_zones, write_bands, write_stack_vrt,
-    write_vector_layers,
+    BLOCK_SIZE, check_same_grid, copy_style, read_band_rows, read_bands, read_grid, read_zones, row_writer,
+    write_bands, write_stack_vrt, write_vector_layers,
 )
 from ukrui.masks import LCM_NODATA, class_mask
 from ukrui.zonal import (
@@ -181,60 +183,100 @@ def zone_classic_step(settlement_area_path: str | Path, distance_paths: list[str
     table.insert(0, "composite", composite)
     return _write_csv(table, output)
 
-def level_table_step(
+def _distinct_island_sets(island_layers: dict[tuple[float, float, float], str | Path], sides: pd.DataFrame,
+                          pairs: pd.DataFrame | None, composite: str, island_settlement_ha: float):
+    """Group island parameter sets that give the same island patches, so
+    each group gets one island_<k> column and only one distance layer is
+    read for it.
+
+    Returns:
+        (layers, rows): island_<k> -> distance layer of the group's first
+        set; and one row per parameter set naming its column k (the
+        <composite>__island_sets.csv that R reads).
+    """
+    distinct: dict[tuple, list[tuple]] = {}
+    for params in sorted(island_layers):
+        patches = tuple(island_patch_ids(sides, pairs, composite, island_settlement_ha, *params))
+        distinct.setdefault(patches, []).append(params)
+    layers, rows = {}, []
+    for k, group in enumerate(distinct.values(), start=1):
+        layers[f"island_{k}"] = island_layers[group[0]]
+        rows += [{"composite": composite, "island_min_settlement_ha": island_settlement_ha,
+                  "enclosure_min": e, "floor_min": f, "max_ha": m, "island_set": k} for e, f, m in group]
+    return layers, rows
+
+
+def level_codes_step(
     inputs: dict[str, str | Path], island_layers: dict[tuple[float, float, float], str | Path],
     sides_path: str | Path, pairs_path: str | Path | None, composite: str, island_settlement_ha: float,
-    zones_path: str | Path, id_field: str, spec: LevelSpec, strip_rows: int, output: str | Path,
-    sets_output: str | Path,
+    spec: LevelSpec, strip_rows: int, output: str | Path, lookup_output: str | Path, sets_output: str | Path,
+    tags: dict[str, str] | None = None,
 ) -> Path:
-    """Level table of one composite (ukrui.levels.level_table(); option B,
-    decided 2026-12-21) as Parquet, with a composite column first, and a
-    CSV of the island parameter sets behind each island_<k> column.
-
-    Island parameter sets that give the same island patches share one
-    column, so only one of their distance layers is read.
+    """Level codes of one composite (ukrui.levels.level_codes(); two steps
+    since 2026-12-22): a uint32 raster coding each cell's combination of
+    levels (NoData 0), written strip by strip, its code lookup as Parquet,
+    and a CSV of the island parameter sets behind each island_<k> column.
 
     Args:
         inputs: read key -> single-band layer file, for every key of
-            ukrui.levels.level_table() except island_<k>, and patch_ids
+            ukrui.levels.level_codes() except island_<k>, and patch_ids
             (vegetation patch ids, for the enclosing settlement setting).
         island_layers: (enclosure_min, floor_min, max_ha) -> the
             surface_distance_island layer of that set.
         sides_path, pairs_path: island tables (pairs None for no groups).
         composite, island_settlement_ha: as in ukrui.islands.island_patch_ids().
-        zones_path, id_field: zones file (layer "zones") and id column.
         spec: thresholds; its n_island_sets is set here.
-        strip_rows: rows per strip.
-        output, sets_output: Parquet table and island set CSV.
+        strip_rows: rows per strip; a multiple of 256, so each strip fills
+            whole tile rows of the code raster (ukrui.io.row_writer()).
+        output, lookup_output, sets_output: code raster, lookup, island sets.
+        tags: provenance tags for the code raster.
     """
     sides = pd.read_csv(sides_path)
     pairs = pd.read_csv(pairs_path) if pairs_path else None
-    distinct: dict[tuple, list[tuple]] = {}
-    for params in sorted(island_layers):
-        patches = tuple(island_patch_ids(sides, pairs, composite, island_settlement_ha, *params))
-        distinct.setdefault(patches, []).append(params)
-    paths = dict(inputs)
-    set_rows = []
-    for k, group in enumerate(distinct.values(), start=1):
-        paths[f"island_{k}"] = island_layers[group[0]]
-        set_rows += [{"composite": composite, "island_min_settlement_ha": island_settlement_ha,
-                      "enclosure_min": e, "floor_min": f, "max_ha": m, "island_set": k} for e, f, m in group]
+    island_paths, set_rows = _distinct_island_sets(island_layers, sides, pairs, composite, island_settlement_ha)
+    paths = {**inputs, **island_paths}
     grid = check_same_grid(*(read_grid(path) for path in paths.values()))
-    zones = gpd.read_file(zones_path, layer="zones")
+    # Checked before any work: the writer would only refuse the second strip.
+    if strip_rows % BLOCK_SIZE and strip_rows < grid.height:
+        raise ValueError(f"strip_rows ({strip_rows}) must be a multiple of {BLOCK_SIZE} to write whole tile rows.")
 
     def read(key, row_start, row_stop):
         return read_band_rows(paths[key], None, row_start, row_stop)
 
     # Unreached island cells take their enclosing settlement's setting
     # (2026-12-22); islands are enclosed by settlements of island_settlement_ha.
-    table = level_table(read, grid, zones, id_field, replace(spec, n_island_sets=len(distinct)), strip_rows,
-                        enclosing_ha=island_settlement_ha,
-                        road_groups=road_groups(pairs, composite, island_settlement_ha))
+    with row_writer(output, grid, "uint32", 0, composite, tags) as write:
+        lookup = level_codes(read, grid, replace(spec, n_island_sets=len(island_paths)), strip_rows, write,
+                             enclosing_ha=island_settlement_ha,
+                             road_groups=road_groups(pairs, composite, island_settlement_ha))
+    lookup_output = Path(lookup_output)
+    lookup_output.parent.mkdir(parents=True, exist_ok=True)
+    lookup.to_parquet(lookup_output, index=False, compression="zstd")
+    _write_csv(pd.DataFrame(set_rows), sets_output)
+    return Path(output)
+
+
+def zone_level_table_step(codes_path: str | Path, lookup_path: str | Path, composite: str,
+                          zones_path: str | Path, id_field: str, output: str | Path) -> Path:
+    """Level table of one composite for one zone set (ukrui.levels.
+    zone_level_table()) as Parquet, with a composite column first: the
+    table R reads (option B, decided 2026-12-21).
+
+    Args:
+        codes_path, lookup_path: code raster and lookup from level_codes_step().
+        composite: written in the table's first column.
+        zones_path, id_field: zones file (layer "zones") and id column.
+        output: Parquet table.
+    """
+    grid = read_grid(codes_path)
+    zones = gpd.read_file(zones_path, layer="zones")
+    lookup = pd.read_parquet(lookup_path)
+    with rasterio.open(codes_path) as src:
+        table = zone_level_table(RasterioRasterSource(src, 1), grid, zones, id_field, lookup)
     table.insert(0, "composite", composite)
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(output, index=False, compression="zstd")
-    _write_csv(pd.DataFrame(set_rows), sets_output)
     return output
 
 

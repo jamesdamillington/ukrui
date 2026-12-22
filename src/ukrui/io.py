@@ -10,9 +10,11 @@ compression, band names as band descriptions. Codings (as in R):
     masks       uint8,   NoData 255  (MASK_NODATA)
     patch ids   uint32,  NoData 0
     attributes  float32, no NoData value: NaN off patches or on NoData
+    level codes uint32,  NoData 0    (ukrui.levels.level_codes; row_writer)
 """
 
 import shutil
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +24,8 @@ import rasterio
 import rasterio.windows
 from affine import Affine
 from rasterio.crs import CRS
+
+BLOCK_SIZE = 256  # internal tile size (rows and columns) of every GeoTIFF written here
 
 
 def check_metric_crs(crs, what: str = "data") -> None:
@@ -170,8 +174,8 @@ def write_bands(
         "crs": grid.crs,
         "transform": grid.transform,
         "tiled": True,
-        "blockxsize": 256,
-        "blockysize": 256,
+        "blockxsize": BLOCK_SIZE,
+        "blockysize": BLOCK_SIZE,
         "compress": "deflate",
     }
     with rasterio.open(path, "w", **profile) as dst:
@@ -183,6 +187,48 @@ def write_bands(
         if tags:
             dst.update_tags(**tags)
     return path
+
+
+@contextmanager
+def row_writer(path: str | Path, grid: Grid, dtype: str, nodata: float | None, band_name: str,
+               tags: dict[str, str] | None = None):
+    """Write a single-band raster in horizontal pieces, for layers built in
+    strips that are never held whole in memory (e.g. level codes).
+
+    The file is laid out as write_bands() lays it out (256 x 256 tiles,
+    DEFLATE). Each piece must start on a tile row (a multiple of 256 rows),
+    so every tile is written once, whole: a piece ending part-way through a
+    tile row would leave tiles that GDAL has to re-read and recompress when
+    the next piece fills them.
+
+    Usage:
+        with row_writer(path, grid, "uint32", 0, "codes") as write:
+            write(row_start, rows)   # rows: 2D array, grid.width columns
+
+    Yields:
+        write(row_start, rows), to be called with pieces in any order that
+        together cover the rows wanted; rows never written read as nodata.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    profile = {
+        "driver": "GTiff", "width": grid.width, "height": grid.height, "count": 1, "dtype": dtype,
+        "nodata": nodata, "crs": grid.crs, "transform": grid.transform, "tiled": True,
+        "blockxsize": BLOCK_SIZE, "blockysize": BLOCK_SIZE, "compress": "deflate",
+    }
+    with rasterio.open(path, "w", **profile) as dst:
+        def write(row_start: int, rows: np.ndarray) -> None:
+            if row_start % BLOCK_SIZE:
+                raise ValueError(f"A piece must start on a tile row (a multiple of {BLOCK_SIZE}); got {row_start}.")
+            if rows.ndim != 2 or rows.shape[1] != grid.width or row_start + rows.shape[0] > grid.height:
+                raise ValueError(f"Piece of shape {rows.shape} at row {row_start} does not fit the grid.")
+            window = rasterio.windows.Window(0, row_start, grid.width, rows.shape[0])
+            dst.write(rows.astype(dtype, copy=False), 1, window=window)
+
+        dst.set_band_description(1, band_name)
+        yield write
+        if tags:
+            dst.update_tags(**tags)
 
 
 def copy_style(reference: str | Path, target: str | Path) -> Path | None:

@@ -97,13 +97,23 @@ def study_area_mem_mb(boundary_file_bytes: int) -> int:
     return math.ceil(4300 + 620 * boundary_file_bytes / 1e6)
 
 
-def level_table_mem_mb(rows: int, columns: int, strip_rows: int, halo_rows: int) -> int:
-    """Level table (ukrui.levels.level_table), one composite, read in
-    strips: 1.5 GB plus 200 bytes per cell of a strip and its halo (uint8
+def level_codes_mem_mb(rows: int, columns: int, strip_rows: int, halo_rows: int) -> int:
+    """Level codes (ukrui.levels.level_codes), one composite, read in
+    strips: 1.5 GB plus 350 bytes per cell of a strip and its halo (uint8
     level columns for every test and island set, one float32 input at a
-    time, the table of included cells and the exactextract pass).
-    Measured 2026-12-21, London SE (2,040 x 8,860-cell strips): 2.0-3.7 GB,
-    about 120 bytes per strip cell; England (47 million-cell strips)
-    estimated 11 GB."""
+    time, the table of included cells).
+    Measured for the one-step level table it replaced (2026-12-21/22):
+    London SE (2,040 x 8,860-cell strips) 1.9-3.4 GB, about 120 bytes per
+    strip cell; England (2,040 x 26,489) 20.5 GB for veg_all, about 350
+    bytes per strip cell, so 350 is used until the two-step levels are
+    measured (they leave out the exactextract pass)."""
     strip_cells = min(rows, strip_rows + 2 * halo_rows) * columns
-    return math.ceil(1500 + 200 * strip_cells / 1e6)
+    return math.ceil(1500 + 350 * strip_cells / 1e6)
+
+
+def zone_level_table_mem_mb() -> int:
+    """Zone level table (ukrui.levels.zone_level_table), one composite and
+    zone set: exactextract reads the code raster a window at a time, so
+    memory follows the output table, not the raster. A flat 8 GB until
+    measured on London SE and England (2026-12-22)."""
+    return 8000

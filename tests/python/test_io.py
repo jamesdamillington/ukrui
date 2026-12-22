@@ -8,7 +8,8 @@ from affine import Affine
 from rasterio.crs import CRS
 
 from ukrui.io import (
-    Grid, check_metric_crs, check_same_grid, copy_style, read_band_rows, read_bands, read_grid, write_bands, write_stack_vrt,
+    Grid, check_metric_crs, check_same_grid, copy_style, read_band_rows, read_bands, read_grid, row_writer, write_bands,
+    write_stack_vrt,
 )
 
 
@@ -190,3 +191,30 @@ def test_write_stack_vrt_refuses_layers_that_do_not_match(tmp_path):
         write_stack_vrt(tmp_path / "x.vrt", {"m": mask, "s": shifted})
     with pytest.raises(ValueError, match="single-band"):
         write_stack_vrt(tmp_path / "x.vrt", {"two": two})
+
+
+def test_row_writer_writes_pieces_starting_on_tile_rows(tmp_path):
+    grid = bng_grid(width=3, height=600)
+    path = tmp_path / "codes.tif"
+    with row_writer(path, grid, "uint32", 0, "codes", tags={"run": "test"}) as write:
+        write(0, np.full((256, 3), 7, np.uint32))    # rows 0-255
+        write(512, np.full((88, 3), 9, np.uint32))   # rows 512-599; rows 256-511 never written
+    bands, read = read_bands(path)
+    codes = bands["codes"]  # band named as given
+    assert read == grid
+    assert (codes[:256] == 7).all() and (codes[512:] == 9).all()
+    assert (codes[256:512] == 0).all()  # unwritten rows read as NoData (0)
+    with rasterio.open(path) as src:
+        assert (src.dtypes[0], src.nodata, src.block_shapes[0]) == ("uint32", 0, (256, 256))
+        assert src.tags()["run"] == "test"
+
+
+def test_row_writer_refuses_pieces_off_tile_rows_or_off_the_grid(tmp_path):
+    grid = bng_grid(width=3, height=600)
+    with row_writer(tmp_path / "c.tif", grid, "uint32", 0, "codes") as write:
+        with pytest.raises(ValueError, match="tile row"):
+            write(100, np.zeros((10, 3), np.uint32))   # starts part-way through a tile row
+        with pytest.raises(ValueError, match="does not fit"):
+            write(0, np.zeros((10, 4), np.uint32))     # 4 columns on a 3-column grid
+        with pytest.raises(ValueError, match="does not fit"):
+            write(512, np.zeros((100, 3), np.uint32))  # rows 512-611 run past row 599

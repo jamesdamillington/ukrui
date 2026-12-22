@@ -1,7 +1,7 @@
 """Tests for src/ukrui/resources.py: estimates cover the measured peaks."""
 
 from ukrui.resources import (
-    clip_cells, clip_shape, composition_mem_mb, level_table_mem_mb, edge_mem_mb, zone_classic_mem_mb, zone_edge_mem_mb, focal_mem_mb, layer_mem_mb, study_area_mem_mb,
+    clip_cells, clip_shape, composition_mem_mb, level_codes_mem_mb, zone_level_table_mem_mb, edge_mem_mb, zone_classic_mem_mb, zone_edge_mem_mb, focal_mem_mb, layer_mem_mb, study_area_mem_mb,
 )
 
 LONDON_SE_CELLS = 8860 * 5985
@@ -41,12 +41,14 @@ def test_zone_table_estimates_cover_london_se_measurements():
     assert zone_classic_mem_mb(ENGLAND_CELLS) <= 56_000  # fits the workstation's limit
 
 
-def test_level_table_estimate_covers_london_se_and_grows_with_strip_not_raster():
-    assert level_table_mem_mb(5985, 8860, 2000, 20) >= 3683       # veg_all, measured
+def test_level_codes_estimate_covers_both_runs_and_grows_with_strip_not_raster():
+    assert level_codes_mem_mb(5985, 8860, 2048, 20) >= 3683     # London SE veg_all, one-step table, measured
+    assert level_codes_mem_mb(23321, 26489, 2048, 20) >= 20452  # England veg_all, one-step table, measured
     # Taller rasters cost no more per job: only a strip is held.
-    assert level_table_mem_mb(26489, 8860, 2000, 20) == level_table_mem_mb(5985, 8860, 2000, 20)
+    assert level_codes_mem_mb(26489, 8860, 2048, 20) == level_codes_mem_mb(5985, 8860, 2048, 20)
     # A raster shorter than a strip is held whole.
-    assert level_table_mem_mb(100, 8860, 2000, 20) < level_table_mem_mb(5985, 8860, 2000, 20)
+    assert level_codes_mem_mb(100, 8860, 2048, 20) < level_codes_mem_mb(5985, 8860, 2048, 20)
+    assert zone_level_table_mem_mb() == 8000  # flat until measured
 
 
 def test_clip_shape_gives_rows_and_columns_of_the_buffered_box():

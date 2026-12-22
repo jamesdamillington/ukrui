@@ -12,10 +12,31 @@ of their nearest settlement cell (ukrui.distances.surface_nearest), since
 a vegetation cell in reach takes that cell's RUI type, plus their own reach
 and island-patch flags.
 
-Large rasters are processed in horizontal strips. Zone areas are additive
-across strips (exactextract coverage fractions are geometric), so strip
-tables are summed afterwards. Nearest settlement cells lie within the
-largest surface reach, so a strip is read with a halo of that many rows.
+Strips and halos. Holding every level column for every cell at once takes
+about 120 bytes a cell on London SE (measured 2026-12-21; England's strips
+took about 350, which resources.level_codes_mem_mb() allows): about
+74-124 GB for England, beyond the 64 GB workstation, and 6-11 GB for
+London SE, most of the 15 GB laptop. So the raster is processed in
+horizontal strips of strip_rows rows (its core rows), and memory grows
+with the strip, not the raster. Each core cell is coded or summed exactly
+once, so results do not depend on the strip size. A vegetation cell,
+though, takes the levels of its nearest settlement cell, which may lie in
+the strip above or below. That cell is at most the
+largest surface reach d away, so at most halo_rows() rows away (one row
+per step of the path search). Each strip is therefore read with that many
+extra rows above and below its core: the halo. Halo rows supply levels for
+lookups only; they are never coded or summed themselves, as they are the
+core of the neighbouring strip. Zone areas are additive across strips
+(exactextract coverage fractions are geometric), so strip tables are
+summed afterwards.
+
+Two steps since 2026-12-22 (wiki Pipeline and roadmap, zone sets), so a
+new zone set does not repeat the level work: level_codes() codes every
+cell once by its combination of levels (a global code, the same across all
+strips, written as a raster) with a lookup table from code to levels;
+zone_level_table() sums that raster into any zones. level_table(), which
+does both per strip, is kept until the two-step tables are checked against
+it on London SE and England, then deleted.
 
 Codes used in level columns besides counts:
     TOO_LARGE      town level of a settlement of at least the town size (itself
@@ -70,8 +91,10 @@ def town_level(distance: np.ndarray, distance_m: list[float]) -> np.ndarray:
 
 @dataclass(frozen=True)
 class Strip:
-    """Rows of one strip: the core rows it summarises, and the rows read
-    (core plus halo, clipped to the raster)."""
+    """Rows of one strip: the core rows it codes or summarises, and the rows
+    read (core plus the halo above and below, clipped to the raster). Halo
+    rows are read only so a cell's nearest settlement cell can be looked up
+    when it lies just beyond the core (module docstring)."""
 
     core_start: int
     core_stop: int
@@ -436,11 +459,43 @@ def _set_enclosing(inherited: dict[str, np.ndarray], enclosing: pd.DataFrame, ce
         inherited[name][rows, cols] = enclosing[name].to_numpy()[position]
 
 
+def _strip_cells(read, grid: Grid, spec: LevelSpec, strip_rows: int, enclosing_ha: float | None,
+                 road_groups: pd.Series | None):
+    """The level columns of each strip's core rows, for level_table() and
+    level_codes() alike (one copy of the level work).
+
+    Yields:
+        (strip, settlement columns, is_settlement, vegetation columns,
+        is_vegetation), each array over the strip's core rows. Vegetation
+        columns are the settlement columns (the nearest settlement cell's
+        levels) followed by the vegetation-only columns.
+    """
+    enclosing = (enclosing_settings(read, grid, spec, strip_rows, enclosing_ha, road_groups)
+                 if enclosing_ha is not None else None)
+    halo = halo_rows(max(spec.reach_m), grid.cell_size)
+    for s in strips(grid.height, strip_rows, halo):
+        levels, is_settlement = settlement_levels(read, s.read_start, s.read_stop, spec)
+        own, is_vegetation = vegetation_levels(read, s.core_start, s.core_stop, spec)
+        # A vegetation cell takes its nearest settlement cell's levels only
+        # if settlement is within the largest d (veg_reach > 0).
+        nearest = read("nearest", s.core_start, s.core_stop)
+        inherited = nearest_levels(levels, nearest, is_vegetation & (own["veg_reach"] > 0), s.read_start,
+                                   grid.width)
+        if enclosing is not None and len(enclosing):
+            _set_enclosing(inherited, enclosing, _unreached_island(read, s.core_start, s.core_stop, spec),
+                           _patch_ids(read, s.core_start, s.core_stop))
+        yield (s, {name: values[s.core] for name, values in levels.items()}, is_settlement[s.core],
+               {**inherited, **own}, is_vegetation)
+
+
 def level_table(read, grid: Grid, zones: gpd.GeoDataFrame, id_field: str, spec: LevelSpec,
                 strip_rows: int, enclosing_ha: float | None = None,
                 road_groups: pd.Series | None = None) -> pd.DataFrame:
     """The level table of one composite: area per zone of each combination
     of levels, for settlement cells and vegetation cells (column kind).
+
+    Superseded by level_codes() + zone_level_table() (2026-12-22); kept until
+    their tables are checked against this one, then deleted.
 
     Vegetation cells carry their nearest settlement cell's levels (read key
     nearest: flat index from the nearest_settlement layer, built with the
@@ -462,27 +517,12 @@ def level_table(read, grid: Grid, zones: gpd.GeoDataFrame, id_field: str, spec: 
         road_groups: road group label by patch id, for islands with no
             settlement beside them (enclosing_settings()).
     """
-    enclosing = (enclosing_settings(read, grid, spec, strip_rows, enclosing_ha, road_groups)
-                 if enclosing_ha is not None else None)
-    halo = halo_rows(max(spec.reach_m), grid.cell_size)
     parts = {"settlement": [], "vegetation": []}
-    for s in strips(grid.height, strip_rows, halo):
+    for s, settlement, is_settlement, vegetation, is_vegetation in _strip_cells(
+            read, grid, spec, strip_rows, enclosing_ha, road_groups):
         core_grid = strip_grid(grid, s.core_start, s.core_stop - s.core_start)
-        levels, is_settlement = settlement_levels(read, s.read_start, s.read_stop, spec)
-        own, is_vegetation = vegetation_levels(read, s.core_start, s.core_stop, spec)
-        # A vegetation cell takes its nearest settlement cell's levels only
-        # if settlement is within the largest d (veg_reach > 0).
-        nearest = read("nearest", s.core_start, s.core_stop)
-        inherited = nearest_levels(levels, nearest, is_vegetation & (own["veg_reach"] > 0), s.read_start,
-                                   grid.width)
-        if enclosing is not None and len(enclosing):
-            _set_enclosing(inherited, enclosing, _unreached_island(read, s.core_start, s.core_stop, spec),
-                           _patch_ids(read, s.core_start, s.core_stop))
-        parts["settlement"].append(level_combination_areas(
-            {name: values[s.core] for name, values in levels.items()}, is_settlement[s.core], core_grid, zones,
-            id_field))
-        parts["vegetation"].append(level_combination_areas({**inherited, **own}, is_vegetation, core_grid, zones,
-                                                            id_field))
+        parts["settlement"].append(level_combination_areas(settlement, is_settlement, core_grid, zones, id_field))
+        parts["vegetation"].append(level_combination_areas(vegetation, is_vegetation, core_grid, zones, id_field))
     columns = [id_field, "kind", *spec.settlement_columns(), *spec.vegetation_columns(), "area_ha"]
     tables = []
     for kind, strip_tables in parts.items():
@@ -491,4 +531,147 @@ def level_table(read, grid: Grid, zones: gpd.GeoDataFrame, id_field: str, spec: 
         tables.append(sum_strips(strip_tables, id_field).assign(kind=kind))
     table = pd.concat(tables, ignore_index=True).reindex(columns=columns)
     level_columns = [*spec.settlement_columns(), *spec.vegetation_columns()]
+    return table.astype({name: "UInt8" for name in level_columns})
+
+
+# ---- Two steps: per-cell codes once, then any zone set (2026-12-22) --------------
+
+
+def is_vegetation_column(name: str) -> bool:
+    """True for the columns only vegetation cells have (LevelSpec.
+    vegetation_columns(): veg_reach and in_island_<k>)."""
+    return name == "veg_reach" or name.startswith("in_island_")
+
+
+class CodeBook:
+    """Global codes for combinations of levels, the same across all strips.
+
+    Each kind of cell (settlement, vegetation) has its own combinations,
+    but codes are numbered from one counter, so one raster can hold both
+    kinds. Code 0 is left for cells that are not summarised.
+    """
+
+    def __init__(self):
+        self._known: dict[str, pd.DataFrame] = {}  # kind -> level columns + code
+        self._next = 1
+
+    def encode(self, kind: str, columns: dict[str, np.ndarray], include: np.ndarray) -> np.ndarray:
+        """Codes of the included cells (uint32, 0 elsewhere); combinations
+        not seen before, in any strip, get new codes.
+
+        Args:
+            kind: settlement or vegetation.
+            columns: name -> 2D uint8 levels, always the same names in the
+                same order for a kind.
+            include: 2D bool, the cells to code.
+        """
+        codes = np.zeros(include.shape, dtype=np.uint32)
+        if not include.any():
+            return codes
+        names = list(columns)
+        cells = pd.DataFrame({name: columns[name][include] for name in names})
+        # Number each distinct combination in this strip from 0 (local), then
+        # find or assign its global code.
+        local = cells.groupby(names, sort=False).ngroup().to_numpy()
+        distinct = cells.assign(local=local).drop_duplicates("local").sort_values("local")
+        known = self._known.get(kind)
+        if known is None:
+            known = pd.DataFrame({**{n: pd.Series(dtype=np.uint8) for n in names},
+                                  "code": pd.Series(dtype=np.int64)})
+        elif list(known.columns[:-1]) != names:
+            raise ValueError(f"The {kind} columns changed between strips.")
+        found = distinct.merge(known, on=names, how="left")  # keeps distinct's order
+        new = found["code"].isna().to_numpy()
+        found.loc[new, "code"] = np.arange(self._next, self._next + new.sum())
+        self._next += int(new.sum())
+        if self._next > np.iinfo(np.uint32).max:
+            raise OverflowError("More combinations of levels than a uint32 code can hold.")
+        self._known[kind] = pd.concat([known, found.loc[new, [*names, "code"]].astype({"code": np.int64})],
+                                      ignore_index=True)
+        by_local = found["code"].to_numpy(dtype=np.uint32)  # row i is local combination i
+        codes[include] = by_local[local]
+        return codes
+
+    def lookup(self, columns: list[str]) -> pd.DataFrame:
+        """Every code with its kind and levels: code, kind, then columns in
+        the order given (NA where a kind lacks a column), sorted by code."""
+        tables = [table.assign(kind=kind) for kind, table in self._known.items()]
+        if not tables:
+            return pd.DataFrame(columns=["code", "kind", *columns])
+        table = pd.concat(tables, ignore_index=True).sort_values("code")
+        table = table.reindex(columns=["code", "kind", *columns]).reset_index(drop=True)
+        return table.astype({"code": np.uint32, **{name: "UInt8" for name in columns}})
+
+
+def level_codes(read, grid: Grid, spec: LevelSpec, strip_rows: int, write, enclosing_ha: float | None = None,
+                road_groups: pd.Series | None = None) -> pd.DataFrame:
+    """Code every cell of one composite by its combination of levels, once.
+
+    The levels are those of level_table() (same arguments, from the same
+    code), but instead of summing them into zones strip by strip, each
+    strip's codes are passed to write, so any zone set can be summarised
+    later from the code raster (zone_level_table()).
+
+    Args:
+        read, grid, spec, strip_rows, enclosing_ha, road_groups: as
+            level_table().
+        write: write(row_start, codes) stores a strip's codes (uint32, 0 for
+            cells not summarised) at row row_start of the code raster; called
+            once per strip, in row order, so memory stays one strip.
+
+    Returns:
+        The lookup (CodeBook.lookup()): code, kind, settlement columns,
+        vegetation columns.
+
+    Raises:
+        ValueError: if a cell is both a settlement and a vegetation cell
+            (one raster cannot hold both; the masks are meant to be disjoint).
+    """
+    book = CodeBook()
+    for s, settlement, is_settlement, vegetation, is_vegetation in _strip_cells(
+            read, grid, spec, strip_rows, enclosing_ha, road_groups):
+        if (is_settlement & is_vegetation).any():
+            raise ValueError("A cell is both settlement and vegetation; the masks must not overlap.")
+        codes = book.encode("settlement", settlement, is_settlement)
+        codes[is_vegetation] = book.encode("vegetation", vegetation, is_vegetation)[is_vegetation]
+        write(s.core_start, codes)
+    return book.lookup([*spec.settlement_columns(), *spec.vegetation_columns()])
+
+
+def zone_level_table(codes, grid: Grid, zones: gpd.GeoDataFrame, id_field: str,
+                     lookup: pd.DataFrame) -> pd.DataFrame:
+    """The level table of one composite for any zones, from its code raster:
+    the same columns, rows and order as level_table().
+
+    Args:
+        codes: the code raster (level_codes()), as anything exactextract
+            reads (a file path, or a raster source), with NoData 0.
+        grid: its grid, to check the zones' CRS and give the cell area.
+        zones, id_field: zone polygons and their id column.
+        lookup: the code lookup from level_codes().
+
+    Returns:
+        DataFrame: id_field, kind, level columns, area_ha (cells weighted by
+        the share of each cell inside the zone).
+    """
+    _check_same_crs_grid(grid, zones)
+    extracted = exact_extract(codes, zones, ["count", "unique", "frac"], include_cols=[id_field], output="pandas")
+    long = extracted[[id_field, "unique", "frac", "count"]].explode(["unique", "frac"]).dropna(subset=["unique"])
+    if long.empty:
+        raise ValueError("No zone has any cells to summarise.")
+    rows = lookup.set_index("code").loc[long["unique"].astype(np.int64).to_numpy()].reset_index(drop=True)
+    rows.insert(0, id_field, long[id_field].to_numpy())
+    rows["area_ha"] = (long["frac"].astype(float) * long["count"].astype(float) * grid.cell_area_ha).to_numpy()
+
+    level_columns = [c for c in lookup.columns if c not in ("code", "kind")]
+    tables = []
+    for kind in ("settlement", "vegetation"):  # level_table()'s order
+        part = rows[rows["kind"] == kind]
+        if part.empty:
+            continue
+        # Settlement rows group without the vegetation-only columns (NA),
+        # as level_table() sums them.
+        keys = [id_field, *[c for c in level_columns if kind == "vegetation" or not is_vegetation_column(c)]]
+        tables.append(part.groupby(keys, as_index=False, sort=True)["area_ha"].sum().assign(kind=kind))
+    table = pd.concat(tables, ignore_index=True).reindex(columns=[id_field, "kind", *level_columns, "area_ha"])
     return table.astype({name: "UInt8" for name in level_columns})

@@ -1,6 +1,8 @@
 """Tests for src/ukrui/pipeline.py: each Snakemake step on small files.
 Grids are 4 x 4 cells of 25 m on British National Grid, x and y 0-100."""
 
+from dataclasses import replace
+
 import geopandas as gpd
 import pytest
 import numpy as np
@@ -9,7 +11,7 @@ from affine import Affine
 from rasterio.crs import CRS
 from shapely.geometry import box
 
-from ukrui.io import Grid, read_bands, write_bands
+from ukrui.io import Grid, read_bands, read_grid, write_bands
 from ukrui.pipeline import clip_step, mask_step, stack_step, study_area_step, zones_step
 
 GRID = Grid(4, 4, Affine(25, 0, 0, 0, -25, 100), CRS.from_epsg(27700))
@@ -607,23 +609,54 @@ def write_level_inputs(tmp_path):
     return paths, sets, sides, tmp_path / "zones.gpkg"
 
 
-def test_level_table_step_writes_parquet_and_shares_columns_between_identical_island_sets(tmp_path):
-    from ukrui.levels import LevelSpec
-    from ukrui.pipeline import level_table_step
+def test_level_steps_write_codes_lookup_and_table_and_share_columns_between_identical_island_sets(tmp_path):
+    from ukrui.levels import LevelSpec, level_table
+    from ukrui.pipeline import level_codes_step, zone_level_table_step
     from test_levels import SPEC
 
     paths, sets, sides, zones = write_level_inputs(tmp_path)
     spec = LevelSpec(**{**SPEC.__dict__, "n_island_sets": 0})
-    output = level_table_step(paths, sets, sides, None, "veg", 5, zones, "LSOA21CD", spec, 5,
-                              tmp_path / "out" / "veg.parquet", tmp_path / "out" / "veg__island_sets.csv")
+    out = tmp_path / "out"
+    # 256 rows per strip: the 12-row raster is one strip.
+    codes = level_codes_step(paths, sets, sides, None, "veg", 5, spec, 256, out / "veg.tif",
+                             out / "veg__lookup.parquet", out / "veg__island_sets.csv", TAGS)
+    output = zone_level_table_step(codes, out / "veg__lookup.parquet", "veg", zones, "LSOA21CD",
+                                   out / "veg.parquet")
     table = pd.read_parquet(output)
-    island_sets = pd.read_csv(tmp_path / "out" / "veg__island_sets.csv")
+    island_sets = pd.read_csv(out / "veg__island_sets.csv")
     # Enclosure 3/4 = 0.75: an island at 0.7 and 0.75 (one column), not at 0.8.
     assert island_sets.set_index("enclosure_min")["island_set"].to_dict() == {0.7: 1, 0.75: 1, 0.8: 2}
     assert {"island_1", "island_2", "in_island_2"} <= set(table.columns)
     assert "island_3" not in table.columns
     assert table["composite"].eq("veg").all()
     assert set(table["kind"]) == {"settlement", "vegetation"}
+    with rasterio.open(codes) as src:
+        assert (src.dtypes[0], src.nodata) == ("uint32", 0)  # codes, 0 for cells not summarised
+        assert src.tags()["RUN"] == TAGS["RUN"]               # provenance tags kept
+        coded = src.read(1)
+    lookup = pd.read_parquet(out / "veg__lookup.parquet")
+    assert set(np.unique(coded[coded > 0])) == set(lookup["code"])  # every code in the raster is looked up
+    # The same table as the one-step level_table() on the same inputs.
+    arrays = {key: read_bands(path)[0][key] for key, path in paths.items()}
+    arrays["island_1"] = read_bands(sets[(0.7, 0, 2000)])[0]["island_1"]
+    arrays["island_2"] = arrays["island_1"]  # set 2 reads the same synthetic layer
+    grid = read_grid(codes)
+    expected = level_table(lambda key, a, b: arrays[key][a:b], grid, gpd.read_file(zones, layer="zones"),
+                           "LSOA21CD", replace(spec, n_island_sets=2), 256, enclosing_ha=5)
+    pd.testing.assert_frame_equal(table.drop(columns="composite"), expected)
+
+
+def test_level_codes_step_refuses_strips_that_do_not_fill_whole_tile_rows(tmp_path):
+    from ukrui.levels import LevelSpec
+    from ukrui.pipeline import level_codes_step
+    from test_levels import SPEC
+
+    paths, sets, sides, _ = write_level_inputs(tmp_path)
+    spec = LevelSpec(**{**SPEC.__dict__, "n_island_sets": 0})
+    # 5 rows per strip on a 12-row raster: the second strip would start at row 5.
+    with pytest.raises(ValueError, match="multiple of 256"):
+        level_codes_step(paths, sets, sides, None, "veg", 5, spec, 5, tmp_path / "c.tif", tmp_path / "l.parquet",
+                         tmp_path / "s.csv", TAGS)
 
 
 def river_town(tmp_path):
