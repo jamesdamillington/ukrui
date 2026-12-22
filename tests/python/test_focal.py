@@ -10,6 +10,7 @@ from ukrui.focal import (
     focal_shares,
     focal_valid_fraction,
     focal_valid_fractions,
+    disk,
     focal_window,
 )
 
@@ -25,6 +26,14 @@ MASK = np.array([
     [1, 0, 0],
     [1, 1, 0],
 ], dtype=np.uint8)
+
+
+def test_disk_keeps_cells_whose_centres_are_within_the_radius():
+    assert disk(0).tolist() == [[True]]           # the centre cell only
+    assert disk(1).sum() == 5                     # centre + 4 rook neighbours (corners at sqrt(2) > 1)
+    assert disk(1.5).sum() == 9                   # corners at sqrt(2) <= 1.5: the full 3 x 3
+    assert disk(2).sum() == 13                    # 9 + 4 cells two steps along the axes; (1, 2) at sqrt(5) > 2
+    assert disk(2.5).shape == (5, 5)              # 2 floor(r) + 1 cells square
 
 
 def test_focal_window_is_a_circle_of_cells_whose_centres_are_within_the_radius():

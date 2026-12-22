@@ -40,6 +40,7 @@ from rasterio import features
 from scipy import ndimage
 
 from ukrui import MASK_NODATA
+from ukrui.focal import disk
 from ukrui.io import Grid
 
 # 8-neighbour (queen) structure, as for settlement patches.
@@ -121,13 +122,6 @@ def road_lines(links, grid: Grid) -> np.ndarray:
     return burned == 1
 
 
-def _disc(radius_cells: float) -> np.ndarray:
-    """Boolean disc structuring element of the given radius in cells."""
-    r = int(np.floor(radius_cells))
-    y, x = np.ogrid[-r:r + 1, -r:r + 1]
-    return x * x + y * y <= radius_cells * radius_cells
-
-
 def within_settlement(
     nonroad_built: np.ndarray, road_built: np.ndarray, closing_radius_m: float, cell_size: float
 ) -> np.ndarray:
@@ -150,7 +144,7 @@ def within_settlement(
     # built land at the raster edge (scipy's own border handling erodes it).
     # Runs clip to a buffered study area, so the edge lies outside it anyway.
     closed = ndimage.binary_closing(np.pad(nonroad_built, pad, mode="edge"),
-                                    structure=_disc(radius))[pad:-pad, pad:-pad]
+                                    structure=disk(radius))[pad:-pad, pad:-pad]
     within = road_built & closed
 
     settlement = nonroad_built | within

@@ -19,15 +19,24 @@ import numpy as np
 from ukrui import MASK_NODATA
 
 
-def focal_window(radius_m: float, cell_size: float) -> np.ndarray:
-    """Circular window as a boolean matrix: cells whose centre lies within
-    radius_m of the centre cell (dx^2 + dy^2 <= r^2 in cells), as
-    terra::focalMat(type = "circle") selects them (checked 2026-12-14: 49, 317
-    and 1,257 cells for 100, 250 and 500 m at 25 m)."""
-    r = int(np.floor(radius_m / cell_size))
+def disk(radius_cells: float) -> np.ndarray:
+    """Boolean disk of cells whose centre lies within radius_cells of the
+    centre cell (dx^2 + dy^2 <= r^2), (2 floor(r) + 1) cells square. The one
+    circle used everywhere: focal windows (focal_window()), and the
+    structuring elements for road footprints (ukrui.roads) and water
+    bridges (ukrui.settlements)."""
+    r = int(np.floor(radius_cells))
     offsets = np.arange(-r, r + 1)
     dy, dx = np.meshgrid(offsets, offsets, indexing="ij")
-    return dx**2 + dy**2 <= (radius_m / cell_size) ** 2
+    return dx**2 + dy**2 <= radius_cells**2
+
+
+def focal_window(radius_m: float, cell_size: float) -> np.ndarray:
+    """Circular window as a boolean matrix: cells whose centre lies within
+    radius_m of the centre cell (disk() of radius_m / cell_size cells), as
+    terra::focalMat(type = "circle") selects them (checked 2026-12-14: 49, 317
+    and 1,257 cells for 100, 250 and 500 m at 25 m)."""
+    return disk(radius_m / cell_size)
 
 
 def _half_widths(window: np.ndarray) -> np.ndarray:

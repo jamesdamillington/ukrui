@@ -42,7 +42,7 @@ from ukrui.io import read_grid
 from ukrui.config import LCM_CLASS_CODES, expand_composite_groups, load_run_config, run_class_sets
 from ukrui.outputs import git_commit, output_file
 from ukrui.focal import focal_radius_name
-from ukrui.patches import settlement_layer_name
+from ukrui.settlements import settlement_layer_name
 from ukrui.classic import large_patch_layer_name
 from ukrui.islands import island_set_name
 import json

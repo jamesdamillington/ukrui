@@ -83,7 +83,9 @@ def test_mask_steps_stack_into_a_styled_vrt(tmp_path):
 import pandas as pd
 
 from ukrui.distances import straight_distance, surface_distance
-from ukrui.patches import patch_area, patch_class_shares, patch_ids, settlement_mask, vegetation_enclosure
+from ukrui.islands import vegetation_enclosure
+from ukrui.patches import patch_area, patch_class_shares, patch_ids
+from ukrui.settlements import settlement_mask
 from ukrui.pipeline import (
     combine_labels_step, enclosure_step, labels_step, settlement_step, straight_distance_step,
     surface_distance_step, vegetation_patches_step, large_patch_distance_step, island_distance_step,
@@ -392,7 +394,7 @@ def test_vegetation_patches_step_applies_the_corner_rule_with_a_barrier(tmp_path
 
 def test_enclosure_step_writes_the_island_table(tmp_path, layers):
     import pandas as pd
-    from ukrui.patches import perimeter_sides_by_id
+    from ukrui.islands import perimeter_sides_by_id
     from ukrui.pipeline import concat_tables_step, enclosure_step, settlement_step, vegetation_patches_step
 
     _, paths = layers
@@ -427,7 +429,7 @@ def test_enclosure_step_writes_the_island_table(tmp_path, layers):
 
 def test_enclosure_step_counts_road_sides_by_what_lies_across(tmp_path, layers):
     import pandas as pd
-    from ukrui.patches import enclosure_from_sides, perimeter_sides_by_id
+    from ukrui.islands import enclosure_from_sides, perimeter_sides_by_id
     from ukrui.pipeline import enclosure_step, settlement_step, vegetation_patches_step
 
     _, paths = layers
@@ -622,3 +624,60 @@ def test_level_table_step_writes_parquet_and_shares_columns_between_identical_is
     assert "island_3" not in table.columns
     assert table["composite"].eq("veg").all()
     assert set(table["kind"]) == {"settlement", "vegetation"}
+
+
+def river_town(tmp_path):
+    """8 x 10 grid of 25 m cells (0.0625 ha): two built blocks of 8 cells
+    (0.5 ha each; rows 2-5 of columns 2-3 and 6-7) either side of a river
+    two cells (50 m) wide in columns 4-5, and a one-cell hamlet at (7, 0).
+    The blocks sit two cells in from the raster edge, as the closing with
+    border_value 0 makes no bridges within its radius of the edge."""
+    grid = Grid(10, 8, Affine(25, 0, 0, 0, -25, 200), CRS.from_epsg(27700))
+    built = np.zeros((8, 10), np.uint8)
+    built[2:6, 2:4] = 1
+    built[2:6, 6:8] = 1
+    built[7, 0] = 1
+    water = np.zeros((8, 10), np.uint8)
+    water[:, 4:6] = 1
+    built_path = write_bands(tmp_path / "built.tif", {"built": built}, grid, "uint8", 255)
+    water_path = write_bands(tmp_path / "water.tif", {"water": water}, grid, "uint8", 255)
+    return built_path, water_path
+
+
+
+def test_settlement_steps_join_built_patches_across_narrow_water(tmp_path):
+    from ukrui.pipeline import isolation_step, settlement_area_step, settlement_step
+
+    built_path, water_path = river_town(tmp_path)
+    bridged = {"water_path": water_path, "water_bridge_m": 100}
+
+    # Minimum 1 ha: each block alone is 0.5 ha, so none is settlement
+    # unbridged; bridged, the two blocks are one 1 ha settlement (16 cells)
+    # and the river cells between them are not settlement.
+    alone = read_one(settlement_step(built_path, 1, "s", tmp_path / "s0.tif", TAGS))[1]
+    joined = read_one(settlement_step(built_path, 1, "s", tmp_path / "s1.tif", TAGS, **bridged))[1]
+    assert (alone == 1).sum() == 0
+    assert (joined == 1).sum() == 16
+    assert (joined[:, 4:6] == 0).all()
+    # Gap 0 is the same as no water layer.
+    zero = read_one(settlement_step(built_path, 1, "s", tmp_path / "s2.tif", TAGS, water_path=water_path,
+                                    water_bridge_m=0))[1]
+    np.testing.assert_array_equal(zero, alone)
+
+    # Patch area: each block's cells get 0.5 ha unbridged and 1 ha (16 x
+    # 0.0625) bridged; bridges add no area and stay NaN, as other cells.
+    area0 = read_one(settlement_area_step(built_path, "a", tmp_path / "a0.tif", TAGS))[1]
+    area1 = read_one(settlement_area_step(built_path, "a", tmp_path / "a1.tif", TAGS, **bridged))[1]
+    assert area0[2, 2] == pytest.approx(0.5) and area0[2, 7] == pytest.approx(0.5)
+    assert area1[2, 2] == pytest.approx(1.0) and area1[2, 7] == pytest.approx(1.0)
+    assert np.isnan(area1[:, 4:6]).all()
+    assert area1[7, 0] == pytest.approx(0.0625)  # the hamlet is not joined (no water between)
+
+    # Isolation of the hamlet from towns of at least 1 ha: no town exists
+    # unbridged (Inf); bridged, the joined town is the nearest, its cell
+    # (5, 2) two rows and two columns away: 2 x sqrt(2) x 25 m = 70.7 m.
+    kwargs = {"min_ha": 0.0625, "small_ha": 0.1, "town_ha": 1, "layer": "t", "tags": TAGS}
+    d0 = read_one(isolation_step(built_path, output=tmp_path / "i0.tif", **kwargs))[1]
+    d1 = read_one(isolation_step(built_path, output=tmp_path / "i1.tif", **kwargs, **bridged))[1]
+    assert np.isinf(d0[7, 0])
+    assert d1[7, 0] == pytest.approx(2 * np.sqrt(2) * 25, rel=1e-6)

@@ -22,7 +22,7 @@ from ukrui.distances import straight_distance, surface_distance, surface_nearest
 from ukrui.edge_ratio import edge_ratio
 from ukrui.edges import touching_patch_id, urban_edge
 from ukrui.focal import focal_radius_name, focal_share, focal_valid_fraction, focal_window
-from ukrui.islands import island_patch_ids
+from ukrui.islands import enclosure_from_sides, island_patch_ids, perimeter_sides_by_id, vegetation_enclosure
 from ukrui.levels import LevelSpec, level_table
 from ukrui.isolated import isolation_layers
 from ukrui.io import (
@@ -38,16 +38,8 @@ from ukrui.zonal import (
     zone_composition,
 )
 from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint, road_lines
-from ukrui.patches import (
-    enclosure_from_sides,
-    patch_area,
-    patch_area_by_id,
-    patch_class_shares,
-    patch_ids,
-    perimeter_sides_by_id,
-    settlement_mask,
-    vegetation_enclosure,
-)
+from ukrui.patches import patch_area, patch_area_by_id, patch_class_shares, patch_ids
+from ukrui.settlements import settlement_patch_ids, threshold_settlement, water_bridge_radius_cells, water_bridges
 
 # Layer names in the study-area GeoPackage.
 STUDY_AREA_LAYER = "study_area"
@@ -397,24 +389,45 @@ def _bounds(grid) -> tuple[float, float, float, float]:
     return left, top - grid.height * grid.cell_size, left + grid.width * grid.cell_size, top
 
 
+def _settlement_ids(built: np.ndarray, grid, water_path: str | Path | None, water_bridge_m: float,
+                    directions: int) -> tuple[np.ndarray, int]:
+    """Settlement patch ids of built cells, joined across water gaps up to
+    water_bridge_m (decided 2026-12-21; settlements.water_bridges()). Without a
+    water layer, or with water_bridge_m 0, patches are not joined. Used by
+    every step that sizes settlements, so all size rules see the same places."""
+    if water_path is None or water_bridge_m == 0:
+        return settlement_patch_ids(built, None, directions)
+    water, water_grid = _read_layer(water_path)
+    check_same_grid(grid, water_grid)
+    bridge = water_bridges(built, water == 1, water_bridge_radius_cells(water_bridge_m, grid.cell_size))
+    del water
+    return settlement_patch_ids(built, bridge, directions)
+
+
 def settlement_step(built_path: str | Path, min_settlement_ha: float, layer: str, output: str | Path,
-                    tags: dict, road_lines_path: str | Path | None = None) -> Path:
+                    tags: dict, road_lines_path: str | Path | None = None, water_path: str | Path | None = None,
+                    water_bridge_m: float = 0, directions: int = 8) -> Path:
     """Settlement mask for one minimum size. Each size relabels the built
     patches (a few seconds even for England), so sizes run in parallel.
 
     With road_lines_path, cells on barrier road lines are taken out of
     settlement after the size filter, so a road never splits a settlement
     or changes its size, and settlement and barrier stay disjoint (as
-    vegetation_enclosure() requires)."""
+    vegetation_enclosure() requires). With water_path (a water mask) and
+    water_bridge_m > 0, patches are joined across narrow water first
+    (_settlement_ids())."""
     built, grid = _read_layer(built_path)
-    settlement = settlement_mask(built, min_settlement_ha, grid.cell_area_ha)
+    ids, n = _settlement_ids(built, grid, water_path, water_bridge_m, directions)
+    settlement = threshold_settlement(built, ids, patch_area_by_id(ids, n, grid.cell_area_ha), min_settlement_ha)
+    del ids
     if road_lines_path is not None:
         settlement = _with_road_lines(settlement, grid, road_lines_path, 0)
     return write_bands(output, {layer: settlement}, grid, "uint8", MASK_NODATA, tags=tags)
 
 
 def settlement_area_step(built_path: str | Path, layer: str, output: str | Path, tags: dict,
-                         road_lines_path: str | Path | None = None, directions: int = 8) -> Path:
+                         road_lines_path: str | Path | None = None, directions: int = 8,
+                         water_path: str | Path | None = None, water_bridge_m: float = 0) -> Path:
     """Area in ha of the settlement patch each built cell belongs to
     (float32, NaN off built cells), for size rules applied per cell: the
     classic minimum settlement size (20, 50, 100 ha) and the zone tables
@@ -425,9 +438,11 @@ def settlement_area_step(built_path: str | Path, layer: str, output: str | Path,
     road never splits a settlement or changes its size; cells on the road
     lines are then set to NaN, as they are not settlement. Built patches of
     any size get their area: the 0.4 ha minimum is applied by whoever reads
-    the layer."""
+    the layer. Patches joined across narrow water (water_path,
+    water_bridge_m; _settlement_ids()) get the area of the whole joined
+    settlement, bridges adding none."""
     built, grid = _read_layer(built_path)
-    ids, n = patch_ids(built, directions)
+    ids, n = _settlement_ids(built, grid, water_path, water_bridge_m, directions)
     area = patch_area(ids, n, grid.cell_area_ha)
     del ids
     if road_lines_path is not None:
@@ -440,7 +455,7 @@ def settlement_area_step(built_path: str | Path, layer: str, output: str | Path,
 
 def isolation_step(built_path: str | Path, min_ha: float, small_ha: float, town_ha: float, layer: str,
                    output: str | Path, tags: dict, road_lines_path: str | Path | None = None,
-                   directions: int = 8) -> Path:
+                   directions: int = 8, water_path: str | Path | None = None, water_bridge_m: float = 0) -> Path:
     """Straight-line distance in metres from each small settlement (min_ha up
     to small_ha) to the nearest town of at least town_ha, on its cells
     (isolated.isolation_layers(); float32, NaN elsewhere). The isolated test
@@ -448,9 +463,10 @@ def isolation_step(built_path: str | Path, min_ha: float, small_ha: float, town_
 
     Settlements are built patches before barrier road lines are taken out,
     as in settlement_area_step(), so a road does not split a place; road
-    line cells are then NaN."""
+    line cells are then NaN. Settlements are joined across narrow water
+    (water_path, water_bridge_m) for both the small places and the towns."""
     built, grid = _read_layer(built_path)
-    ids, _ = patch_ids(built, directions)
+    ids, _ = _settlement_ids(built, grid, water_path, water_bridge_m, directions)
     distance = isolation_layers(ids, grid.cell_size, min_ha, small_ha, [town_ha])[f"town_{town_ha:g}ha"]
     del ids
     if road_lines_path is not None:

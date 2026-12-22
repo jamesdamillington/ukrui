@@ -41,30 +41,17 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 from pyproj import Transformer
-from scipy import ndimage as ndi
 
 from ukrui.config import load_run_config
 from ukrui.io import read_bands, write_bands
 from ukrui.patches import patch_ids
+from ukrui.settlements import water_bridges
 
 BUAS = "data/Boundaries/BUA_2022_GB/BUA_2022_GB.shp"
 WATER = [13, 14]
 RADII = [1, 2, 3]
 CLASSES = ["hamlet", "village", "town", "city"]
 CUTS_HA = (10, 100, 2000)  # default size cut points (wiki RUI definition)
-
-
-def disk(radius: int) -> np.ndarray:
-    """Round structuring element of the given radius in cells."""
-    y, x = np.ogrid[-radius: radius + 1, -radius: radius + 1]
-    return x * x + y * y <= radius * radius
-
-
-def bridges(built: np.ndarray, water: np.ndarray, radius: int) -> np.ndarray:
-    """Water cells that a closing of built land with a disk of radius cells
-    fills: narrow water between built cells."""
-    closed = ndi.binary_closing(built, structure=disk(radius), border_value=0)
-    return closed & water & ~built
 
 
 def size_class(area: np.ndarray) -> np.ndarray:
@@ -111,7 +98,7 @@ def main():
     tabulate(base, base_area, 0)
     for radius in RADII:
         gap_m = int(2 * radius * grid.transform.a)
-        bridge = bridges(built, water, radius)
+        bridge = water_bridges(built.astype("uint8"), water, radius)
         write_bands(explore / f"water_bridges__r{radius}.tif",
                     {"bridge": np.where(bridge, lcm, 0).astype("uint8")}, grid, "uint8", 0)
         joined, n = patch_ids((built | bridge).astype("uint8"), nb["patch_directions"])
