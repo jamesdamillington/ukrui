@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-22, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), sweep v1 varies d, classic S, island enclosure and intermix share within each composite (252 definitions); other parameters at defaults
 - 2026-12-22, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), squares touching England kept whole, only English cells counted, land area recorded (coast and Welsh/Scottish borders alike); thresholds left to the analysis
 - 2026-12-22, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), zone-set tables under `outputs/<run>/zones/<zone set>/`, LSOA tables moved to `zones/lsoa/`
 - 2026-12-22, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), definitions compared across zone sets, first LSOAs and BNG squares of 1 km and 500 m; cell-level maps only for chosen definitions
