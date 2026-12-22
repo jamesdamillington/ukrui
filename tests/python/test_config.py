@@ -13,6 +13,7 @@ from ukrui.config import (
     load_run_config,
     neighbourhood_class_sets,
     run_class_sets,
+    size_levels_ha,
     validate_class_groups,
 )
 
@@ -237,3 +238,29 @@ def test_the_project_config_isolated_settings_are_consistent():
     # settlement_isolation() needs every larger settlement to be at least this.
     assert isolated["max_settlement_ha"] <= min(isolated["town_min_ha"])
     assert isolated["max_settlement_ha"] <= isolated["nearby_settlement"]["min_ha"]
+
+
+# ---- size_levels_ha ----------------------------------------------------------
+
+SIZE_NEIGHBOURHOOD = {
+    "classic_min_settlement_ha": [20, 50, 100],
+    "isolated": {"max_settlement_ha": 20},
+    "setting": {
+        "size_cuts_ha": {"village": [5, 10, 20], "town": [50, 100, 200], "city": [1000, 2000, 5000]},
+        "default_size_cuts_ha": {"village": 10, "town": 100, "city": 2000},
+    },
+}
+
+
+def test_size_levels_are_the_sorted_union_of_classic_isolated_and_setting_sizes():
+    # 20, 50 and 100 appear in more than one list but once in the union.
+    assert size_levels_ha(SIZE_NEIGHBOURHOOD) == [5, 10, 20, 50, 100, 200, 1000, 2000, 5000]
+    # An isolated maximum not in any other list is added (15 ha).
+    other = {**SIZE_NEIGHBOURHOOD, "isolated": {"max_settlement_ha": 15}}
+    assert size_levels_ha(other) == [5, 10, 15, 20, 50, 100, 200, 1000, 2000, 5000]
+
+
+def test_size_levels_refuse_a_default_cut_that_is_not_swept():
+    setting = {**SIZE_NEIGHBOURHOOD["setting"], "default_size_cuts_ha": {"village": 30, "town": 100, "city": 2000}}
+    with pytest.raises(ValueError, match="village"):
+        size_levels_ha({**SIZE_NEIGHBOURHOOD, "setting": setting})

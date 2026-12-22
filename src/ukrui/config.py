@@ -150,3 +150,26 @@ def run_class_sets(run_config: dict) -> dict:
     class_groups = validate_class_groups(run_config["class_groups"], LCM_CLASS_CODES[run_config["lcm_scheme"]])
     composites = expand_composite_groups(run_config["composite_groups"], class_groups)
     return neighbourhood_class_sets(run_config["neighbourhood"], class_groups, composites)
+
+
+def size_levels_ha(neighbourhood: dict) -> list[float]:
+    """Settlement size thresholds of the level table's size column, in ha,
+    sorted: the classic minimum settlement sizes S, the isolated maximum
+    settlement size, and every setting size cut (decided 2026-12-22). One
+    column serves all three tests, which compare a settlement's size level
+    with the position of their own value in this list; R computes the same
+    list (R/rui_types.R size_levels_ha()).
+
+    Raises:
+        ValueError: if a default setting cut is not among its swept cuts.
+    """
+    setting = neighbourhood["setting"]
+    for name, cut in setting["default_size_cuts_ha"].items():
+        if cut not in setting["size_cuts_ha"][name]:
+            raise ValueError(f"default_size_cuts_ha {name} = {cut} is not among size_cuts_ha {name}.")
+    values = {
+        *neighbourhood["classic_min_settlement_ha"],
+        neighbourhood["isolated"]["max_settlement_ha"],
+        *(cut for cuts in setting["size_cuts_ha"].values() for cut in cuts),
+    }
+    return sorted(float(v) for v in values)

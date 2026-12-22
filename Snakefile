@@ -39,7 +39,7 @@ import ukrui  # noqa: F401
 import pyogrio
 
 from ukrui.io import read_grid
-from ukrui.config import LCM_CLASS_CODES, expand_composite_groups, load_run_config, run_class_sets
+from ukrui.config import LCM_CLASS_CODES, expand_composite_groups, load_run_config, run_class_sets, size_levels_ha
 from ukrui.outputs import git_commit, output_file
 from ukrui.focal import focal_radius_name
 from ukrui.settlements import settlement_layer_name
@@ -122,6 +122,10 @@ if min(MIN_SETTLEMENT_HA) > min(CLASSIC_SETTLEMENT_HA):
 # same settlement mask as the zone edge table.
 ISOLATED = NB["isolated"]
 TOWN_HA = sorted(set(ISOLATED["town_min_ha"]) | {ISOLATED["nearby_settlement"]["min_ha"]})
+# Settlement size thresholds of the level table's size column (2026-12-22):
+# classic minimum sizes S, the isolated maximum size and the setting size
+# cuts, so one column serves all three.
+SIZE_LEVELS_HA = size_levels_ha(NB)
 INTERMIX_RADIUS_M = NB["intermix"]["default"]["radius_m"]
 
 # Major roads (config neighbourhood: roads, decided 2026-12-15), two
@@ -628,7 +632,10 @@ rule isolation:
         road_lines=lambda wc, input: f"--road-lines '{input.road_lines[0]}'" if input.road_lines else "",
         water=water_args,
         min_ha=min(MIN_SETTLEMENT_HA),
-        small_ha=ISOLATED["max_settlement_ha"],
+        # Every settlement smaller than the town is measured (2026-12-22), so
+        # remoteness is known for the setting axis, not only for isolated
+        # candidates; the isolated size limit is applied from the size level.
+        small_ha=lambda wc: wc.town_ha,
         directions=NB["patch_directions"],
     resources:
         mem_mb=LAYER_MB,
@@ -990,7 +997,7 @@ rule level_table:
         thresholds=" ".join([
             "--reach-m", *[f"{d:g}" for d in NB["reach_distance_m"]],
             "--large-patch-ha", *[f"{L:g}" for L in LARGE_PATCH_HA],
-            "--min-settlement-ha", *[f"{s:g}" for s in CLASSIC_SETTLEMENT_HA],
+            "--size-ha", *[f"{s:g}" for s in SIZE_LEVELS_HA],
             "--town-ha", *[f"{t:g}" for t in TOWN_HA],
             "--town-distance-m", *[f"{d:g}" for d in ISOLATED["distance_m"]],
             "--nearby-ha", f"{ISOLATED['nearby_settlement']['min_ha']:g}",

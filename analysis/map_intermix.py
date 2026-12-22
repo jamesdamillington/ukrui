@@ -52,7 +52,7 @@ def default_isolated(layers, neighbourhood):
     ukrui.isolated.isolated_by_rule() gives them.
 
     Read from the pipeline's settlement_isolation layers (distance from each
-    small settlement to the nearest town; NaN off small settlements) rather
+    settlement smaller than the town to the nearest town; NaN elsewhere) rather
     than relabelling built land here, so these maps size settlements exactly
     as the pipeline does, water bridging included (changed 2026-12-22)."""
     rule = neighbourhood["isolated"]
@@ -61,9 +61,14 @@ def default_isolated(layers, neighbourhood):
         band = f"town_{town_ha:g}ha"
         return read_bands(layers / "settlement_isolation.vrt", [band])[0][band]
 
-    # NaN (not a small settlement) compares False, so is never isolated.
+    # The layer measures every settlement smaller than the town (2026-12-22,
+    # for the setting axis), so the isolated size limit is applied here from
+    # the settlement patch area. NaN (not settlement, or at least the town
+    # size) compares False, so is never isolated.
+    area = read_bands(layers / "settlement_patch_area.vrt", ["area_ha"])[0]["area_ha"]
     with np.errstate(invalid="ignore"):
-        isolated = distance_to_town(rule["default_town_min_ha"]) > rule["default_distance_m"]
+        isolated = (area < rule["max_settlement_ha"]) & (
+            distance_to_town(rule["default_town_min_ha"]) > rule["default_distance_m"])
         nearby = rule["nearby_settlement"]
         if nearby["use_by_default"]:
             isolated &= distance_to_town(nearby["min_ha"]) >= nearby["distance_m"]

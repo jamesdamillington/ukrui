@@ -271,7 +271,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--id-field", required=True)
     for name, help_text in [("reach-m", "surface reach values d"),
                             ("large-patch-ha", "classic minimum vegetation patch sizes L above 0"),
-                            ("min-settlement-ha", "classic minimum settlement sizes S"),
+                            ("size-ha", "settlement size thresholds (config.size_levels_ha())"),
                             ("town-ha", "isolated town sizes"), ("town-distance-m", "isolated distances"),
                             ("share-min", "intermix vegetation shares"), ("ratio-min", "intermix edge ratios")]:
         sub.add_argument(f"--{name}", type=float, nargs="+", required=True, help=help_text)
@@ -394,7 +394,7 @@ def main(argv: list[str] | None = None) -> Path:
                                           args.composite, args.reach_m, args.min_settlement_ha, args.output)
     if args.step == "level-table":
         spec = LevelSpec(reach_m=sorted(args.reach_m), large_patch_ha=sorted(args.large_patch_ha),
-                         min_settlement_ha=sorted(args.min_settlement_ha), town_ha=sorted(args.town_ha),
+                         size_ha=sorted(args.size_ha), town_ha=sorted(args.town_ha),
                          town_distance_m=sorted(args.town_distance_m), nearby_ha=args.nearby_ha,
                          nearby_distance_m=args.nearby_distance_m, share_min=sorted(args.share_min),
                          ratio_min=sorted(args.ratio_min), n_island_sets=0)

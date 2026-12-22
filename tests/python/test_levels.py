@@ -149,7 +149,7 @@ def test_level_combination_areas_with_no_cells_or_no_zones_are_empty():
 
 from ukrui.levels import LevelSpec, level_table  # noqa: E402
 
-SPEC = LevelSpec(reach_m=[25, 50], large_patch_ha=[50], min_settlement_ha=[20, 50], town_ha=[100, 200],
+SPEC = LevelSpec(reach_m=[25, 50], large_patch_ha=[50], size_ha=[20, 50], town_ha=[100, 200],
                  town_distance_m=[2000, 5000], nearby_ha=100, nearby_distance_m=2000, share_min=[0.5, 0.6],
                  ratio_min=[2], n_island_sets=1)
 

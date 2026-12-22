@@ -18,7 +18,9 @@ tables are summed afterwards. Nearest settlement cells lie within the
 largest surface reach, so a strip is read with a halo of that many rows.
 
 Codes used in level columns besides counts:
-    TOO_LARGE      town level of a settlement too large to be isolated
+    TOO_LARGE      town level of a settlement of at least the town size (itself
+                   a town, so near; since 2026-12-22 the isolation layer
+                   measures every smaller settlement, for the setting axis)
     NO_SETTLEMENT  vegetation cell with no settlement cell in reach
 """
 
@@ -56,9 +58,10 @@ def count_met(values: np.ndarray, thresholds: list[float], above: bool = False) 
 def town_level(distance: np.ndarray, distance_m: list[float]) -> np.ndarray:
     """Isolation level of settlement cells: how many distance thresholds
     the nearest town lies strictly beyond (isolated means distance >
-    threshold, as ukrui.isolated.isolated_cells). NaN (settlement too large
-    to be isolated, or not settlement) gives TOO_LARGE; callers keep only
-    settlement cells, so it means too large there."""
+    threshold, as ukrui.isolated.isolated_cells). NaN (a settlement of at
+    least the town size, or not settlement) gives TOO_LARGE; callers keep
+    only settlement cells, so it means "itself a town" there. Whether a
+    settlement is small enough to be isolated is the size level's test."""
     level = np.zeros(distance.shape, dtype=np.uint8)
     for d in distance_m:
         level += distance > d
@@ -195,7 +198,9 @@ class LevelSpec:
     reach_m: surface reach values d.
     large_patch_ha: classic minimum vegetation patch sizes L above 0 (L = 0,
         any patch, is column reach_L0).
-    min_settlement_ha: classic minimum settlement sizes S.
+    size_ha: settlement size thresholds (config.size_levels_ha(): classic
+        minimum sizes S, isolated maximum size and setting size cuts; one
+        column, size, serves all three, decided 2026-12-22).
     town_ha: isolated town sizes, each with its own column.
     town_distance_m: isolated distances from a town.
     nearby_ha, nearby_distance_m: the optional nearby-settlement condition
@@ -207,7 +212,7 @@ class LevelSpec:
 
     reach_m: list[float]
     large_patch_ha: list[float]
-    min_settlement_ha: list[float]
+    size_ha: list[float]
     town_ha: list[float]
     town_distance_m: list[float]
     nearby_ha: float
@@ -249,7 +254,7 @@ def settlement_levels(read, row_start: int, row_stop: int, spec: LevelSpec) -> t
     levels = {"reach_L0": count_met(rows("distance_L0"), spec.reach_m)}
     for L in spec.large_patch_ha:
         levels[f"reach_L{L:g}"] = count_met(rows(f"distance_L{L:g}"), spec.reach_m)
-    levels["size"] = count_met(rows("settlement_area"), spec.min_settlement_ha, above=True)
+    levels["size"] = count_met(rows("settlement_area"), spec.size_ha, above=True)
     for t in spec.town_ha:
         distance = rows(f"town_{t:g}ha")
         levels[f"town_{t:g}ha"] = town_level(distance, spec.town_distance_m)
