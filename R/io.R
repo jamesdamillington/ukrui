@@ -25,7 +25,9 @@ read_lcm <- function(path, band_names = c("class", "probability", "purity")) {
 # primary_zone_set, class_grouping), the shared output paths (derived_dir,
 # output_dir), class_groups and composite_groups from the run's named class
 # grouping, and the shared neighbourhood settings as a list in
-# $neighbourhood (NULL if the config has no neighbourhood: section).
+# $neighbourhood (NULL if the config has no neighbourhood: section), and
+# the definition sweep settings in $sweep (NULL if there is no sweep:
+# section).
 # $zone_sets holds the run's zone sets by name, in the run's order, as
 # resolve_zone_sets() gives them (the run's list of names is replaced).
 # Class group and composite names in $neighbourhood are not checked here;
@@ -55,7 +57,7 @@ read_run_config <- function(config_path = "config/config.yml", run = NULL) {
     c(run_settings) |>
     c(config$paths) |>
     c(grouping[c("class_groups", "composite_groups")]) |>
-    c(list(neighbourhood = config$neighbourhood))
+    c(list(neighbourhood = config$neighbourhood, sweep = config$sweep))
 }
 
 # A run's zone sets (2026-12-22): the named entries of the config's

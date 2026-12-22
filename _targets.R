@@ -276,5 +276,43 @@ list(
       with_zone_set(level_grid$zone_set, level_grid$id_name),
     pattern = map(level_grid, level_table_file)
   ),
-  tar_target(rui_setting_default, from_zone_set(rui_setting_sets, primary_zone_set, zone_id_field))
+  tar_target(rui_setting_default, from_zone_set(rui_setting_sets, primary_zone_set, zone_id_field)),
+
+  # ---- Definition sweep (v1, 2026-12-22; R/sweep.R) ------------------------
+  # Every combination of the swept values of the config's sweep parameters
+  # (252 definitions per composite in v1), applied to each zone set and
+  # composite in one branch per level table. Per zone, kind and type the
+  # branch keeps the mean, standard deviation, minimum and maximum area
+  # across definitions and the share of definitions giving the type any
+  # area (sweep_zones), and per definition the totals over all zones
+  # (sweep_totals); the area of every definition in every zone is never
+  # stored. Divide by valid_area_m2 / 10000 from zone_composition_sets for
+  # shares of each zone's land.
+  tar_target(sweep_parameters, unlist(run_config$sweep$parameters)),
+  # The definitions by number, per composite, to look up the parameter
+  # values behind sweep_totals$definition.
+  tar_target(
+    sweep_definition_table,
+    composites |>
+      purrr::map(\(composite) sweep_definitions(run_config$neighbourhood, composite, sweep_parameters)) |>
+      purrr::list_rbind()
+  ),
+  tar_target(
+    sweep_sets,
+    {
+      result <- sweep_zone_set(
+        read_level_table(level_table_file), level_island_sets,
+        dplyr::filter(sweep_definition_table, .data$composite == level_grid$composite),
+        level_sweep_values, level_grid$id_name
+      )
+      list(
+        zones = with_zone_set(result$zones, level_grid$zone_set, level_grid$id_name),
+        totals = dplyr::mutate(result$totals, zone_set = level_grid$zone_set, .before = 1)
+      )
+    },
+    pattern = map(level_grid, level_table_file),
+    iteration = "list"
+  ),
+  tar_target(sweep_zones, purrr::map(sweep_sets, "zones") |> purrr::list_rbind()),
+  tar_target(sweep_totals, purrr::map(sweep_sets, "totals") |> purrr::list_rbind())
 )

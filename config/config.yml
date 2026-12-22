@@ -111,6 +111,18 @@ runs:
     primary_zone_set: lsoa
     class_grouping: provisional_v0
 
+# Definition sweep (R/sweep.R; v1 decided 2026-12-22, wiki Pipeline and
+# roadmap, step 4): many RUI definitions applied to every level table (each
+# zone set and composite), keeping per zone the mean, spread and range of
+# each RUI type's area across definitions, and each definition's totals.
+sweep:
+  # Definition parameters varied, each over all its swept values in the
+  # neighbourhood section (R sweep_parameter_values() lists those that can
+  # be); the others stay at their defaults. v1: reach d (7 values) x classic
+  # minimum settlement size S (3) x island enclosure (3) x intermix share
+  # (4) = 252 definitions per composite.
+  parameters: [reach_m, min_settlement_ha, enclosure_min, share_min]
+
 # Zone sets (2026-12-22; wiki Validation, "Zones and the MAUP"): the zones
 # that RUI definitions are summarised to and compared across. Each run lists
 # the sets it uses (runs: zone_sets). Sources:
