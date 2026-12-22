@@ -25,6 +25,7 @@ Every dataset the project uses, with its licence and canonical source (checked 2
 | Census 2021 TS001 usual residents, LSOA | town size check | OGL v3.0 | Nomis bulk download |
 | Rural Urban Classification 2021, LSOA | isolated rule check | OGL v3.0 | ONS |
 | ONS Built Up Areas 2022 (BGG), GB | roads diagnostic | OGL v3.0 | [ONS Geoportal](https://geoportal.statistics.gov.uk/datasets/ons::built-up-areas-december-2022-boundaries-gb-bgg/about "cite") |
+| Schug et al. global WUI map, Europe tiles | Schug-style benchmark | CC BY 4.0 | [Zenodo](https://doi.org/10.5281/zenodo.7941460 "cite") |
 
 **Planned, not yet downloaded**
 
@@ -73,6 +74,14 @@ The earlier London run (`london_rui_2022`) did not cover this extent: it missed 
 ## OS Open Roads
 
 Road centrelines for GB, used in two ways since 2026-12-15: to stop major roads that LCM maps as built land from counting as settlement, and as one-cell barrier lines to surface spread (see [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5")). October 2026 release, ESRI shapefile format ([OS Data Hub](https://osdatahub.os.uk/downloads/open/OpenRoads "cite"), added 2026-12-15), unzipped to `data/infrastructure/oproad_essh_gb/data/` (3.2 GB). It comes as 52 tiles by 100 km grid square, each with `<sq>_RoadLink.shp` (centrelines) and `<sq>_RoadNode.shp`, plus `<sq>_MotorwayJunction.shp` in 20 squares; only `RoadLink` is used. EPSG:27700. Fields used: `class` (Motorway, A Road, B Road, ...), `formOfWay` (Collapsed Dual Carriageway, which covers most motorway, Dual Carriageway, Single Carriageway, Slip Road, Roundabout), `structure` (Road In Tunnel, to drop) and `trunkRoad`/`primary`. The TQ square (London) has 454,211 links: 775 motorway and 44,495 A road, 133 in tunnels. Road widths are not given, so a road becomes a band of cells of a chosen width either side of the centreline.
+
+## Schug et al. global WUI map
+
+The published 10 m global WUI map of [Schug et al. 2023](https://doi.org/10.1038/s41586-023-06320-0 "cite") ("Map of the global wildland-urban interface", version 1.1, [Zenodo](https://doi.org/10.5281/zenodo.7941460 "cite"), CC BY 4.0, checked 2026-12-22), for the Schug-style benchmark in [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"). Europe is the file `EU.zip` (1.9 GB, downloaded 2026-12-22 to `data/Schug_WUI/`; on the local workstation, not the laptop). It holds 1,374 tiles `EU/X####_Y####/WUI.tif` of 10,000 x 10,000 cells at 10 m, Byte, NoData 255, plus a mosaic `EU/mosaic/WUI.vrt`. The class codes (0-8) are still to be read from the paper or the repository.
+
+The tiles lie on a FORCE datacube grid in the EQUI7 Europe projection (azimuthal equidistant, centre 53N 24E). Neither the Zenodo record nor the authors' GitHub repository says where the tile numbering starts; the zip's `EU/datacube-definition.prj` does: projected origin x = 0, y = 9,900,000 m, tiles 100 km. Tile X####_Y#### runs from x = X x 100 km and down from y = 9,900 km - Y x 100 km, with rows counting down from the top; every tile name in the mosaic agrees with this (checked 2026-12-22).
+
+[The tiles for a run are those overlapping the bounding box of its study area plus the 5 km clip buffer, read from the boundary file's header, not those intersecting the boundary itself.]{decided by="James Millington" email=james.millington@kcl.ac.uk on=2026-12-22 over="intersecting the dissolved, buffered full-resolution England boundary"} At 100 km tiles a box costs only a few extra edge tiles, and merging and buffering the full-resolution boundary is what took the laptop down. For England this gives 59 tiles, X0037-X0044 by Y0070-Y0078 (205 MB), including parts of Wales and southern Scotland; all-sea tiles are not in the zip. `analysis/schug_tiles.py` picks and extracts them from the local zip. The extracted tiles are in `data/Schug_WUI/EU/` on both machines.
 
 ## Census, deprivation and address data
 

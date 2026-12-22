@@ -8,6 +8,7 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-22, decided: [Data](Data.md "id=01M8RE8DSK1BDPQ67SSWPNRMJZ"), Schug WUI tiles for a run chosen from the buffered study-area bounding box, not by intersecting the full-resolution boundary
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), settlement patches bridged across water (not land) gaps up to 100 m wherever settlement size is used; swept 0, 100, 150 m
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), setting size from LCM only, not BUA 2022 polygons, for comparison over time
 - 2026-12-21, decided: [RUI definition](RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5"), setting in rule set (c) crosses settlement size (hamlet, village, town, city) with remoteness from a town, binned with swept cut points (not a single urban / village / isolated axis)
