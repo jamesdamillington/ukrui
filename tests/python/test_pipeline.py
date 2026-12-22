@@ -610,9 +610,9 @@ def write_level_inputs(tmp_path):
 
 
 def test_level_steps_write_codes_lookup_and_table_and_share_columns_between_identical_island_sets(tmp_path):
-    from ukrui.levels import LevelSpec, level_table
+    from ukrui.levels import LevelSpec
     from ukrui.pipeline import level_codes_step, zone_level_table_step
-    from test_levels import SPEC
+    from test_levels import SPEC, two_step_table
 
     paths, sets, sides, zones = write_level_inputs(tmp_path)
     spec = LevelSpec(**{**SPEC.__dict__, "n_island_sets": 0})
@@ -636,14 +636,16 @@ def test_level_steps_write_codes_lookup_and_table_and_share_columns_between_iden
         coded = src.read(1)
     lookup = pd.read_parquet(out / "veg__lookup.parquet")
     assert set(np.unique(coded[coded > 0])) == set(lookup["code"])  # every code in the raster is looked up
-    # The same table as the one-step level_table() on the same inputs.
+    # The same table as the in-memory functions on the same inputs: the steps
+    # only add file reading and writing.
     arrays = {key: read_bands(path)[0][key] for key, path in paths.items()}
     arrays["island_1"] = read_bands(sets[(0.7, 0, 2000)])[0]["island_1"]
     arrays["island_2"] = arrays["island_1"]  # set 2 reads the same synthetic layer
-    grid = read_grid(codes)
-    expected = level_table(lambda key, a, b: arrays[key][a:b], grid, gpd.read_file(zones, layer="zones"),
-                           "LSOA21CD", replace(spec, n_island_sets=2), 256, enclosing_ha=5)
+    expected, expected_codes, _ = two_step_table(arrays, read_grid(codes), gpd.read_file(zones, layer="zones"),
+                                                 replace(spec, n_island_sets=2), 256, id_field="LSOA21CD",
+                                                 enclosing_ha=5)
     pd.testing.assert_frame_equal(table.drop(columns="composite"), expected)
+    assert np.array_equal(coded, expected_codes)  # the same code in every cell
 
 
 def test_level_codes_step_refuses_strips_that_do_not_fill_whole_tile_rows(tmp_path):

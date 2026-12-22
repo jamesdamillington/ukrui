@@ -13,8 +13,7 @@ from shapely.geometry import box
 
 from ukrui.io import Grid
 from ukrui.levels import (
-    NO_SETTLEMENT, TOO_LARGE, count_met, halo_rows, level_combination_areas, nearest_levels, strip_grid, strips,
-    sum_strips, town_level,
+    NO_SETTLEMENT, TOO_LARGE, count_met, halo_rows, nearest_levels, strips, town_level,
 )
 
 CELL = 25.0
@@ -63,13 +62,6 @@ def test_halo_rows_round_the_reach_up_to_whole_cells():
     assert halo_rows(510, 25) == 21  # 20.4 rows, rounded up
 
 
-def test_strip_grid_starts_at_its_first_row():
-    g = grid(4, 10)
-    part = strip_grid(g, row_start=3, rows=2)
-    assert (part.height, part.width) == (2, 4)
-    assert part.transform.f == g.transform.f - 3 * CELL  # top edge 3 rows (75 m) further south
-
-
 def test_nearest_levels_copy_the_nearest_settlement_cells_levels():
     width = 3
     # Rows 2-4 of a raster were read; settlement levels over those rows.
@@ -93,63 +85,8 @@ def test_nearest_levels_refuse_a_nearest_cell_outside_the_rows_read():
         nearest_levels({"size": size}, np.array([[0]]), np.array([[True]]), read_start=1, width=3)
 
 
-def test_level_combination_areas_give_each_zones_area_by_combination():
-    g = grid(4, 2)
-    a = np.array([[1, 1, 2, 2], [1, 1, 2, 0]], dtype=np.uint8)
-    b = np.array([[0, 0, 0, 1], [0, 0, 0, 0]], dtype=np.uint8)
-    include = np.array([[True, True, True, True], [True, True, True, False]])
-    # Left zone covers columns 0-1, right zone columns 2-3.
-    z = zones([box(0, 0, 2 * CELL, 2 * CELL), box(2 * CELL, 0, 4 * CELL, 2 * CELL)])
-    table = level_combination_areas({"a": a, "b": b}, include, g, z, "zone")
-    got = {(r.zone, r.a, r.b): round(r.area_ha, 6) for r in table.itertuples()}
-    cell = CELL * CELL / 10_000
-    # Left zone: four cells with a = 1, b = 0. Right zone: cells (0, 2) and
-    # (1, 2) with (2, 0), cell (0, 3) with (2, 1); cell (1, 3) is left out.
-    assert got == {("z0", 1, 0): 4 * cell, ("z1", 2, 0): 2 * cell, ("z1", 2, 1): cell}
-
-
-def test_level_combination_areas_weight_cells_by_zone_coverage():
-    g = grid(2, 1)
-    a = np.array([[1, 2]], dtype=np.uint8)
-    # The zone covers half of each cell.
-    z = zones([box(0, 0, 2 * CELL, CELL / 2)])
-    table = level_combination_areas({"a": a}, np.ones((1, 2), bool), g, z, "zone")
-    cell = CELL * CELL / 10_000
-    assert sorted(table["area_ha"].round(6)) == [round(cell / 2, 6)] * 2  # half a cell for a = 1 and a = 2
-
-
-def test_strips_summed_equal_the_whole_raster():
-    rng = np.random.default_rng(1)
-    g = grid(6, 9)
-    a = rng.integers(0, 3, (9, 6)).astype(np.uint8)
-    b = rng.integers(0, 2, (9, 6)).astype(np.uint8)
-    include = rng.random((9, 6)) > 0.2
-    # Zones cut across strip boundaries.
-    z = zones([box(0, 0, 3 * CELL, 9 * CELL), box(3 * CELL, 0, 6 * CELL, 4.5 * CELL),
-               box(3 * CELL, 4.5 * CELL, 6 * CELL, 9 * CELL)])
-    whole = level_combination_areas({"a": a, "b": b}, include, g, z, "zone")
-    parts = [level_combination_areas({"a": a[s.core_start:s.core_stop], "b": b[s.core_start:s.core_stop]},
-                                     include[s.core_start:s.core_stop],
-                                     strip_grid(g, s.core_start, s.core_stop - s.core_start), z, "zone")
-             for s in strips(9, 2, 0)]
-    keys = ["zone", "a", "b"]
-    expected = sum_strips([whole], "zone").sort_values(keys).reset_index(drop=True)
-    pd.testing.assert_frame_equal(sum_strips(parts, "zone").sort_values(keys).reset_index(drop=True), expected,
-                                  check_dtype=False)
-
-
-def test_level_combination_areas_with_no_cells_or_no_zones_are_empty():
-    g = grid(2, 2)
-    a = np.ones((2, 2), dtype=np.uint8)
-    z = zones([box(0, 0, 2 * CELL, 2 * CELL)])
-    assert level_combination_areas({"a": a}, np.zeros((2, 2), bool), g, z, "zone").empty
-    far = zones([box(10_000, 10_000, 10_100, 10_100)])
-    assert level_combination_areas({"a": a}, np.ones((2, 2), bool), g, far, "zone").empty
-    with pytest.raises(ValueError):
-        sum_strips([], "zone")
-
-
-from ukrui.levels import LevelSpec, level_table  # noqa: E402
+from ukrui.levels import LevelSpec, level_codes, zone_level_table  # noqa: E402
+from ukrui.zonal import _numpy_source  # noqa: E402
 
 SPEC = LevelSpec(reach_m=[25, 50], large_patch_ha=[50], size_ha=[20, 50], town_ha=[100, 200],
                  town_distance_m=[2000, 5000], nearby_ha=100, nearby_distance_m=2000, share_min=[0.5, 0.6],
@@ -193,18 +130,30 @@ def one_zone(g):
     return zones([box(0, 0, g.width * CELL, g.height * CELL)])
 
 
+def two_step_table(arrays, g, z, spec, strip_rows, id_field="zone", **kwargs):
+    """level_codes() into an in-memory raster, then zone_level_table()."""
+    codes = np.zeros((g.height, g.width), dtype=np.uint32)
+
+    def write(row_start, strip_codes):
+        codes[row_start:row_start + strip_codes.shape[0]] = strip_codes
+
+    lookup = level_codes(reader(arrays), g, spec, strip_rows, write, **kwargs)
+    return zone_level_table(_numpy_source(codes, g, "levels", nodata=0), g, z, id_field, lookup), codes, lookup
+
+
 def test_level_table_in_strips_equals_one_strip():
     arrays, g = synthetic_inputs()
-    whole = level_table(reader(arrays), g, one_zone(g), "zone", SPEC, strip_rows=g.height)
-    parts = level_table(reader(arrays), g, one_zone(g), "zone", SPEC, strip_rows=3)
-    keys = [c for c in whole.columns if c != "area_ha"]
-    pd.testing.assert_frame_equal(parts.sort_values(keys).reset_index(drop=True),
-                                  whole.sort_values(keys).reset_index(drop=True))
+    # Three zones cut across the 3-row strips (12 rows: strips 0-2, 3-5, ...).
+    z = zones([box(0, 0, 3 * CELL, 12 * CELL), box(3 * CELL, 0, 6 * CELL, 5.5 * CELL),
+               box(3 * CELL, 5.5 * CELL, 6 * CELL, 12 * CELL)])
+    whole, _, _ = two_step_table(arrays, g, z, SPEC, strip_rows=g.height)
+    parts, _, _ = two_step_table(arrays, g, z, SPEC, strip_rows=3)
+    pd.testing.assert_frame_equal(parts, whole)  # same rows, order, dtypes and areas
 
 
 def test_level_table_vegetation_cells_carry_their_nearest_settlement_cells_levels():
     arrays, g = synthetic_inputs(height=1)
-    table = level_table(reader(arrays), g, one_zone(g), "zone", SPEC, strip_rows=1)
+    table = two_step_table(arrays, g, one_zone(g), SPEC, 1)[0]
     settlement = table[table.kind == "settlement"]
     vegetation = table[table.kind == "vegetation"]
     # Column 1 (25 m from vegetation) and column 0 (50 m) are both in reach.
@@ -226,7 +175,7 @@ def test_level_table_vegetation_cells_carry_their_nearest_settlement_cells_level
 def test_level_table_leaves_out_settlement_beyond_reach_of_vegetation():
     arrays, g = synthetic_inputs(height=2)
     arrays["distance_L0"] = np.where(arrays["settlement"] == 1, np.inf, 0.0)
-    table = level_table(reader(arrays), g, one_zone(g), "zone", SPEC, strip_rows=2)
+    table = two_step_table(arrays, g, one_zone(g), SPEC, 2)[0]
     assert (table.kind == "vegetation").all()
 
 
@@ -234,7 +183,7 @@ def test_level_spec_needs_the_nearby_size_among_the_town_sizes():
     arrays, g = synthetic_inputs(height=1)
     spec = LevelSpec(**{**SPEC.__dict__, "nearby_ha": 300})
     with pytest.raises(ValueError, match="nearby_ha"):
-        level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=1)
+        two_step_table(arrays, g, one_zone(g), spec, 1)[0]
 
 
 # ---- enclosing settlement setting of unreached island cells ---------------------
@@ -304,8 +253,8 @@ def test_enclosing_settings_look_only_at_islands_with_unreached_cells():
 def test_level_table_gives_unreached_island_cells_their_enclosing_setting_only():
     arrays, g = ring_town()
     spec = replace(SPEC, n_island_sets=1)
-    without = level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=9)
-    with_fix = level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=2, enclosing_ha=5)
+    without = two_step_table(arrays, g, one_zone(g), spec, 9)[0]
+    with_fix = two_step_table(arrays, g, one_zone(g), spec, 2, enclosing_ha=5)[0]
 
     def centre(table):
         # The 3 x 3 centre: vegetation rows with veg_reach 0.
@@ -374,8 +323,7 @@ def test_road_groups_label_patches_joined_across_roads():
 
 # ---- two steps: code raster once, then any zones (2026-12-22) -------------------
 
-from ukrui.levels import CodeBook, is_vegetation_column, level_codes, zone_level_table  # noqa: E402
-from ukrui.zonal import _numpy_source  # noqa: E402
+from ukrui.levels import CodeBook, is_vegetation_column  # noqa: E402
 
 
 def test_code_book_gives_a_combination_the_same_code_in_every_strip():
@@ -412,34 +360,25 @@ def test_is_vegetation_column_picks_out_the_vegetation_only_columns():
     assert all(is_vegetation_column(c) for c in spec.vegetation_columns())  # veg_reach, in_island_1, in_island_2
 
 
-def two_step_table(arrays, g, z, spec, strip_rows, **kwargs):
-    """level_codes() into an in-memory raster, then zone_level_table()."""
-    codes = np.zeros((g.height, g.width), dtype=np.uint32)
-
-    def write(row_start, strip_codes):
-        codes[row_start:row_start + strip_codes.shape[0]] = strip_codes
-
-    lookup = level_codes(reader(arrays), g, spec, strip_rows, write, **kwargs)
-    return zone_level_table(_numpy_source(codes, g, "levels", nodata=0), g, z, "zone", lookup), codes, lookup
-
-
-def test_two_steps_give_the_same_table_as_level_table():
-    arrays, g = synthetic_inputs()
-    # Three zones cut across the 3-row strips (12 rows: strips 0-2, 3-5, ...).
-    z = zones([box(0, 0, 3 * CELL, 12 * CELL), box(3 * CELL, 0, 6 * CELL, 5.5 * CELL),
-               box(3 * CELL, 5.5 * CELL, 6 * CELL, 12 * CELL)])
-    expected = level_table(reader(arrays), g, z, "zone", SPEC, strip_rows=3)
-    got, _, _ = two_step_table(arrays, g, z, SPEC, strip_rows=3)
-    pd.testing.assert_frame_equal(got, expected)  # same rows, order, dtypes and areas
-
-
-def test_two_steps_match_level_table_for_enclosed_islands_and_any_strip_size():
+def test_enclosing_settings_do_not_depend_on_strip_size():
     arrays, g = ring_town()
     spec = replace(SPEC, n_island_sets=1)
-    expected = level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=2, enclosing_ha=5)
-    for strip_rows in (2, 9):  # strips, and the whole raster as one strip
+    expected, _, _ = two_step_table(arrays, g, one_zone(g), spec, 9, enclosing_ha=5)  # one strip
+    for strip_rows in (1, 2, 4):
         got, _, _ = two_step_table(arrays, g, one_zone(g), spec, strip_rows, enclosing_ha=5)
         pd.testing.assert_frame_equal(got, expected)
+
+
+def test_zone_level_table_weights_cells_by_zone_coverage():
+    g = grid(2, 1)
+    codes = np.array([[1, 2]], dtype=np.uint32)
+    lookup = pd.DataFrame({"code": [1, 2], "kind": ["settlement"] * 2, "a": pd.array([1, 2], dtype="UInt8")})
+    # The zone covers the lower half of each cell.
+    z = zones([box(0, 0, 2 * CELL, CELL / 2)])
+    table = zone_level_table(_numpy_source(codes, g, "levels", nodata=0), g, z, "zone", lookup)
+    cell = CELL * CELL / 10_000
+    assert table["a"].tolist() == [1, 2]
+    assert table["area_ha"].round(6).tolist() == [round(cell / 2, 6)] * 2  # half a cell for a = 1 and a = 2
 
 
 def test_code_raster_codes_only_cells_the_table_counts():
