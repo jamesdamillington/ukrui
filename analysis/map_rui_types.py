@@ -1,8 +1,10 @@
 """First map of all four RUI sub-types, on settlement and vegetation cells.
 
 Exploratory (2026-12-18): one provisional value per parameter, to see the
-four types together before the fire sweep. Run after snakemake and
-analysis/map_edge_ratio.py, from the project root:
+four types together before the fire sweep. Settlement sizes, isolation
+and edge ratio come from the pipeline's layers (since 2026-12-22, so water
+bridging applies as in the level table). Run after snakemake, from the
+project root:
 
     python analysis/map_rui_types.py [--run london_se_rui_2022]
 
@@ -51,7 +53,6 @@ from ukrui.intermix import label_vegetation
 from ukrui.islands import island_patch_ids
 from ukrui.io import copy_style, read_bands, write_bands
 from ukrui.outputs import git_commit, provenance_tags
-from ukrui.patches import patch_area, patch_ids
 
 REACH_M = 100
 CLASSIC_PATCH_HA = 50  # smallest of large_patch_ha; any patch is code 5
@@ -79,12 +80,11 @@ def main():
     cell, cell_ha = grid.transform.a, grid.transform.a**2 / 10_000
     barrier = read_bands(layers / "masks_base.vrt", ["barrier"])[0]["barrier"]
     isolated = default_isolated(layers, nb)
-    # Area of each settlement cell's settlement, from built patches before
-    # barrier road lines are cut out (as for the isolated rule).
-    built, _ = read_bands(layers / "roads.vrt", ["built"])
-    built_ids, n_built = patch_ids(built["built"], nb["patch_directions"])
-    settlement_area = patch_area(built_ids, n_built, cell_ha)
-    del built, built_ids
+    # Area of each settlement cell's settlement, from the pipeline's
+    # settlement_patch_area layer (built patches before barrier road lines
+    # are cut out, joined across narrow water; read from the pipeline since
+    # 2026-12-22 so sizes match the level table's).
+    settlement_area = read_bands(layers / "settlement_patch_area.vrt", ["area_ha"])[0]["area_ha"]
     sides = pd.read_csv(layers / "vegetation_patch_sides.csv")
     # Sides looking across a major road onto another patch (groups across
     # roads, ukrui.islands, 2026-12-18); older runs have no such table.
@@ -104,8 +104,9 @@ def main():
         large_distance = layer("surface_distance_large_patch",
                                f"{composite}__{large_patch_layer_name(CLASSIC_PATCH_HA)}")
         share = layer("focal_share", f"{composite}__{radius}")
-        ratio_path = exploration / f"edge_ratio__{SETTLEMENT}__{composite}__{radius}.tif"
-        ratio = next(iter(read_bands(ratio_path)[0].values()))
+        # The pipeline's edge ratio layer (settlement of the smallest size,
+        # as the exploration file used before 2026-12-22, but water-bridged).
+        ratio = layer("edge_ratio", f"{composite}__{radius}")
 
         # Island vegetation, and surface distance from it.
         ids = layer("patch_ids_vegetation", composite)

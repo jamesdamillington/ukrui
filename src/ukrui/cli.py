@@ -38,6 +38,11 @@ def _group(text: str) -> tuple[str, list[int]]:
         raise argparse.ArgumentTypeError(f"expected NAME=CODE,CODE,..., got {text!r}") from None
 
 
+def _water(args) -> dict:
+    """Water bridging options of the settlement commands, as step arguments."""
+    return {"water_path": args.water, "water_bridge_m": args.water_bridge_m}
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m ukrui.cli", description="Run one pipeline step.")
     steps = parser.add_subparsers(dest="step", required=True)
@@ -167,12 +172,17 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--road-lines", type=Path, help="barrier road lines, taken out after the size filter")
     sub.add_argument("--min-settlement-ha", type=float, required=True)
     sub.add_argument("--layer", required=True)
+    sub.add_argument("--directions", type=int, default=8, choices=[4, 8])
+    sub.add_argument("--water", type=Path, help="water mask: join settlements across narrow water")
+    sub.add_argument("--water-bridge-m", type=float, default=0, help="widest water gap bridged (0 = none)")
 
     sub = step("settlement-area", "area of the settlement patch each built cell belongs to")
     sub.add_argument("--built", type=Path, required=True)
     sub.add_argument("--road-lines", type=Path, help="barrier road lines, set to NaN after patches are formed")
     sub.add_argument("--layer", required=True)
     sub.add_argument("--directions", type=int, default=8, choices=[4, 8])
+    sub.add_argument("--water", type=Path, help="water mask: join settlements across narrow water")
+    sub.add_argument("--water-bridge-m", type=float, default=0, help="widest water gap bridged (0 = none)")
 
     sub = step("isolation", "distance from each small settlement to the nearest town, on its cells")
     sub.add_argument("--built", type=Path, required=True)
@@ -182,6 +192,8 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--town-ha", type=float, required=True, help="smallest town")
     sub.add_argument("--layer", required=True)
     sub.add_argument("--directions", type=int, default=8, choices=[4, 8])
+    sub.add_argument("--water", type=Path, help="water mask: join settlements across narrow water")
+    sub.add_argument("--water-bridge-m", type=float, default=0, help="widest water gap bridged (0 = none)")
 
     sub = step("edge-ratio", "edge ratio of settlement and one vegetation composite at one window radius")
     sub.add_argument("--settlement", type=Path, required=True)
@@ -339,14 +351,16 @@ def main(argv: list[str] | None = None) -> Path:
                                    args.ribbon_share, args.output, args.road_output, tags)[0]
     if args.step == "settlement":
         return pipeline.settlement_step(args.built, args.min_settlement_ha, args.layer, args.output, tags,
-                                        road_lines_path=args.road_lines)
+                                        road_lines_path=args.road_lines, directions=args.directions,
+                                        **_water(args))
     if args.step == "settlement-area":
         return pipeline.settlement_area_step(args.built, args.layer, args.output, tags,
-                                             road_lines_path=args.road_lines, directions=args.directions)
+                                             road_lines_path=args.road_lines, directions=args.directions,
+                                             **_water(args))
     if args.step == "isolation":
         return pipeline.isolation_step(args.built, args.min_ha, args.small_ha, args.town_ha, args.layer,
                                        args.output, tags, road_lines_path=args.road_lines,
-                                       directions=args.directions)
+                                       directions=args.directions, **_water(args))
     if args.step == "edge-ratio":
         return pipeline.edge_ratio_step(args.settlement, args.vegetation, args.radius_m, args.layer, args.output,
                                         tags)

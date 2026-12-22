@@ -7,9 +7,11 @@ paths:
   - src/ukrui/masks.py
   - src/ukrui/distances.py
   - src/ukrui/patches.py
+  - src/ukrui/settlements.py
+  - src/ukrui/islands.py
 owner: james.millington@kcl.ac.uk
 ---
-How the cell values move through the masks and distance layers (`src/ukrui/masks.py`, `src/ukrui/distances.py`), and how the patch layers (`src/ukrui/patches.py`) differ (last section). The design and its reasons are on [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5") ("Neighbourhood stage"). The codes are those the R pipeline used, kept when the raster stage moved to Python on 2026-12-14, so files read the same in QGIS and R (as NA, Inf and numbers) whichever produced them. Terms are defined in the [Glossary](../Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR").
+How the cell values move through the masks and distance layers (`src/ukrui/masks.py`, `src/ukrui/distances.py`), and how the patch layers (`src/ukrui/patches.py`; settlement masks in `settlements.py` and enclosure in `islands.py` since 2026-12-22) differ (last section). The design and its reasons are on [RUI definition](../RUI%20definition.md "id=01M8RE8Z4H1BMXF4YRFGBN5CR5") ("Neighbourhood stage"). The codes are those the R pipeline used, kept when the raster stage moved to Python on 2026-12-14, so files read the same in QGIS and R (as NA, Inf and numbers) whichever produced them. Terms are defined in the [Glossary](../Overview/Glossary.md "id=01MABVS8VKAV81ZRJAXC51DGZR").
 
 ## What each value means
 

@@ -102,6 +102,9 @@ def neighbourhood_class_sets(
             barrier     class codes of all barrier groups combined
             vegetation  composite name -> codes, one per vegetation composite
             ember       ember set name -> codes
+            water       class codes of the water_bridge_groups (optional
+                        key; [] if absent): water that settlements are
+                        joined across (config water_bridge_m)
             focal_extra name -> codes for each class group or composite in
                         focal_extra_masks (optional key; e.g. urban), the
                         masks whose focal share is built besides the
@@ -131,6 +134,10 @@ def neighbourhood_class_sets(
         "vegetation": vegetation,
         "ember": expand_composite_groups(neighbourhood["ember_sets"], class_groups),
         "focal_extra": {name: composite_groups.get(name, class_groups.get(name)) for name in focal_names},
+        # Water that settlements may be joined across (optional key; empty
+        # list when absent, so no water mask and no bridging).
+        "water": expand_composite_groups(
+            {"water": neighbourhood.get("water_bridge_groups", [])}, class_groups)["water"],
         "labels": {
             name: codes for name, codes in class_groups.items() if set(codes) <= vegetation_codes
         },

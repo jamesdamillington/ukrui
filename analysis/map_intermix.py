@@ -37,9 +37,7 @@ from map_edge_ratio import SIZE_LABELS, settlement_size_class
 from ukrui.config import load_run_config
 from ukrui.intermix import intermix_levels, label_vegetation
 from ukrui.io import check_same_grid, copy_style, read_bands, write_bands
-from ukrui.isolated import isolated_by_rule
 from ukrui.outputs import git_commit, provenance_tags
-from ukrui.patches import patch_ids
 
 COMPOSITES = ["veg_no_arable", "veg_all"]
 SETTLEMENT = "settlement_0.4ha"
@@ -49,14 +47,27 @@ ISOLATED_LEVEL = 6  # code in the intermix maps
 
 
 def default_isolated(layers, neighbourhood):
-    """Isolated settlement cells under the default rule. Settlements are built
-    patches before barrier road lines are cut out, so a road does not split a
-    place in two."""
-    bands, grid = read_bands(layers / "roads.vrt", ["built"])
-    ids, _ = patch_ids(bands["built"], neighbourhood["patch_directions"])
-    return isolated_by_rule(
-        ids, grid.transform.a, min(neighbourhood["min_settlement_ha"]), neighbourhood["isolated"]
-    )
+    """Isolated settlement cells under the default rule (config isolated:
+    default_town_min_ha, default_distance_m, nearby_settlement), as
+    ukrui.isolated.isolated_by_rule() gives them.
+
+    Read from the pipeline's settlement_isolation layers (distance from each
+    small settlement to the nearest town; NaN off small settlements) rather
+    than relabelling built land here, so these maps size settlements exactly
+    as the pipeline does, water bridging included (changed 2026-12-22)."""
+    rule = neighbourhood["isolated"]
+
+    def distance_to_town(town_ha):
+        band = f"town_{town_ha:g}ha"
+        return read_bands(layers / "settlement_isolation.vrt", [band])[0][band]
+
+    # NaN (not a small settlement) compares False, so is never isolated.
+    with np.errstate(invalid="ignore"):
+        isolated = distance_to_town(rule["default_town_min_ha"]) > rule["default_distance_m"]
+        nearby = rule["nearby_settlement"]
+        if nearby["use_by_default"]:
+            isolated &= distance_to_town(nearby["min_ha"]) >= nearby["distance_m"]
+    return isolated
 
 
 def pair_map(level, isolated, settlement, vegetation, barrier, default_level, cell_size, reach_m, options):

@@ -137,9 +137,17 @@ if (ROADS["relabel_built"] or ROADS["barrier"]) and not ROAD_TILES:
     raise FileNotFoundError(f"No {ROADS['tile_pattern']} files in {ROADS['tiles_dir']} (config roads.tiles_dir).")
 ROAD_BANDS = (["built", "road"] if ROADS["relabel_built"] else []) + (["barrier_line"] if ROADS["barrier"] else [])
 
+# Water bridging (config water_bridge_m, decided 2026-12-21): settlements
+# are joined across water gaps up to WATER_BRIDGE_M wide, using a water mask
+# of the water_bridge_groups. Off (no mask) when 0 or no groups.
+WATER_BRIDGE_M = NB.get("water_bridge_m", 0)
+WATER_BRIDGE = WATER_BRIDGE_M > 0 and bool(SETS["water"])
+
 # Layers of each mask file, in R's band order: name -> class codes.
 MASK_SETS = {
     "masks_base": {"built": SETS["built"], "barrier": SETS["barrier"]},
+    # Water that settlements are joined across (not used by R).
+    "masks_water": {"water": SETS["water"]} if WATER_BRIDGE else {},
     "masks_vegetation": SETS["vegetation"],
     "masks_ember": SETS["ember"],
     # Masks used only for focal share (config focal_extra_masks, e.g. urban).
@@ -555,38 +563,57 @@ rule road_lines:
         "--tile-pattern {params.tile_pattern:q} --selection {params.selection:q} --output {output:q} {TAG_ARGS}"
 
 
+def water_args(wc, input):
+    """Water bridging options for the settlement rules: the water mask and
+    gap, or nothing (no bridging). The gap is in the command, so changing
+    water_bridge_m reruns every rule that sizes settlements."""
+    if not input.water:
+        return ""
+    return f"--water '{input.water[0]}' --water-bridge-m {WATER_BRIDGE_M:g}"
+
+
+WATER_INPUT = [layer("masks_water", "water")] if WATER_BRIDGE else []
+
+
 rule settlement:
     input:
         built=layer("roads", "built") if ROADS["relabel_built"] else layer("masks_base", "built"),
         road_lines=[layer("roads", "barrier_line")] if ROADS["barrier"] else [],
+        water=WATER_INPUT,
     output:
         layer("settlement_masks", "settlement_{min_ha}ha"),
     params:
         road_lines=lambda wc, input: f"--road-lines '{input.road_lines[0]}'" if input.road_lines else "",
+        water=water_args,
+        directions=NB["patch_directions"],
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("settlement", "{min_ha}ha")
     shell:
         "{STEP} settlement --built {input.built:q} --min-settlement-ha {wildcards.min_ha} "
-        "{params.road_lines} --layer settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
+        "{params.road_lines} {params.water} --directions {params.directions} "
+        "--layer settlement_{wildcards.min_ha}ha --output {output:q} {TAG_ARGS}"
 
 
 rule settlement_area:
     input:
         built=layer("roads", "built") if ROADS["relabel_built"] else layer("masks_base", "built"),
         road_lines=[layer("roads", "barrier_line")] if ROADS["barrier"] else [],
+        water=WATER_INPUT,
     output:
         layer("settlement_patch_area", "area_ha"),
     params:
         road_lines=lambda wc, input: f"--road-lines '{input.road_lines[0]}'" if input.road_lines else "",
+        water=water_args,
         directions=NB["patch_directions"],
     resources:
         mem_mb=LAYER_MB,
     benchmark:
         benchmark("settlement_area", "area_ha")
     shell:
-        "{STEP} settlement-area --built {input.built:q} {params.road_lines} --directions {params.directions} "
+        "{STEP} settlement-area --built {input.built:q} {params.road_lines} {params.water} "
+        "--directions {params.directions} "
         "--layer area_ha --output {output:q} {TAG_ARGS}"
 
 
@@ -594,10 +621,12 @@ rule isolation:
     input:
         built=layer("roads", "built") if ROADS["relabel_built"] else layer("masks_base", "built"),
         road_lines=[layer("roads", "barrier_line")] if ROADS["barrier"] else [],
+        water=WATER_INPUT,
     output:
         layer("settlement_isolation", "town_{town_ha}ha"),
     params:
         road_lines=lambda wc, input: f"--road-lines '{input.road_lines[0]}'" if input.road_lines else "",
+        water=water_args,
         min_ha=min(MIN_SETTLEMENT_HA),
         small_ha=ISOLATED["max_settlement_ha"],
         directions=NB["patch_directions"],
@@ -606,7 +635,7 @@ rule isolation:
     benchmark:
         benchmark("isolation", "town_{town_ha}ha")
     shell:
-        "{STEP} isolation --built {input.built:q} {params.road_lines} --min-ha {params.min_ha} "
+        "{STEP} isolation --built {input.built:q} {params.road_lines} {params.water} --min-ha {params.min_ha} "
         "--small-ha {params.small_ha} --town-ha {wildcards.town_ha} --directions {params.directions} "
         "--layer town_{wildcards.town_ha}ha --output {output:q} {TAG_ARGS}"
 

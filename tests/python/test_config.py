@@ -127,6 +127,13 @@ def test_neighbourhood_class_sets_resolves_config_names_to_class_codes():
     # Groups inside any vegetation composite; built and barrier groups are not.
     assert sets["labels"] == {"wood": [1], "heath": [9]}
     assert sets["focal_extra"] == {}  # optional key, absent here
+    assert sets["water"] == []        # optional key, absent here: no water bridging
+
+
+def test_neighbourhood_class_sets_resolves_water_bridge_groups():
+    sets = neighbourhood_class_sets({**NEIGHBOURHOOD, "water_bridge_groups": ["fresh", "salt"]}, CLASS_GROUPS,
+                                    COMPOSITES)
+    assert sets["water"] == [13, 14]  # salt 13 and fresh 14, sorted
 
 
 def test_neighbourhood_class_sets_resolves_focal_extra_masks_from_groups_or_composites():

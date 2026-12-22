@@ -7,7 +7,7 @@ import rasterio
 from ukrui.cli import main
 from ukrui.io import read_bands
 
-from test_pipeline import write_lcm
+from test_pipeline import river_town, write_lcm
 
 TAGS = ["--run", "test_run", "--commit", "abc123"]
 
@@ -319,3 +319,20 @@ def test_level_table_command_reaches_its_step(tmp_path):
     table = pd.read_parquet(output)
     assert table["area_ha"].sum() > 0
     assert (tmp_path / "sets.csv").exists()
+
+
+def test_settlement_commands_pass_water_bridging_to_the_steps(tmp_path):
+    # river_town: two 0.5 ha blocks either side of a 50 m river, and a hamlet.
+    built, water = (str(p) for p in river_town(tmp_path))
+    bridge = ["--water", water, "--water-bridge-m", "100"]
+
+    mask = main(["settlement", "--built", built, "--min-settlement-ha", "1", "--layer", "s", *bridge,
+                 "--output", str(tmp_path / "s.tif"), *TAGS])
+    area = main(["settlement-area", "--built", built, "--layer", "a", *bridge,
+                 "--output", str(tmp_path / "a.tif"), *TAGS])
+    town = main(["isolation", "--built", built, "--min-ha", "0.0625", "--small-ha", "0.1", "--town-ha", "1",
+                 "--layer", "t", *bridge, "--output", str(tmp_path / "t.tif"), *TAGS])
+
+    assert (read_bands(mask)[0]["s"] == 1).sum() == 16          # both blocks, joined: 1 ha
+    assert read_bands(area)[0]["a"][2, 2] == pytest.approx(1.0)  # joined area, not 0.5 ha
+    assert np.isfinite(read_bands(town)[0]["t"][7, 0])          # the joined town exists
