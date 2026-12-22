@@ -964,6 +964,9 @@ def level_inputs(wildcards):
         "ratio": layer("edge_ratio", f"{c}__{radius}"),
         "settlement_distance": layer("surface_distance_settlement", settlement),
         "nearest": layer("nearest_settlement", settlement),
+        # Vegetation patch ids: island cells beyond reach of settlement take
+        # their enclosing settlement's setting (2026-12-22).
+        "patch_ids": layer("patch_ids_vegetation", c),
     }
     if settlement != EDGE_TABLE_SETTLEMENT:
         raise ValueError("The level table assumes nearest_settlement is built for the smallest settlement size.")

@@ -40,6 +40,28 @@ def _passes(enclosing, open_sides, barrier, area_ha, enclosure_min, floor_min, m
     return (enclosure >= enclosure_min) & (floor >= floor_min) & (area_ha <= max_ha)
 
 
+def _group_labels(pairs: pd.DataFrame, max_id: int) -> np.ndarray:
+    """Group label of every patch id from 0 to the largest id in pairs or
+    max_id: connected components of the road pair graph (a patch in no pair
+    is a group of its own)."""
+    n = int(max(max_id, pairs.patch_id.max(), pairs.across_patch_id.max())) + 1
+    graph = coo_matrix((np.ones(len(pairs)), (pairs.patch_id, pairs.across_patch_id)), shape=(n, n))
+    return connected_components(graph, directed=False)[1]
+
+
+def road_groups(road_pairs: pd.DataFrame | None, composite: str, settlement_ha: float) -> pd.Series:
+    """Group label of each patch that faces another across a major road
+    (the groups of island_patch_ids()), indexed by patch id. Patches in no
+    pair are left out: each is a group of its own."""
+    if road_pairs is None:
+        return pd.Series(dtype=np.int64)
+    pairs = road_pairs[(road_pairs.composite == composite) & (road_pairs.min_settlement_ha == settlement_ha)]
+    if pairs.empty:
+        return pd.Series(dtype=np.int64)
+    ids = np.unique(np.concatenate([pairs.patch_id.to_numpy(), pairs.across_patch_id.to_numpy()]))
+    return pd.Series(_group_labels(pairs, int(ids.max()))[ids], index=pd.Index(ids, name="patch_id"))
+
+
 def island_patch_ids(
     sides: pd.DataFrame, road_pairs: pd.DataFrame | None, composite: str, settlement_ha: float,
     enclosure_min: float, floor_min: float, max_ha: float,
@@ -85,9 +107,7 @@ def island_patch_ids(
     # Groups: connected components of the graph of road pairs. Every
     # road_vegetation side faces another patch, so within a group they are
     # all internal and drop out of the group's sides.
-    n = int(max(table.index.max(), pairs.patch_id.max(), pairs.across_patch_id.max())) + 1
-    graph = coo_matrix((np.ones(len(pairs)), (pairs.patch_id, pairs.across_patch_id)), shape=(n, n))
-    _, labels = connected_components(graph, directed=False)
+    labels = _group_labels(pairs, int(table.index.max()))
     group = pd.Series(labels[table.index], index=table.index)
     totals = table.groupby(group)[["area_ha", "settlement_sides", "minor_built_sides", "other_sides",
                                    "barrier_sides"]].sum()

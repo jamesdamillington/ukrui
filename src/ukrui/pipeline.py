@@ -22,7 +22,9 @@ from ukrui.distances import straight_distance, surface_distance, surface_nearest
 from ukrui.edge_ratio import edge_ratio
 from ukrui.edges import touching_patch_id, urban_edge
 from ukrui.focal import focal_radius_name, focal_share, focal_valid_fraction, focal_window
-from ukrui.islands import enclosure_from_sides, island_patch_ids, perimeter_sides_by_id, vegetation_enclosure
+from ukrui.islands import (
+    enclosure_from_sides, island_patch_ids, perimeter_sides_by_id, road_groups, vegetation_enclosure,
+)
 from ukrui.levels import LevelSpec, level_table
 from ukrui.isolated import isolation_layers
 from ukrui.io import (
@@ -194,7 +196,8 @@ def level_table_step(
 
     Args:
         inputs: read key -> single-band layer file, for every key of
-            ukrui.levels.level_table() except island_<k>.
+            ukrui.levels.level_table() except island_<k>, and patch_ids
+            (vegetation patch ids, for the enclosing settlement setting).
         island_layers: (enclosure_min, floor_min, max_ha) -> the
             surface_distance_island layer of that set.
         sides_path, pairs_path: island tables (pairs None for no groups).
@@ -222,7 +225,11 @@ def level_table_step(
     def read(key, row_start, row_stop):
         return read_band_rows(paths[key], None, row_start, row_stop)
 
-    table = level_table(read, grid, zones, id_field, replace(spec, n_island_sets=len(distinct)), strip_rows)
+    # Unreached island cells take their enclosing settlement's setting
+    # (2026-12-22); islands are enclosed by settlements of island_settlement_ha.
+    table = level_table(read, grid, zones, id_field, replace(spec, n_island_sets=len(distinct)), strip_rows,
+                        enclosing_ha=island_settlement_ha,
+                        road_groups=road_groups(pairs, composite, island_settlement_ha))
     table.insert(0, "composite", composite)
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)

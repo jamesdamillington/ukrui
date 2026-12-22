@@ -2,14 +2,17 @@
 # Python level table (outputs/<run>/level_table/<composite>.parquet).
 
 sweep <- list(
-  reach_m = c(25, 50, 100), min_settlement_ha = c(20, 50, 100),
+  # size_ha: the size column's thresholds (classic S, isolated maximum and
+  # setting cuts together; here 20 ha is all three kinds).
+  reach_m = c(25, 50, 100), size_ha = c(20, 50, 100),
   isolated_distance_m = c(2000, 5000, 10000), share_min = c(0.5, 0.6), ratio_min = c(2, 3)
 )
 
 definition <- list(
   composite = "veg", reach_m = 50, min_settlement_ha = 50, large_patch_ha = 50,
   enclosure_min = 0.75, floor_min = 0, max_island_ha = 2000, town_ha = 200,
-  isolated_distance_m = 5000, nearby = FALSE, share_min = 0.6, ratio_min = 2
+  isolated_distance_m = 5000, isolated_max_ha = 20, nearby = FALSE, share_min = 0.6, ratio_min = 2,
+  size_cuts_ha = list(village = 20, town = 50, city = 100)
 )
 
 island_sets <- tibble::tribble(
@@ -19,7 +22,8 @@ island_sets <- tibble::tribble(
 )
 
 # A settlement row that passes only the classic test at d = 50 m, L = 50 ha
-# (reach levels: 3 = within 25 m, 2 = within 50 m, 1 = within 100 m).
+# (reach levels: 3 = within 25 m, 2 = within 50 m, 1 = within 100 m; size 3
+# = at least 100 ha; town level TOO_LARGE = itself a town).
 base <- list(
   composite = "veg", LSOA21CD = "a", kind = "settlement", reach_L0 = 3L, reach_L50 = 3L,
   size = 3L, town_200ha = LEVEL_TOO_LARGE, nearby_far = 0L, share = 0L, ratio = 0L,
@@ -34,10 +38,10 @@ no_settlement <- list(
 )
 
 level_table <- dplyr::bind_rows(
-  row(1, island_1 = 2L, town_200ha = 2L), # island beats isolated
-  row(2, town_200ha = 2L, share = 2L, ratio = 1L), # isolated beats intermix
+  row(1, island_1 = 2L, size = 0L, town_200ha = 2L), # island beats isolated
+  row(2, size = 0L, town_200ha = 2L, share = 2L, ratio = 1L), # isolated (under 20 ha, far) beats intermix
   row(4, share = 2L, ratio = 1L), # intermix by share and ratio
-  row(8, size = 1L), # intermix: under S
+  row(8, size = 1L, town_200ha = 2L), # far from a town but 20-50 ha: not isolated; intermix, under S
   row(16), # classic
   row(32, reach_L50 = 1L), # no 50 ha patch within 50 m: not RUI
   row(64, reach_L0 = 1L, reach_L50 = 1L), # beyond 50 m of vegetation: no row
@@ -115,14 +119,57 @@ test_that("default_definition and level_sweep read the config", {
   nb <- read_run_config(testthat::test_path("..", "..", "config", "config.yml"))$neighbourhood
   definition <- default_definition(nb, "veg_all")
   expect_named(definition, c("composite", "reach_m", "min_settlement_ha", "large_patch_ha", "enclosure_min",
-                             "floor_min", "max_island_ha", "town_ha", "isolated_distance_m", "nearby",
-                             "share_min", "ratio_min"))
+                             "floor_min", "max_island_ha", "town_ha", "isolated_distance_m",
+                             "isolated_max_ha", "nearby", "share_min", "ratio_min", "size_cuts_ha"))
   expect_false(any(purrr::map_lgl(definition, is.null)))
   sweep <- level_sweep(nb)
   # Every default is one of the swept values.
   expect_true(definition$reach_m %in% sweep$reach_m)
-  expect_true(definition$min_settlement_ha %in% sweep$min_settlement_ha)
+  expect_true(definition$min_settlement_ha %in% sweep$size_ha)
+  expect_true(definition$isolated_max_ha %in% sweep$size_ha)
+  expect_true(all(unlist(definition$size_cuts_ha) %in% sweep$size_ha))
+  # The same thresholds as ukrui.config.size_levels_ha() gives for this config.
+  expect_equal(sweep$size_ha, c(5, 10, 20, 50, 100, 200, 1000, 2000, 5000))
   expect_true(definition$isolated_distance_m %in% sweep$isolated_distance_m)
   expect_true(definition$share_min %in% sweep$share_min)
   expect_true(definition$ratio_min %in% sweep$ratio_min)
+})
+
+test_that("rui_setting_area crosses form with size class and remoteness", {
+  result <- rui_setting_area(level_table, island_sets, definition, sweep, "LSOA21CD") |>
+    dplyr::arrange(kind, form, size_class) |>
+    dplyr::mutate(key = paste(kind, form, size_class, remoteness)) |>
+    dplyr::select(key, area_ha) |>
+    tibble::deframe()
+
+  # Cuts village 20, town 50, city 100 ha (positions 1-3 in size_ha); far =
+  # town level of at least 2 (beyond 5 km). No size rule in the form: row 4
+  # (20-50 ha) is edge, where rule set (b) makes it intermix. Island
+  # vegetation beyond reach has no nearest settlement, so no setting (NA).
+  expect_equal(result, c(
+    "settlement edge city near" = 16,          # row 5: large patch within d, size 3, itself a town
+    "settlement edge village far" = 8,          # row 4: size 1, town level 2
+    "settlement enclosed hamlet far" = 1,       # row 1: island test
+    "settlement interleaved city near" = 4,     # row 3: share and ratio, size 3, itself a town
+    "settlement interleaved hamlet far" = 2,    # row 2: share and ratio, size 0, town level 2
+    "settlement none city near" = 32,           # row 6: no form test passed
+    "vegetation edge city near" = 256,          # row 9: its nearest settlement's levels
+    "vegetation enclosed NA NA" = 128           # row 8: island patch beyond reach of settlement
+  ))
+})
+
+test_that("size_class and remoteness read the size and town levels", {
+  positions <- c(village = 2L, town = 4L, city = 6L)
+  # Levels count thresholds met: below the village cut is hamlet, and so on.
+  expect_equal(size_class(c(0L, 1L, 2L, 3L, 4L, 6L, 9L, LEVEL_NO_SETTLEMENT), positions),
+               c("hamlet", "hamlet", "village", "village", "town", "city", "city", NA))
+  # Far from level 2 (the isolated distance's position); a town itself is near.
+  expect_equal(remoteness(c(0L, 1L, 2L, 3L, LEVEL_TOO_LARGE, LEVEL_NO_SETTLEMENT), 2L),
+               c("near", "near", "far", "far", "near", NA))
+})
+
+test_that("size_levels_ha refuses a default cut that is not swept", {
+  nb <- read_run_config(testthat::test_path("..", "..", "config", "config.yml"))$neighbourhood
+  nb$setting$default_size_cuts_ha$village <- 30
+  expect_error(size_levels_ha(nb), "village")
 })

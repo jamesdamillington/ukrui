@@ -225,5 +225,16 @@ list(
         level_sweep_values, zone_id_field
       )) |>
       purrr::list_rbind()
+  ),
+  # Rule set (c) (2026-12-22): area per zone of each form and setting (size
+  # class x remoteness) under the default definition, each composite.
+  tar_target(
+    rui_setting_default,
+    composites |>
+      purrr::map(\(composite) rui_setting_area(
+        level_table, level_island_sets, default_definition(run_config$neighbourhood, composite),
+        level_sweep_values, zone_id_field
+      )) |>
+      purrr::list_rbind()
   )
 )

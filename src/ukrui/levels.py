@@ -229,9 +229,35 @@ class LevelSpec:
             *[f"island_{k}" for k in range(1, self.n_island_sets + 1)],
         ]
 
+    def setting_columns(self) -> list[str]:
+        """Settlement columns that are the same on every cell of a
+        settlement patch: what the setting axis reads (size class and
+        remoteness)."""
+        return ["size", *[f"town_{t:g}ha" for t in self.town_ha], "nearby_far"]
+
     def vegetation_columns(self) -> list[str]:
         """Columns only vegetation cells have: their own reach and island flags."""
         return ["veg_reach", *[f"in_island_{k}" for k in range(1, self.n_island_sets + 1)]]
+
+
+def setting_levels(read, row_start: int, row_stop: int, spec: LevelSpec) -> dict[str, np.ndarray]:
+    """The settlement columns that describe a settlement patch as a whole
+    (spec.setting_columns(): size and town levels and nearby_far), over rows
+    row_start to row_stop. Every cell of a settlement patch has the same
+    values, as patch area and town distances are per patch."""
+    def rows(key):
+        return read(key, row_start, row_stop)
+
+    levels = {"size": count_met(rows("settlement_area"), spec.size_ha, above=True)}
+    for t in spec.town_ha:
+        distance = rows(f"town_{t:g}ha")
+        levels[f"town_{t:g}ha"] = town_level(distance, spec.town_distance_m)
+        if t == spec.nearby_ha:
+            # At least the distance, as ukrui.isolated.isolated_cells.
+            levels["nearby_far"] = count_met(distance, [spec.nearby_distance_m], above=True)
+    if "nearby_far" not in levels:
+        raise ValueError("nearby_ha must be one of town_ha.")
+    return levels
 
 
 def settlement_levels(read, row_start: int, row_stop: int, spec: LevelSpec) -> tuple[dict[str, np.ndarray], np.ndarray]:
@@ -254,15 +280,7 @@ def settlement_levels(read, row_start: int, row_stop: int, spec: LevelSpec) -> t
     levels = {"reach_L0": count_met(rows("distance_L0"), spec.reach_m)}
     for L in spec.large_patch_ha:
         levels[f"reach_L{L:g}"] = count_met(rows(f"distance_L{L:g}"), spec.reach_m)
-    levels["size"] = count_met(rows("settlement_area"), spec.size_ha, above=True)
-    for t in spec.town_ha:
-        distance = rows(f"town_{t:g}ha")
-        levels[f"town_{t:g}ha"] = town_level(distance, spec.town_distance_m)
-        if t == spec.nearby_ha:
-            # At least the distance, as ukrui.isolated.isolated_cells.
-            levels["nearby_far"] = count_met(distance, [spec.nearby_distance_m], above=True)
-    if "nearby_far" not in levels:
-        raise ValueError("nearby_ha must be one of town_ha.")
+    levels.update(setting_levels(read, row_start, row_stop, spec))
     levels["share"] = count_met(rows("share"), spec.share_min, above=True)
     levels["ratio"] = count_met(rows("ratio"), spec.ratio_min, above=True)
     for k in range(1, spec.n_island_sets + 1):
@@ -291,8 +309,136 @@ def vegetation_levels(read, row_start: int, row_stop: int, spec: LevelSpec) -> t
     return columns, vegetation & ((columns["veg_reach"] > 0) | any_island)
 
 
+def _unreached_island(read, row_start: int, row_stop: int, spec: LevelSpec) -> np.ndarray:
+    """Vegetation cells in an island patch of any island set with no
+    settlement within the largest reach: the cells that have no nearest
+    settlement cell, so no setting of their own (veg_reach 0)."""
+    in_island = np.zeros(read("vegetation", row_start, row_stop).shape, dtype=bool)
+    for k in range(1, spec.n_island_sets + 1):
+        in_island |= read(f"island_{k}", row_start, row_stop) == 0
+    vegetation = read("vegetation", row_start, row_stop) == 1
+    unreached = count_met(read("settlement_distance", row_start, row_stop), spec.reach_m) == 0
+    return vegetation & in_island & unreached
+
+
+def _patch_ids(read, row_start: int, row_stop: int) -> np.ndarray:
+    """Vegetation patch ids as int64, 0 off patches (the id layer may be read
+    as float with NaN for its NoData)."""
+    ids = read("patch_ids", row_start, row_stop)
+    if ids.dtype.kind == "f":
+        ids = np.nan_to_num(ids, nan=0)
+    return ids.astype(np.int64)
+
+
+# Rook neighbours as (cell rows/cols, neighbour rows/cols) slice pairs:
+# north, south, west, east.
+_ROOK = [
+    ((slice(1, None), slice(None)), (slice(None, -1), slice(None))),
+    ((slice(None, -1), slice(None)), (slice(1, None), slice(None))),
+    ((slice(None), slice(1, None)), (slice(None), slice(None, -1))),
+    ((slice(None), slice(None, -1)), (slice(None), slice(1, None))),
+]
+
+
+def enclosing_settings(read, grid: Grid, spec: LevelSpec, strip_rows: int, enclosing_ha: float,
+                       groups: pd.Series | None = None) -> pd.DataFrame:
+    """Setting levels of the settlement that encloses each island patch with
+    unreached cells (decided 2026-12-22, wiki RUI definition, Setting axis).
+
+    Only patches with cells beyond the largest reach of any settlement
+    (_unreached_island()) are looked up, as only those cells lack a nearest
+    settlement. A patch's enclosing settlement is the setting (spec.
+    setting_columns() levels) found on the most rook sides between the
+    patch and settlement cells of patches of at least enclosing_ha (the
+    size that encloses islands). Grouping sides by setting rather than by
+    settlement patch pools two settlements with the same setting, which is
+    what the setting needs. Ties go to the larger size level.
+
+    A patch with no such side (bounded only by major roads and water, an
+    island through its group across roads) takes the setting with the most
+    sides over its whole road group, as the island rule judges it with its
+    group (decided 2026-12-22). One with no such side in its group either is
+    left out.
+
+    Args:
+        read: as level_table(), plus key patch_ids (vegetation patch ids).
+        groups: road group label by patch id (ukrui.islands.road_groups());
+            None for no groups.
+
+    Returns:
+        DataFrame indexed by patch id, one uint8 column per setting column.
+    """
+    names = spec.setting_columns()
+    targets = set()
+    for s in strips(grid.height, strip_rows, 0):
+        cells = _unreached_island(read, s.core_start, s.core_stop, spec)
+        if cells.any():
+            targets.update(np.unique(_patch_ids(read, s.core_start, s.core_stop)[cells]).tolist())
+    targets.discard(0)
+    if not targets:
+        return pd.DataFrame(columns=names, dtype=np.uint8).rename_axis("patch_id")
+    # Look up the targets and the other members of their road groups.
+    lookup = set(targets)
+    if groups is not None and len(groups):
+        target_groups = groups[groups.index.isin(list(targets))].unique()
+        lookup.update(groups.index[groups.isin(target_groups)].tolist())
+    target_ids = np.array(sorted(lookup), dtype=np.int64)
+
+    counts = []
+    # One halo row, so sides across strip edges are seen; each side is
+    # counted from its vegetation cell, which lies in exactly one core.
+    for s in strips(grid.height, strip_rows, 1):
+        ids = _patch_ids(read, s.read_start, s.read_stop)
+        in_target = np.isin(ids, target_ids)
+        core = np.zeros(ids.shape, dtype=bool)
+        core[s.core] = True
+        in_target &= core
+        if not in_target.any():
+            continue
+        area = read("settlement_area", s.read_start, s.read_stop)
+        with np.errstate(invalid="ignore"):
+            enclosing = (read("settlement", s.read_start, s.read_stop) == 1) & (area >= enclosing_ha)
+        levels = setting_levels(read, s.read_start, s.read_stop, spec)
+        for cell, neighbour in _ROOK:
+            side = in_target[cell] & enclosing[neighbour]
+            if side.any():
+                counts.append(pd.DataFrame({"patch_id": ids[cell][side],
+                                            **{n: levels[n][neighbour][side] for n in names}}))
+    if not counts:
+        return pd.DataFrame(columns=names, dtype=np.uint8).rename_axis("patch_id")
+    sides = pd.concat(counts).value_counts().rename("sides").reset_index()
+
+    def most_sides(table, key):
+        return (table.sort_values([key, "sides", "size"], ascending=[True, False, False])
+                .drop_duplicates(key).set_index(key)[names])
+
+    chosen = most_sides(sides[sides.patch_id.isin(targets)], "patch_id")
+    without = [t for t in sorted(targets) if t not in chosen.index]
+    if without and groups is not None and len(groups):
+        in_group = groups.reindex(without).dropna().astype(np.int64)
+        by_group = sides.assign(group=sides.patch_id.map(groups)).dropna(subset=["group"]).astype({"group": np.int64})
+        by_group = by_group.groupby(["group", *names], as_index=False)["sides"].sum()
+        group_choice = most_sides(by_group, "group")
+        found = group_choice.reindex(in_group.to_numpy()).set_index(in_group.index).dropna()
+        chosen = pd.concat([chosen, found])
+    return chosen.sort_index()[names].astype(np.uint8)
+
+
+def _set_enclosing(inherited: dict[str, np.ndarray], enclosing: pd.DataFrame, cells: np.ndarray,
+                   ids: np.ndarray) -> None:
+    """Give the cells (unreached island cells) of patches in enclosing their
+    patch's enclosing setting, in place."""
+    position = enclosing.index.get_indexer(ids[cells])
+    found = position >= 0
+    rows, cols = np.nonzero(cells)
+    rows, cols, position = rows[found], cols[found], position[found]
+    for name in enclosing.columns:
+        inherited[name][rows, cols] = enclosing[name].to_numpy()[position]
+
+
 def level_table(read, grid: Grid, zones: gpd.GeoDataFrame, id_field: str, spec: LevelSpec,
-                strip_rows: int) -> pd.DataFrame:
+                strip_rows: int, enclosing_ha: float | None = None,
+                road_groups: pd.Series | None = None) -> pd.DataFrame:
     """The level table of one composite: area per zone of each combination
     of levels, for settlement cells and vegetation cells (column kind).
 
@@ -308,7 +454,16 @@ def level_table(read, grid: Grid, zones: gpd.GeoDataFrame, id_field: str, spec: 
         zones, id_field: zone polygons and their id column.
         spec: thresholds swept.
         strip_rows: rows per strip (memory grows with strip_rows x width).
+        enclosing_ha: if given, island cells with no settlement within the
+            largest reach take the setting columns of their enclosing
+            settlement (enclosing_settings(); read key patch_ids); their
+            other settlement columns stay NO_SETTLEMENT. None leaves them
+            all NO_SETTLEMENT.
+        road_groups: road group label by patch id, for islands with no
+            settlement beside them (enclosing_settings()).
     """
+    enclosing = (enclosing_settings(read, grid, spec, strip_rows, enclosing_ha, road_groups)
+                 if enclosing_ha is not None else None)
     halo = halo_rows(max(spec.reach_m), grid.cell_size)
     parts = {"settlement": [], "vegetation": []}
     for s in strips(grid.height, strip_rows, halo):
@@ -320,6 +475,9 @@ def level_table(read, grid: Grid, zones: gpd.GeoDataFrame, id_field: str, spec: 
         nearest = read("nearest", s.core_start, s.core_stop)
         inherited = nearest_levels(levels, nearest, is_vegetation & (own["veg_reach"] > 0), s.read_start,
                                    grid.width)
+        if enclosing is not None and len(enclosing):
+            _set_enclosing(inherited, enclosing, _unreached_island(read, s.core_start, s.core_stop, spec),
+                           _patch_ids(read, s.core_start, s.core_stop))
         parts["settlement"].append(level_combination_areas(
             {name: values[s.core] for name, values in levels.items()}, is_settlement[s.core], core_grid, zones,
             id_field))

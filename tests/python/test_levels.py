@@ -1,6 +1,8 @@
 """Tests for ukrui.levels: level coding, strips, nearest lookup and the
 zone table of level combinations, on small synthetic grids."""
 
+from dataclasses import replace
+
 import geopandas as gpd
 import numpy as np
 import pandas as pd
@@ -177,6 +179,8 @@ def synthetic_inputs(height=12, width=6, seed=0):
         "island_1": np.where((cols == 5) & (rows < 4), 0.0, rng.choice([25.0, np.inf], shape)),
         "settlement_distance": np.where(vegetation == 1, (cols - 1) * 25.0, 0.0),
         "nearest": np.where(vegetation == 1, rows * width + 1, -1).astype(np.int32),
+        # All vegetation one patch (id 1), for the enclosing settlement setting.
+        "patch_ids": vegetation.astype(np.int32),
     }
     return arrays, grid(width, height)
 
@@ -231,3 +235,138 @@ def test_level_spec_needs_the_nearby_size_among_the_town_sizes():
     spec = LevelSpec(**{**SPEC.__dict__, "nearby_ha": 300})
     with pytest.raises(ValueError, match="nearby_ha"):
         level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=1)
+
+
+# ---- enclosing settlement setting of unreached island cells ---------------------
+
+from ukrui.levels import enclosing_settings  # noqa: E402
+
+
+def ring_town():
+    """9 x 9 grid: a ring of settlement (rows and columns 0 and 8) around one
+    7 x 7 vegetation island (patch 1). Its 3 x 3 centre is more than 50 m
+    (the largest reach in SPEC) from settlement, so it has no nearest
+    settlement. The top row is a 30 ha village 1 km from a 100 ha town; the
+    rest of the ring an 80 ha village 3 km from it; both 6 km from a 200 ha
+    town."""
+    n = 9
+    rows, cols = np.indices((n, n))
+    ring = (rows == 0) | (rows == n - 1) | (cols == 0) | (cols == n - 1)
+    top = rows == 0
+    to_edge = np.minimum.reduce([rows, cols, n - 1 - rows, n - 1 - cols])
+    # Nearest ring cell of each vegetation cell: straight out to the nearest side.
+    side = np.argmin(np.stack([rows, cols, n - 1 - rows, n - 1 - cols]), axis=0)
+    near_r = np.choose(side, [np.zeros_like(rows), rows, np.full_like(rows, n - 1), rows])
+    near_c = np.choose(side, [cols, np.zeros_like(cols), cols, np.full_like(cols, n - 1)])
+    arrays = {
+        "settlement": ring.astype(np.uint8),
+        "vegetation": (~ring).astype(np.uint8),
+        "distance_L0": np.where(ring, 25.0, 0.0),
+        "distance_L50": np.full((n, n), np.inf),
+        "settlement_area": np.where(top, 30.0, np.where(ring, 80.0, np.nan)),
+        "town_100ha": np.where(top, 1000.0, np.where(ring, 3000.0, np.nan)),
+        "town_200ha": np.where(ring, 6000.0, np.nan),
+        "share": np.zeros((n, n)),
+        "ratio": np.zeros((n, n)),
+        "island_1": np.where(ring, np.inf, 0.0),
+        "settlement_distance": np.where(ring, 0.0, to_edge * 25.0),
+        "nearest": np.where(ring, -1, near_r * n + near_c).astype(np.int32),
+        "patch_ids": np.where(ring, 0, 1).astype(np.uint32),
+    }
+    return arrays, grid(n, n)
+
+
+def test_enclosing_settings_take_the_setting_with_most_sides_on_the_island():
+    arrays, g = ring_town()
+    spec = replace(SPEC, n_island_sets=1)
+    for strip_rows in (9, 2):  # whole raster, and strips whose sides cross strip edges
+        found = enclosing_settings(reader(arrays), g, spec, strip_rows, enclosing_ha=5)
+        # The 80 ha village has 21 sides on the island (west, east and south
+        # rows of 7), the 30 ha village 7 (north), so the island takes the
+        # 80 ha village's setting: size 2 (meets 20 and 50 ha); town_100ha 1
+        # (3 km is beyond 2 km, not 5 km); town_200ha 2 (6 km beyond both);
+        # nearby_far 1 (3 km from a 100 ha town, at least 2 km).
+        assert found.index.tolist() == [1]
+        assert found.loc[1].to_dict() == {"size": 2, "town_100ha": 1, "town_200ha": 2, "nearby_far": 1}
+    # Settlements below the enclosing size do not count: at 50 ha only the
+    # 80 ha village is left, with the same result; at 100 ha none is.
+    assert enclosing_settings(reader(arrays), g, spec, 9, enclosing_ha=50).loc[1, "size"] == 2
+    assert enclosing_settings(reader(arrays), g, spec, 9, enclosing_ha=100).empty
+
+
+def test_enclosing_settings_look_only_at_islands_with_unreached_cells():
+    arrays, g = ring_town()
+    # Every island cell within 50 m of settlement: no patch is looked up.
+    arrays["settlement_distance"] = np.where(arrays["settlement"] == 1, 0.0, 25.0)
+    assert enclosing_settings(reader(arrays), g, replace(SPEC, n_island_sets=1), 9, enclosing_ha=5).empty
+
+
+def test_level_table_gives_unreached_island_cells_their_enclosing_setting_only():
+    arrays, g = ring_town()
+    spec = replace(SPEC, n_island_sets=1)
+    without = level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=9)
+    with_fix = level_table(reader(arrays), g, one_zone(g), "zone", spec, strip_rows=2, enclosing_ha=5)
+
+    def centre(table):
+        # The 3 x 3 centre: vegetation rows with veg_reach 0.
+        return table[(table["kind"] == "vegetation") & (table["veg_reach"] == 0)]
+
+    # Without the fix the centre (9 cells x 0.0625 ha) has no setting.
+    assert centre(without)["area_ha"].sum() == pytest.approx(9 * 0.0625)
+    assert (centre(without)["size"] == NO_SETTLEMENT).all()
+    # With it, the centre takes the 80 ha village's setting columns; its
+    # other settlement columns stay NO_SETTLEMENT (form comes from the island).
+    c = centre(with_fix)
+    assert c["area_ha"].sum() == pytest.approx(9 * 0.0625)
+    assert c[["size", "town_100ha", "town_200ha", "nearby_far"]].drop_duplicates().values.tolist() == [[2, 1, 2, 1]]
+    assert (c[["reach_L0", "share", "ratio", "island_1"]] == NO_SETTLEMENT).all().all()
+    # Every other row is unchanged.
+    keys = [col for col in without.columns if col != "area_ha"]
+    rest = lambda t: t[~((t["kind"] == "vegetation") & (t["veg_reach"] == 0))].sort_values(keys).reset_index(drop=True)
+    pd.testing.assert_frame_equal(rest(with_fix), rest(without), check_dtype=False)
+
+
+def test_an_island_with_no_settlement_beside_it_takes_its_road_groups_setting():
+    from ukrui.islands import road_groups
+
+    arrays, g = ring_town()
+    # Split the island at column 4: patch 2 (columns 5-7) keeps the ring
+    # beside it; patch 1 (columns 1-3) has its settlement sides replaced by
+    # non-settlement land, as if bounded only by roads, and faces patch 2
+    # across column 4 (a road). Patch 1's cells are made unreached.
+    rows, cols = np.indices(arrays["patch_ids"].shape)
+    inner = arrays["patch_ids"] == 1
+    arrays["patch_ids"] = np.where(inner & (cols >= 5), 2, np.where(inner & (cols <= 3), 1, 0)).astype(np.uint32)
+    road = inner & (cols == 4)
+    arrays["vegetation"] = np.where(road, 0, arrays["vegetation"]).astype(np.uint8)
+    arrays["island_1"] = np.where(road, np.inf, arrays["island_1"])
+    beside_1 = (cols == 0) | ((rows == 0) | (rows == 8)) & (cols <= 4)
+    arrays["settlement"] = np.where(beside_1, 0, arrays["settlement"]).astype(np.uint8)
+    arrays["settlement_distance"] = np.where(arrays["patch_ids"] == 1, np.inf, arrays["settlement_distance"])
+    pairs = pd.DataFrame({"composite": "veg", "min_settlement_ha": 5.0, "patch_id": [1, 2],
+                          "across_patch_id": [2, 1], "sides": [7, 7]})
+    groups = road_groups(pairs, "veg", 5.0)
+    assert groups[1] == groups[2]  # one group across the road
+
+    spec = replace(SPEC, n_island_sets=1)
+    without_groups = enclosing_settings(reader(arrays), g, spec, 9, enclosing_ha=5)
+    with_groups = enclosing_settings(reader(arrays), g, spec, 9, enclosing_ha=5, groups=groups)
+    # On its own, patch 1 has no settlement side, so no setting.
+    assert 1 not in without_groups.index
+    # With its group, it takes the setting with most sides over patches 1
+    # and 2: patch 2 touches the 80 ha village on rows 1-7 of column 8 and
+    # columns 5-7 of row 8 (10 sides) and the 30 ha village on columns 5-7
+    # of row 0 (3 sides), so the 80 ha village's setting.
+    assert with_groups.loc[1].to_dict() == {"size": 2, "town_100ha": 1, "town_200ha": 2, "nearby_far": 1}
+
+
+def test_road_groups_label_patches_joined_across_roads():
+    from ukrui.islands import road_groups
+
+    pairs = pd.DataFrame({"composite": ["veg", "veg", "veg", "other"], "min_settlement_ha": 5.0,
+                          "patch_id": [1, 2, 7, 9], "across_patch_id": [2, 3, 8, 10], "sides": 1})
+    groups = road_groups(pairs, "veg", 5.0)
+    assert groups.index.tolist() == [1, 2, 3, 7, 8]  # other composite left out
+    assert groups[1] == groups[2] == groups[3]       # a chain is one group
+    assert groups[7] == groups[8] != groups[1]
+    assert road_groups(None, "veg", 5.0).empty
