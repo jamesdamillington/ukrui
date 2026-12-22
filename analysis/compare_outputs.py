@@ -104,8 +104,10 @@ def main():
             print(f"{file} / {band}: {'DIFFERS' if differs else 'same'}")
 
     table_rows = []
-    zone_id = cfg["zone_id_name"]
-    out_tables = Path(cfg["output_dir"]) / cfg["run_name"]
+    # Zone tables of the primary zone set (outputs/<run>/zones/<set>/ since 2026-12-22).
+    primary = cfg["primary_zone_set"]
+    zone_id = cfg["zone_sets"][primary]["id_name"]
+    out_tables = Path(cfg["output_dir"]) / cfg["run_name"] / "zones" / primary
     new_zc, ref_zc = out_tables / f"zone_composition{suffix}.csv", out_tables / "zone_composition.csv"
     if new_zc.exists() and ref_zc.exists():
         table_rows.append({"table": "zone_composition",

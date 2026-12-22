@@ -12,7 +12,7 @@ from rasterio.crs import CRS
 from shapely.geometry import box
 
 from ukrui.io import Grid, read_bands, read_grid, write_bands
-from ukrui.pipeline import clip_step, mask_step, stack_step, study_area_step, zones_step
+from ukrui.pipeline import clip_step, mask_step, square_zones_step, stack_step, study_area_step, zones_step
 
 GRID = Grid(4, 4, Affine(25, 0, 0, 0, -25, 100), CRS.from_epsg(27700))
 TAGS = {"PRODUCER": "ukrui python", "RUN": "test"}
@@ -60,6 +60,25 @@ def test_study_area_clip_and_zones_steps_chain_through_files(tmp_path):
         assert src.tags()["RUN"] == "test"
     assert (tmp_path / "lcm_tiled_py.qml").exists()
     assert gpd.read_file(selected)["LSOA21CD"].tolist() == ["in"]
+
+
+def test_square_zones_step_writes_clipped_and_whole_squares(tmp_path):
+    lcm = write_lcm(tmp_path / "lcm.tif")  # 4 x 4 cells of 25 m from (0, 0) to (100, 100)
+    boundaries = tmp_path / "area.gpkg"
+    frame((0, 0, 100, 75), name=["a"]).to_file(boundaries)  # the bottom three quarters
+    area = study_area_step(boundaries, 10, tmp_path / "study_area.gpkg")
+
+    output = square_zones_step(area, 50, "bng_ref", lcm, tmp_path / "zones" / "sq50.gpkg")
+    zones = gpd.read_file(output, layer="zones")
+    squares = gpd.read_file(output, layer="squares")
+    # 50 m squares: two columns, two rows; the top row is cut at y = 75.
+    assert zones[["easting", "northing"]].values.tolist() == [[0, 0], [50, 0], [0, 50], [50, 50]]
+    assert zones["area_ha"].round(6).tolist() == [0.25, 0.25, 0.125, 0.125]  # 50 x 50 m = 0.25 ha; top row half
+    assert zones["bng_ref"].tolist()[0] == "SV000000SW"  # 100 m square SV000000 at the grid origin, its SW quarter
+    assert (squares.area == 2_500).all()  # the map layer holds the whole squares
+    assert squares["bng_ref"].tolist() == zones["bng_ref"].tolist()
+    with pytest.raises(ValueError, match="whole 25 m cells"):
+        square_zones_step(area, 60, "bng_ref", lcm, tmp_path / "zones" / "sq60.gpkg")  # 2.4 cells a side
 
 
 def test_mask_steps_stack_into_a_styled_vrt(tmp_path):

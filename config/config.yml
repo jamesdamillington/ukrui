@@ -79,16 +79,13 @@ runs:
     # study-area edge; only zones in the unbuffered area are reported.
     # 5 km covers the largest patch threshold (decided 2026-12-01).
     study_area_buffer_m: 5000
-    # Zone polygons: England LSOA 2021, full resolution clipped to the
-    # coastline (BFC, decided 2026-12-13); the run's zones are selected
-    # from them by study area.
-    zones_path: data/Boundaries/LSOA_2021/BFC_2021_LSOA_Boundary_England.shp
-    # Zone identifier field in zones_path (the LSOA 2021 code; this file
-    # names it CODE).
-    zone_id_field: CODE
-    # Name of the zone identifier in all outputs (optional; defaults to
-    # zone_id_field), so outputs use LSOA21CD whatever the source calls it.
-    zone_id_name: LSOA21CD
+    # Zone sets summarised for this run (zone_sets below), each to
+    # outputs/<run>/zones/<zone set>/ (2026-12-22).
+    zone_sets: [lsoa, bng_1km, bng_500m]
+    # The zone set of the tables built for one set only (zone_edge,
+    # zone_settlement_area, zone_classic_levels, zone_patch_area); one of
+    # zone_sets.
+    primary_zone_set: lsoa
     # Named class grouping (class_groupings below).
     class_grouping: provisional_v0
 
@@ -108,13 +105,44 @@ runs:
     study_area_path: data/Boundaries/FRS/FRA_DEC_2022_England_BFC.shp
     # Buffer in metres around the study area, as london_se_rui_2022.
     study_area_buffer_m: 5000
-    # All England LSOA 2021 (BFC); every one lies in the study area.
-    zones_path: data/Boundaries/LSOA_2021/BFC_2021_LSOA_Boundary_England.shp
-    # Zone identifier in the source (CODE) and in outputs (LSOA21CD), and
-    # the class grouping: as london_se_rui_2022.
-    zone_id_field: CODE
-    zone_id_name: LSOA21CD
+    # Zone sets, primary zone set and class grouping: as
+    # london_se_rui_2022 (all England LSOA 2021 lie in the study area).
+    zone_sets: [lsoa, bng_1km, bng_500m]
+    primary_zone_set: lsoa
     class_grouping: provisional_v0
+
+# Zone sets (2026-12-22; wiki Validation, "Zones and the MAUP"): the zones
+# that RUI definitions are summarised to and compared across. Each run lists
+# the sets it uses (runs: zone_sets). Sources:
+#   polygons     zones read from a file (path), selected by study area: those
+#                whose point-on-surface lies in the unbuffered study area.
+#                id_field names the identifier in the file, id_name the name
+#                it takes in all outputs (optional; defaults to id_field).
+#   bng_squares  British National Grid squares of size_m metres, generated in
+#                code (ukrui.zone_sets): every square overlapping the study
+#                area, clipped to it for counting, so coastal and border
+#                squares count only cells inside England, with their area
+#                inside recorded (decided 2026-12-22). size_m must be a power
+#                of ten or half of one (for OS grid references, e.g. TQ3080,
+#                TQ3080NE) and a multiple of the LCM cell size, so squares
+#                hold whole cells. id_name defaults to bng_ref.
+zone_sets:
+  lsoa:
+    source: polygons
+    # England LSOA 2021, full resolution clipped to the coastline (BFC,
+    # decided 2026-12-13).
+    path: data/Boundaries/LSOA_2021/BFC_2021_LSOA_Boundary_England.shp
+    # The LSOA 2021 code: this file names it CODE; outputs call it LSOA21CD.
+    id_field: CODE
+    id_name: LSOA21CD
+  bng_1km:
+    source: bng_squares
+    # 40 x 40 LCM cells; about 130,000 squares for England.
+    size_m: 1000
+  bng_500m:
+    source: bng_squares
+    # 20 x 20 LCM cells; about 530,000 squares for England.
+    size_m: 500
 
 # Class groupings - PROVISIONAL (vegetation classes not yet decided).
 #

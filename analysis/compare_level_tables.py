@@ -1,23 +1,25 @@
-"""Check the two-step level table against the one-step one (2026-12-22).
+"""Check a run's level tables against a reference copy, after a code change.
 
-The level table used to be built in one step (ukrui.levels.level_table);
-it is now built in two (level_codes, then zone_level_table), so that new
-zone sets are cheap. Both must give the same table. Before running the new
-rules, copy the run's current tables aside:
+Written to check the two-step level table (level_codes, then
+zone_level_table) against the one-step one it replaced (2026-12-22:
+identical on London SE and England); kept for later changes. Before
+rerunning, copy a zone set's tables aside, with the island-sets CSVs, which
+sit beside the level codes:
 
-    cp -r outputs/<run>/level_table outputs/<run>/level_table_reference
+    d=outputs/<run>/zones/<set>
+    cp -r $d/level_table $d/level_table_reference
+    cp data/derived/<run>/neighbourhood/layers/level_codes/*__island_sets.csv $d/level_table_reference/
 
 then run snakemake and, from the project root:
 
-    python analysis/compare_level_tables.py [--run london_se_rui_2022]
+    python analysis/compare_level_tables.py [--run london_se_rui_2022] [--zone-set lsoa]
 
-For each composite it checks that the island-sets CSV is identical and that
-the tables have the same columns, the same rows (zone, kind and levels) and
-the same areas. Areas can differ in the last bits: the old step summed
-exactextract coverage fractions strip by strip and the new one sums them
-over the whole zone, so equality is to a relative tolerance (1e-9). Writes
-outputs/<run>/compare_level_tables.csv and prints it. Delete the reference
-folder once the check passes.
+For each composite it checks that the island-sets CSV is identical (if the
+reference has one) and that the tables have the same columns, the same rows
+(zone, kind and levels) and the same areas. Areas can differ in the last
+bits when sums are taken in another order, so equality is to a relative
+tolerance (1e-9). Writes <zone set dir>/compare_level_tables.csv and prints
+it. Delete the reference folder once the check passes.
 
 Memory: one composite's pair of tables at a time (London SE 1 GB peak,
 5 s, mostly copies made while sorting; England a few times that).
@@ -41,12 +43,14 @@ def sorted_table(path):
     return table.sort_values(keys, na_position="last", ignore_index=True), keys
 
 
-def compare_composite(reference_dir, new_dir, composite):
+def compare_composite(reference_dir, new_dir, sets_dir, composite):
     """One row of results for one composite."""
     row = {"composite": composite}
     sets_name = f"{composite}__island_sets.csv"
+    # True if the reference has no island-sets CSV (nothing to compare).
     row["island_sets_identical"] = (
-        pd.read_csv(reference_dir / sets_name).equals(pd.read_csv(new_dir / sets_name))
+        not (reference_dir / sets_name).exists()
+        or pd.read_csv(reference_dir / sets_name).equals(pd.read_csv(sets_dir / sets_name))
     )
 
     old, keys = sorted_table(reference_dir / f"{composite}.parquet")
@@ -86,18 +90,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run", default=None, help="run name in config/config.yml (default: its default run)")
     parser.add_argument("--config", type=Path, default=Path("config/config.yml"))
+    parser.add_argument("--zone-set", default=None, help="zone set (default: the run's primary_zone_set)")
     args = parser.parse_args()
 
     cfg = load_run_config(args.config, args.run)
-    run_dir = Path(cfg["output_dir"]) / cfg["run_name"]
-    reference_dir = run_dir / "level_table_reference"
-    new_dir = run_dir / "level_table"
+    zone_set = args.zone_set or cfg["primary_zone_set"]
+    set_dir = Path(cfg["output_dir"]) / cfg["run_name"] / "zones" / zone_set
+    reference_dir = set_dir / "level_table_reference"
+    new_dir = set_dir / "level_table"
+    sets_dir = Path(cfg["derived_dir"]) / cfg["run_name"] / "neighbourhood" / "layers" / "level_codes"
     composites = sorted(p.stem for p in reference_dir.glob("*.parquet"))
     if not composites:
         raise FileNotFoundError(f"No reference tables in {reference_dir}; copy level_table there first.")
 
-    results = pd.DataFrame([compare_composite(reference_dir, new_dir, c) for c in composites])
-    output = run_dir / "compare_level_tables.csv"
+    results = pd.DataFrame([compare_composite(reference_dir, new_dir, sets_dir, c) for c in composites])
+    output = set_dir / "compare_level_tables.csv"
     results.to_csv(output, index=False)
     with pd.option_context("display.width", 200, "display.max_columns", None):
         print(results.T)

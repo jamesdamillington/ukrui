@@ -12,6 +12,7 @@ from ukrui.config import (
     expand_composite_groups,
     load_run_config,
     neighbourhood_class_sets,
+    resolve_zone_sets,
     run_class_sets,
     size_levels_ha,
     validate_class_groups,
@@ -28,10 +29,12 @@ def test_config(tmp_path):
         "default_run": "run_a",
         "paths": {"derived_dir": "derived", "output_dir": "out"},
         "runs": {
-            "run_a": {"lcm_year": 2022, "zone_id_field": "zone_id", "class_grouping": "g1"},
-            "run_b": {"lcm_year": 2015, "zone_id_field": "zone_id", "class_grouping": "g1"},
-            "run_bad": {"lcm_year": 2022, "zone_id_field": "zone_id", "class_grouping": "missing"},
+            "run_a": {"lcm_year": 2022, "class_grouping": "g1", "zone_sets": ["zones"], "primary_zone_set": "zones"},
+            "run_b": {"lcm_year": 2015, "class_grouping": "g1", "zone_sets": ["zones"], "primary_zone_set": "zones"},
+            "run_bad": {"lcm_year": 2022, "class_grouping": "missing", "zone_sets": ["zones"],
+                        "primary_zone_set": "zones"},
         },
+        "zone_sets": {"zones": {"source": "polygons", "path": "zones.shp", "id_field": "zone_id"}},
         "class_groupings": {
             "g1": {"class_groups": {"a": [1, 2], "b": [3]}, "composite_groups": {"ab": ["a", "b"]}},
         },
@@ -153,15 +156,59 @@ def test_neighbourhood_class_sets_errors_on_unknown_names():
         neighbourhood_class_sets({**NEIGHBOURHOOD, "barrier_groups": ["lake"]}, CLASS_GROUPS, COMPOSITES)
 
 
+# ---- zone sets -----------------------------------------------------------------
+
+
+SETS = {
+    "lsoa": {"source": "polygons", "path": "lsoa.shp", "id_field": "CODE", "id_name": "LSOA21CD"},
+    "oa": {"source": "polygons", "path": "oa.shp", "id_field": "OA21CD"},
+    "sq": {"source": "bng_squares", "size_m": 500},
+}
+
+
+def test_resolve_zone_sets_keeps_the_runs_order_and_fills_in_id_names():
+    sets = resolve_zone_sets(SETS, ["sq", "oa", "lsoa"], "lsoa")
+    assert list(sets) == ["sq", "oa", "lsoa"]
+    assert sets["sq"]["id_name"] == "bng_ref"   # the default for squares
+    assert sets["oa"]["id_name"] == "OA21CD"    # polygons default to their id_field
+    assert sets["lsoa"]["id_name"] == "LSOA21CD"  # a given id_name is kept
+    assert "id_name" not in SETS["oa"]          # the config section itself is not changed
+
+
+def test_resolve_zone_sets_refuses_unknown_repeated_or_incomplete_sets():
+    with pytest.raises(KeyError, match="Unknown zone sets"):
+        resolve_zone_sets(SETS, ["lsoa", "msoa"], "lsoa")
+    with pytest.raises(KeyError, match="twice"):
+        resolve_zone_sets(SETS, ["lsoa", "lsoa"], "lsoa")
+    with pytest.raises(ValueError, match="primary_zone_set"):
+        resolve_zone_sets(SETS, ["sq"], "lsoa")
+    with pytest.raises(KeyError, match="unknown source"):
+        resolve_zone_sets({"h": {"source": "hexagons"}}, ["h"], "h")
+    with pytest.raises(ValueError, match="needs path"):
+        resolve_zone_sets({"p": {"source": "polygons", "id_field": "ID"}}, ["p"], "p")
+    with pytest.raises(ValueError, match="needs size_m"):
+        resolve_zone_sets({"s": {"source": "bng_squares"}}, ["s"], "s")
+    with pytest.raises(ValueError, match="Zone set s: .*power of ten"):
+        resolve_zone_sets({"s": {"source": "bng_squares", "size_m": 250}}, ["s"], "s")  # no grid reference
+
+
 # ---- the project config --------------------------------------------------------
 
 
 def test_the_project_config_default_run_has_the_settings_the_pipeline_needs():
     config = load_run_config(PROJECT_CONFIG)
 
-    for key in ["run_name", "lcm_year", "lcm_path", "lcm_scheme", "zones_path", "zone_id_field",
+    for key in ["run_name", "lcm_year", "lcm_path", "lcm_scheme", "zone_sets", "primary_zone_set",
                 "derived_dir", "output_dir", "class_groups", "composite_groups", "neighbourhood"]:
         assert key in config
+
+
+def test_the_project_config_zone_sets_resolve_for_every_run():
+    for run in yaml.safe_load(PROJECT_CONFIG.read_text())["runs"]:
+        sets = load_run_config(PROJECT_CONFIG, run)["zone_sets"]
+        assert list(sets) == ["lsoa", "bng_1km", "bng_500m"]  # the order of the run's list
+        assert sets["lsoa"]["id_name"] == "LSOA21CD"
+        assert sets["bng_1km"]["id_name"] == "bng_ref"  # the default for squares
 
 
 def test_the_project_config_class_groupings_are_valid():

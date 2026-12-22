@@ -50,7 +50,8 @@ def main():
     cell = grid.transform.a
 
     # Each cell belongs to the zone holding its centre.
-    polygons = gpd.read_file(run_dir / "zones.gpkg").to_crs(grid.crs)
+    # The primary zone set's zones (data/derived/<run>/zones/<set>.gpkg since 2026-12-22).
+    polygons = gpd.read_file(run_dir / "zones" / f"{cfg['primary_zone_set']}.gpkg", layer="zones").to_crs(grid.crs)
     shapes = ((shape, i + 1) for i, shape in enumerate(polygons.geometry))
     zones = rasterize(shapes, out_shape=settlement.shape, transform=grid.transform, fill=0, dtype="int32")
     distance = boundary_distance(zones, cell)

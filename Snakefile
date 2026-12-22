@@ -58,6 +58,23 @@ SUFFIX = CFG["python"].get("output_suffix", "")
 SETS = run_class_sets(CFG)
 RUN_DIR = Path(CFG["derived_dir"]) / RUN
 NB_DIR = RUN_DIR / "neighbourhood"
+OUT_DIR = Path(CFG["output_dir"]) / RUN
+# Zone sets (2026-12-22): the run's sets by name (config zone_sets), and the
+# primary set, used by the tables built for one set only.
+ZONE_SETS = CFG["zone_sets"]
+PRIMARY_ZONE_SET = CFG["primary_zone_set"]
+PRIMARY_ID = ZONE_SETS[PRIMARY_ZONE_SET]["id_name"]
+
+
+def sets_pattern(source):
+    """Regex matching the run's zone sets of one source (one that never
+    matches if there are none), to send each set to its own zones rule."""
+    names = [name for name, settings in ZONE_SETS.items() if settings["source"] == source]
+    return "|".join(names) if names else "(?!)"
+
+
+wildcard_constraints:
+    zone_set="|".join(ZONE_SETS),
 COMMIT = git_commit(".")
 STYLE_DIR = Path(CFG["python"].get("style_dir", "qgis"))
 # The Python running Snakemake (the ukrui environment), so steps run in it
@@ -224,7 +241,13 @@ def out(folder, name, extension=".tif"):
 
 LCM = out(RUN_DIR, "lcm_tiled")
 STUDY_AREA = out(RUN_DIR, "study_area", ".gpkg")
-ZONES = out(RUN_DIR, "zones", ".gpkg")
+# Zones of each zone set (layer zones; square sets also layer squares), and
+# those of the primary set.
+ZONE_SET_FILE = out(RUN_DIR / "zones", "{zone_set}", ".gpkg")
+ZONES = ZONE_SET_FILE.replace("{zone_set}", PRIMARY_ZONE_SET)
+# Zone tables: outputs/<run>/zones/<zone set>/ (2026-12-22).
+ZONE_SET_OUT = OUT_DIR / "zones" / "{zone_set}"
+PRIMARY_OUT = OUT_DIR / "zones" / PRIMARY_ZONE_SET
 STACK = out(NB_DIR, "{file}", ".vrt")
 LABELS = out(NB_DIR, "vegetation_patch_labels", ".csv")
 # Island table: one row per composite, island settlement size and patch.
@@ -232,25 +255,26 @@ PATCH_SIDES = out(NB_DIR, "vegetation_patch_sides", ".csv")
 # Sides looking across a major road onto another vegetation patch, by patch
 # pair: the island rule's second pass (ukrui.islands, decided 2026-12-18).
 ROAD_PAIRS = out(NB_DIR, "vegetation_patch_road_pairs", ".csv")
-COMPOSITION = out(Path(CFG["output_dir"]) / RUN, "zone_composition", ".csv")
+COMPOSITION = out(ZONE_SET_OUT, "zone_composition", ".csv")
 # Area of each vegetation patch within each zone, all composites (R joins it
 # to PATCH_SIDES to sum island area per zone for each candidate definition).
-PATCH_AREA = out(Path(CFG["output_dir"]) / RUN, "zone_patch_area", ".csv")
+PATCH_AREA = out(PRIMARY_OUT, "zone_patch_area", ".csv")
 # Zone tables for the classic and island edge rules (2026-12-21), all
 # composites: edge per facing vegetation patch, settlement area (the
 # denominator), and settlement area by classic level.
-ZONE_EDGE = out(Path(CFG["output_dir"]) / RUN, "zone_edge", ".csv")
-ZONE_SETTLEMENT = out(Path(CFG["output_dir"]) / RUN, "zone_settlement_area", ".csv")
-ZONE_CLASSIC = out(Path(CFG["output_dir"]) / RUN, "zone_classic_levels", ".csv")
+ZONE_EDGE = out(PRIMARY_OUT, "zone_edge", ".csv")
+ZONE_SETTLEMENT = out(PRIMARY_OUT, "zone_settlement_area", ".csv")
+ZONE_CLASSIC = out(PRIMARY_OUT, "zone_classic_levels", ".csv")
 # Level table (option B, 2026-12-21), in two steps since 2026-12-22: per
 # composite, a raster coding each cell by its combination of RUI test levels
 # plus the code lookup (built once), then the area per zone of each
-# combination (Parquet), and the island parameter sets behind its island
-# columns (CSV). R applies type order to the table.
+# combination for each zone set (Parquet), and the island parameter sets
+# behind its island columns (CSV, beside the codes: not zone-specific). R
+# applies type order to the table.
 LEVEL_CODES = out(NB_DIR / "layers" / "level_codes", "{composite}")
 LEVEL_LOOKUP = out(NB_DIR / "layers" / "level_codes", "{composite}__lookup", ".parquet")
-LEVEL_TABLE = out(Path(CFG["output_dir"]) / RUN / "level_table", "{composite}", ".parquet")
-LEVEL_SETS = out(Path(CFG["output_dir"]) / RUN / "level_table", "{composite}__island_sets", ".csv")
+LEVEL_TABLE = out(ZONE_SET_OUT / "level_table", "{composite}", ".parquet")
+LEVEL_SETS = out(NB_DIR / "layers" / "level_codes", "{composite}__island_sets", ".csv")
 # Time and peak memory of each job, to set memory resources from.
 BENCHMARK = f"outputs/logs/benchmarks/{RUN}/{{rule}}/{{name}}.tsv"
 
@@ -280,17 +304,18 @@ wildcard_constraints:
 rule all:
     input:
         LCM,
-        ZONES,
+        expand(ZONE_SET_FILE, zone_set=ZONE_SETS),
         expand(STACK, file=STACKS),
         LABELS,
         PATCH_SIDES,
         ROAD_PAIRS,
-        COMPOSITION,
+        expand(COMPOSITION, zone_set=ZONE_SETS),
         PATCH_AREA,
         ZONE_EDGE,
         ZONE_SETTLEMENT,
         ZONE_CLASSIC,
-        expand(LEVEL_TABLE, composite=COMPOSITES),
+        expand(LEVEL_TABLE, composite=COMPOSITES, zone_set=ZONE_SETS),
+        expand(LEVEL_SETS, composite=COMPOSITES),
 
 
 def codes_arg(groups):
@@ -330,39 +355,62 @@ rule clip_lcm:
         "--style-reference {params.style:q} --output {output:q} {TAG_ARGS}"
 
 
+# Zones of each zone set, one rule per source (config zone_sets).
 rule select_zones:
     input:
-        zones=CFG["zones_path"],
+        zones=lambda wc: ZONE_SETS[wc.zone_set]["path"],
         study_area=STUDY_AREA,
     output:
-        ZONES,
+        ZONE_SET_FILE,
+    wildcard_constraints:
+        zone_set=sets_pattern("polygons"),
     params:
-        id_field=CFG["zone_id_field"],
-        id_name=CFG["zone_id_name"],
+        id_field=lambda wc: ZONE_SETS[wc.zone_set]["id_field"],
+        id_name=lambda wc: ZONE_SETS[wc.zone_set]["id_name"],
     resources:
         mem_mb=ZONES_MB,
     benchmark:
-        benchmark("select_zones", "zones")
+        benchmark("select_zones", "{zone_set}")
     shell:
         "{STEP} zones --zones {input.zones:q} --id-field {params.id_field} --id-name {params.id_name} "
         "--study-area {input.study_area:q} --output {output:q}"
 
 
+rule square_zones:
+    input:
+        study_area=STUDY_AREA,
+        lcm=LCM,
+    output:
+        ZONE_SET_FILE,
+    wildcard_constraints:
+        zone_set=sets_pattern("bng_squares"),
+    params:
+        size_m=lambda wc: ZONE_SETS[wc.zone_set]["size_m"],
+        id_name=lambda wc: ZONE_SETS[wc.zone_set]["id_name"],
+    resources:
+        mem_mb=ZONES_MB,
+    benchmark:
+        benchmark("square_zones", "{zone_set}")
+    shell:
+        "{STEP} square-zones --study-area {input.study_area:q} --size-m {params.size_m} "
+        "--id-name {params.id_name} --lcm {input.lcm:q} --output {output:q}"
+
+
 rule zone_composition:
     input:
         lcm=LCM,
-        zones=ZONES,
+        zones=ZONE_SET_FILE,
     output:
         COMPOSITION,
     params:
-        id_field=CFG["zone_id_name"],
+        id_field=lambda wc: ZONE_SETS[wc.zone_set]["id_name"],
         codes=" ".join(map(str, CLASS_CODES)),
         groups=codes_arg(CFG["class_groups"]),
         composites=codes_arg(COMPOSITE_CODES),
     resources:
         mem_mb=COMPOSITION_MB,
     benchmark:
-        benchmark("zone_composition", "zones")
+        benchmark("zone_composition", "{zone_set}")
     shell:
         "{STEP} composition --lcm {input.lcm:q} --zones {input.zones:q} --id-field {params.id_field} "
         "--codes {params.codes} --groups {params.groups} --composites {params.composites} --output {output:q}"
@@ -833,7 +881,7 @@ rule patch_areas:
         # Intermediate, one per composite so they run in parallel.
         out(NB_DIR / "layers" / "zone_patch_area", "{composite}", ".csv"),
     params:
-        id_field=CFG["zone_id_name"],
+        id_field=PRIMARY_ID,
     resources:
         mem_mb=COMPOSITION_MB,
     benchmark:
@@ -870,7 +918,7 @@ rule stack:
 
 def zone_args():
     """Options shared by the zone table commands."""
-    return (f"--id-field {CFG['zone_id_name']} --min-settlement-ha "
+    return (f"--id-field {PRIMARY_ID} --min-settlement-ha "
             + " ".join(f"{ha:g}" for ha in CLASSIC_SETTLEMENT_HA))
 
 
@@ -1024,22 +1072,24 @@ rule level_codes:
         "--output {output.codes:q} --lookup-output {output.lookup:q} --sets-output {output.sets:q} {TAG_ARGS}"
 
 
-# One exactextract pass of the code raster over the zones (2026-12-22): a new
-# zone set reruns only this rule, not level_codes.
+# One exactextract pass of the code raster over one zone set (2026-12-22): a
+# new zone set reruns only this rule, not level_codes.
 rule level_table:
     input:
         codes=LEVEL_CODES,
         lookup=LEVEL_LOOKUP,
-        zones=ZONES,
+        zones=ZONE_SET_FILE,
     output:
         LEVEL_TABLE,
+    params:
+        id_field=lambda wc: ZONE_SETS[wc.zone_set]["id_name"],
     resources:
         mem_mb=zone_level_table_mem_mb(),
     benchmark:
-        benchmark("level_table", "{composite}")
+        benchmark("level_table", "{zone_set}__{composite}")
     shell:
         "{STEP} zone-level-table --codes {input.codes:q} --lookup {input.lookup:q} "
-        "--composite {wildcards.composite} --zones {input.zones:q} --id-field {CFG[zone_id_name]} "
+        "--composite {wildcards.composite} --zones {input.zones:q} --id-field {params.id_field} "
         "--output {output:q}"
 
 

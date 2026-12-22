@@ -70,6 +70,12 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_argument("--id-name", required=True)
     sub.add_argument("--study-area", type=Path, required=True)
 
+    sub = step("square-zones", "BNG squares as zones, clipped to the study area", tagged=False)
+    sub.add_argument("--study-area", type=Path, required=True)
+    sub.add_argument("--size-m", type=int, required=True, help="square side in metres (e.g. 1000, 500)")
+    sub.add_argument("--id-name", required=True, help="name of the grid reference column (e.g. bng_ref)")
+    sub.add_argument("--lcm", type=Path, required=True, help="the run's LCM raster, to check squares hold whole cells")
+
     sub = step("mask", "one class mask")
     sub.add_argument("--lcm", type=Path, required=True)
     sub.add_argument("--codes", type=int, nargs="+", required=True)
@@ -319,6 +325,8 @@ def main(argv: list[str] | None = None) -> Path:
         return pipeline.clip_step(args.lcm, args.study_area, args.output, tags, style_reference=args.style_reference)
     if args.step == "zones":
         return pipeline.zones_step(args.zones, args.id_field, args.id_name, args.study_area, args.output)
+    if args.step == "square-zones":
+        return pipeline.square_zones_step(args.study_area, args.size_m, args.id_name, args.lcm, args.output)
     if args.step == "mask":
         return pipeline.mask_step(args.lcm, args.codes, args.layer, args.output, tags,
                                   road_lines_path=args.road_lines, road_lines_as=args.road_lines_as)

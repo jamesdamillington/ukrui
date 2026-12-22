@@ -52,8 +52,11 @@ list(
   # ---- Configuration ---------------------------------------------------------
   tar_target(config_file, "config/config.yml", format = "file"),
   tar_target(run_config, read_run_config(config_file, run = selected_run)),
-  # The zone identifier's name in every output (e.g. LSOA21CD).
-  tar_target(zone_id_field, run_config$zone_id_name %||% run_config$zone_id_field),
+  # The primary zone set (config primary_zone_set; 2026-12-22): the zone set
+  # these targets read, and its identifier's name in every output (e.g.
+  # LSOA21CD). Mapping over all of a run's zone sets is still to come.
+  tar_target(primary_zone_set, run_config$primary_zone_set),
+  tar_target(zone_id_field, run_config$zone_sets[[primary_zone_set]]$id_name),
   tar_target(class_codes, lcm_class_table(run_config$lcm_scheme)$class_code),
   tar_target(
     class_groups,
@@ -70,19 +73,26 @@ list(
   tar_target(run_derived_dir, file.path(run_config$derived_dir, run_config$run_name)),
   tar_target(neighbourhood_dir, file.path(run_derived_dir, "neighbourhood")),
   tar_target(run_output_dir, file.path(run_config$output_dir, run_config$run_name)),
+  # Zone tables of the primary zone set: <output_dir>/<run>/zones/<set>/.
+  tar_target(zone_dir, file.path(run_output_dir, "zones", primary_zone_set)),
 
   # ---- Python pipeline outputs -----------------------------------------------
   # The LCM clipped to the study area plus buffer (bands class, probability,
   # purity; NoData 0).
   tar_target(lcm_file, file.path(run_derived_dir, "lcm_tiled.tif"), format = "file"),
-  # Zones in the core study area (point on surface inside it).
-  tar_target(zones_file, file.path(run_derived_dir, "zones.gpkg"), format = "file"),
+  # Zones of the primary zone set in the core study area (LSOAs: point on
+  # surface inside it).
+  tar_target(
+    zones_file,
+    file.path(run_derived_dir, "zones", paste0(primary_zone_set, ".gpkg")),
+    format = "file"
+  ),
   tar_target(zones, sf::st_read(zones_file, layer = "zones", quiet = TRUE)),
   # Composition of each zone: class fractions, areas, group (grp_) and
   # composite (cmp_) sums, mean probability and purity.
   tar_target(
     zone_composition_file,
-    file.path(run_output_dir, "zone_composition.csv"),
+    file.path(zone_dir, "zone_composition.csv"),
     format = "file"
   ),
   tar_target(
@@ -149,7 +159,7 @@ list(
   # zone for each candidate definition.
   tar_target(
     zone_patch_area_file,
-    file.path(run_output_dir, "zone_patch_area.csv"),
+    file.path(zone_dir, "zone_patch_area.csv"),
     format = "file"
   ),
   tar_target(
@@ -167,7 +177,7 @@ list(
   # classic_settlement_area().
   tar_target(
     zone_edge_file,
-    file.path(run_output_dir, "zone_edge.csv"),
+    file.path(zone_dir, "zone_edge.csv"),
     format = "file"
   ),
   tar_target(
@@ -176,7 +186,7 @@ list(
   ),
   tar_target(
     zone_settlement_area_file,
-    file.path(run_output_dir, "zone_settlement_area.csv"),
+    file.path(zone_dir, "zone_settlement_area.csv"),
     format = "file"
   ),
   tar_target(
@@ -185,7 +195,7 @@ list(
   ),
   tar_target(
     zone_classic_levels_file,
-    file.path(run_output_dir, "zone_classic_levels.csv"),
+    file.path(zone_dir, "zone_classic_levels.csv"),
     format = "file"
   ),
   tar_target(
@@ -195,18 +205,19 @@ list(
 
   # Level table (option B, 2026-12-21; Python rule level_table): per
   # composite, the area of each combination of test levels per zone, and the
-  # island parameter sets behind its island_<k> columns. rui_type_area()
+  # island parameter sets behind its island_<k> columns (beside the level
+  # codes, as they do not depend on zones). rui_type_area()
   # (R/rui_types.R) applies type order to it for any definition.
   tar_target(composites, unlist(run_config$neighbourhood$vegetation_composites)),
   tar_target(
     level_table_files,
-    file.path(run_output_dir, "level_table", paste0(composites, ".parquet")),
+    file.path(zone_dir, "level_table", paste0(composites, ".parquet")),
     format = "file"
   ),
   tar_target(level_table, read_level_table(level_table_files)),
   tar_target(
     level_island_sets_files,
-    file.path(run_output_dir, "level_table", paste0(composites, "__island_sets.csv")),
+    file.path(neighbourhood_dir, "layers", "level_codes", paste0(composites, "__island_sets.csv")),
     format = "file"
   ),
   tar_target(

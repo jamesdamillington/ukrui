@@ -44,10 +44,14 @@ write_test_config <- function() {
     default_run = "run_a",
     paths = list(derived_dir = "derived", output_dir = "out"),
     runs = list(
-      run_a = list(lcm_year = 2022L, zone_id_field = "zone_id", class_grouping = "g1"),
-      run_b = list(lcm_year = 2015L, zone_id_field = "zone_id", class_grouping = "g1"),
-      run_bad = list(lcm_year = 2022L, zone_id_field = "zone_id", class_grouping = "missing")
+      run_a = list(lcm_year = 2022L, class_grouping = "g1", zone_sets = list("zones"),
+                   primary_zone_set = "zones"),
+      run_b = list(lcm_year = 2015L, class_grouping = "g1", zone_sets = list("zones"),
+                   primary_zone_set = "zones"),
+      run_bad = list(lcm_year = 2022L, class_grouping = "missing", zone_sets = list("zones"),
+                     primary_zone_set = "zones")
     ),
+    zone_sets = list(zones = list(source = "polygons", path = "zones.shp", id_field = "zone_id")),
     class_groupings = list(
       g1 = list(
         class_groups = list(a = 1:2, b = 3L),
@@ -90,10 +94,36 @@ test_that("the project config's default run has the settings the pipeline needs"
     read_run_config()
 
   expect_true(all(
-    c("run_name", "lcm_year", "lcm_path", "lcm_scheme", "zones_path",
-      "zone_id_field", "derived_dir", "output_dir", "class_groups",
+    c("run_name", "lcm_year", "lcm_path", "lcm_scheme", "zone_sets",
+      "primary_zone_set", "derived_dir", "output_dir", "class_groups",
       "composite_groups", "neighbourhood") %in% names(config)
   ))
+  expect_equal(names(config$zone_sets), c("lsoa", "bng_1km", "bng_500m")) # the run's order
+  expect_equal(config$zone_sets$lsoa$id_name, "LSOA21CD")
+})
+
+# ---- resolve_zone_sets ---------------------------------------------------------
+
+test_zone_sets <- list(
+  lsoa = list(source = "polygons", path = "lsoa.shp", id_field = "CODE", id_name = "LSOA21CD"),
+  oa = list(source = "polygons", path = "oa.shp", id_field = "OA21CD"),
+  sq = list(source = "bng_squares", size_m = 500L)
+)
+
+test_that("resolve_zone_sets keeps the run's order and fills in id names", {
+  sets <- resolve_zone_sets(test_zone_sets, c("sq", "oa", "lsoa"), "lsoa")
+
+  expect_equal(names(sets), c("sq", "oa", "lsoa"))
+  expect_equal(sets$sq$id_name, "bng_ref") # the default for squares
+  expect_equal(sets$oa$id_name, "OA21CD") # polygons default to their id_field
+  expect_equal(sets$lsoa$id_name, "LSOA21CD") # a given id_name is kept
+})
+
+test_that("resolve_zone_sets refuses unknown or repeated sets and a missing primary set", {
+  expect_error(resolve_zone_sets(test_zone_sets, c("lsoa", "msoa"), "lsoa"), "Unknown zone sets")
+  expect_error(resolve_zone_sets(test_zone_sets, c("lsoa", "lsoa"), "lsoa"), "twice")
+  expect_error(resolve_zone_sets(test_zone_sets, "sq", "lsoa"), "primary_zone_set")
+  expect_error(resolve_zone_sets(list(h = list(source = "hexagons")), "h", "h"), "unknown source")
 })
 
 test_that("the project config's neighbourhood settings name known groups and composites", {

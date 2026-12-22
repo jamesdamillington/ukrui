@@ -44,6 +44,7 @@ from ukrui.zonal import (
 from ukrui.roads import centreline_distance, read_road_links, relabel_built, road_footprint, road_lines
 from ukrui.patches import patch_area, patch_area_by_id, patch_class_shares, patch_ids
 from ukrui.settlements import settlement_patch_ids, threshold_settlement, water_bridge_radius_cells, water_bridges
+from ukrui.zone_sets import bng_squares, check_squares_hold_whole_cells, whole_squares
 
 # Layer names in the study-area GeoPackage.
 STUDY_AREA_LAYER = "study_area"
@@ -81,6 +82,19 @@ def zones_step(
     area = gpd.read_file(study_area_path, layer=STUDY_AREA_LAYER)
     zones = select_zones(read_zones(zones_path, id_field, id_name), area)
     return write_vector_layers(output, {"zones": zones})
+
+
+def square_zones_step(study_area_path: str | Path, size_m: int, id_name: str, lcm_path: str | Path,
+                      output: str | Path) -> Path:
+    """BNG squares of size_m as zones (zone sets, 2026-12-22): layer zones
+    holds each square clipped to the unbuffered study area (the counting
+    zone; area_ha is its area, square_area_ha the whole square's), layer
+    squares the whole squares, for maps. Checks first that the squares hold
+    whole cells of the run's LCM raster."""
+    check_squares_hold_whole_cells(read_grid(lcm_path), size_m)
+    area = gpd.read_file(study_area_path, layer=STUDY_AREA_LAYER)
+    zones = bng_squares(area, size_m, id_name)
+    return write_vector_layers(output, {"zones": zones, "squares": whole_squares(zones, size_m)})
 
 
 def mask_step(lcm_path: str | Path, class_codes: list[int], layer: str, output: str | Path, tags: dict,

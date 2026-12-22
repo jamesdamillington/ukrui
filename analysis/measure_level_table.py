@@ -96,7 +96,7 @@ def main():
     settlement_mask, grid = read_bands(layers / "settlement_masks.vrt", [SETTLEMENT])
     settlement_mask = settlement_mask[SETTLEMENT]
     barrier = band("masks_base", "barrier")
-    zones = gpd.read_file(run_dir / "zones.gpkg", layer="zones")
+    zones = gpd.read_file(run_dir / "zones" / f"{cfg['primary_zone_set']}.gpkg", layer="zones")
     zone_index = rasterize(((g, i + 1) for i, g in enumerate(zones.geometry)), out_shape=settlement_mask.shape,
                            transform=grid.transform, fill=0, dtype="int32")
 

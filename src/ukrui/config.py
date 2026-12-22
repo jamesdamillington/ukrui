@@ -29,8 +29,10 @@ def load_run_config(config_path: str | Path = "config/config.yml", run: str | No
 
     Returns:
         dict with run_name, every key of the run's entry, derived_dir and
-        output_dir, class_groups, composite_groups, neighbourhood and python
-        (the Python pipeline's own settings, e.g. output_suffix).
+        output_dir, class_groups, composite_groups, neighbourhood, python
+        (the Python pipeline's own settings, e.g. output_suffix), and
+        zone_sets: the run's zone sets by name, in the run's order, resolved
+        by resolve_zone_sets() (the run's list of names is replaced).
     """
     config = yaml.safe_load(Path(config_path).read_text())
     run = run or config["default_run"]
@@ -46,12 +48,74 @@ def load_run_config(config_path: str | Path = "config/config.yml", run: str | No
     return {
         "run_name": run,
         **run_settings,
+        "zone_sets": resolve_zone_sets(config.get("zone_sets", {}), run_settings["zone_sets"],
+                                       run_settings["primary_zone_set"]),
         **config["paths"],
         "class_groups": grouping["class_groups"],
         "composite_groups": grouping["composite_groups"],
         "neighbourhood": config["neighbourhood"],
         "python": config.get("python", {}),
     }
+
+
+# Keys each zone set source needs (besides source), and the defaults of the
+# optional ones; see the config's zone_sets section.
+ZONE_SET_SOURCES = {
+    "polygons": {"required": ["path", "id_field"], "defaults": {}},
+    "bng_squares": {"required": ["size_m"], "defaults": {"id_name": "bng_ref"}},
+}
+
+
+def resolve_zone_sets(zone_sets: dict[str, dict], names: list[str], primary: str) -> dict[str, dict]:
+    """A run's zone sets (zone sets, 2026-12-22): the named entries of the
+    config's zone_sets section, checked and with defaults filled in.
+
+    Args:
+        zone_sets: the config's zone_sets section (name -> settings).
+        names: the run's zone_sets list.
+        primary: the run's primary_zone_set, which must be among names (the
+            zone set of the tables built for one set only).
+
+    Returns:
+        dict name -> settings in the order of names, each with source and
+        id_name (polygons: id_name defaults to id_field; bng_squares: to
+        bng_ref).
+
+    Raises:
+        KeyError: for an unknown or repeated name, or an unknown source.
+        ValueError: for missing keys, a primary set not among names, or a
+            square size with no grid reference (not a power of ten or half
+            of one). Whether squares hold whole cells is checked against the
+            raster when zones are made.
+    """
+    from ukrui.zone_sets import bng_reference  # here, so config needs no vector stack otherwise
+
+    unknown = [name for name in names if name not in zone_sets]
+    if unknown:
+        raise KeyError(f"Unknown zone sets: {unknown}. Defined: {', '.join(zone_sets)}.")
+    if len(set(names)) != len(names):
+        raise KeyError(f"Zone sets listed twice: {names}.")
+    if primary not in names:
+        raise ValueError(f"primary_zone_set '{primary}' is not among the run's zone_sets {names}.")
+    resolved = {}
+    for name in names:
+        settings = dict(zone_sets[name])
+        source = settings.get("source")
+        if source not in ZONE_SET_SOURCES:
+            raise KeyError(f"Zone set {name}: unknown source '{source}'; use one of {', '.join(ZONE_SET_SOURCES)}.")
+        missing = [key for key in ZONE_SET_SOURCES[source]["required"] if key not in settings]
+        if missing:
+            raise ValueError(f"Zone set {name} ({source}) needs {', '.join(missing)}.")
+        settings = {**ZONE_SET_SOURCES[source]["defaults"], **settings}
+        if source == "polygons":
+            settings.setdefault("id_name", settings["id_field"])
+        else:
+            try:
+                bng_reference(0, 0, settings["size_m"])  # any size with a grid reference works at the origin
+            except ValueError as error:
+                raise ValueError(f"Zone set {name}: {error}") from None
+        resolved[name] = settings
+    return resolved
 
 
 def validate_class_groups(class_groups: dict[str, list[int]], class_codes: list[int]) -> dict[str, list[int]]:

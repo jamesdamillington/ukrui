@@ -31,6 +31,20 @@ def test_mask_and_stack_commands_write_tagged_files(tmp_path):
         assert src.tags()["GIT_COMMIT"] == "abc123"
 
 
+def test_square_zones_command_reaches_its_step(tmp_path):
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    lcm = write_lcm(tmp_path / "lcm.tif")
+    area = tmp_path / "study_area.gpkg"
+    gpd.GeoDataFrame({"name": ["a"]}, geometry=[box(0, 0, 100, 100)], crs=27700).to_file(area, layer="study_area")
+    output = main(["square-zones", "--study-area", str(area), "--size-m", "50", "--id-name", "square",
+                   "--lcm", str(lcm), "--output", str(tmp_path / "sq.gpkg")])
+    zones = gpd.read_file(output, layer="zones")
+    assert len(zones) == 4  # 2 x 2 squares of 50 m
+    assert "square" in zones.columns  # the id name given
+
+
 def test_raster_steps_need_provenance_and_stack_needs_name_path_pairs(tmp_path, capsys):
     lcm = write_lcm(tmp_path / "lcm.tif")
 
