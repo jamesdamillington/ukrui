@@ -18,8 +18,12 @@
 #                      SE: up to ~1 ha of vegetation), presumably because
 #                      the LSOA coastline and the study-area clip of the
 #                      squares differ slightly at the edges (unconfirmed).
-#   zone_spread.csv    per zone set, composite, kind and type: how far the
-#                      definitions disagree within zones. Per-definition
+#   zone_spread.csv    per zone set, composite, kind and type: zones where
+#                      any definition gives the type area (count, share of
+#                      all zones), agreement between definitions in those
+#                      zones (strict: share of zones where all do; average:
+#                      mean share of definitions that do) and how far the
+#                      definitions' areas differ within zones. Per-definition
 #                      zone areas are not stored (only mean, sd, min, max and
 #                      share_with_area per zone), so this measures spread
 #                      within zones, not whether zone rankings hold.
@@ -104,16 +108,25 @@ zones <- tar_read(sweep_zones) |>
     range_share = (.data$max_ha - .data$min_ha) / .data$land_ha
   )
 
+n_zones <- dplyr::count(composition, .data$zone_set, name = "n_zones_total")
+
 zone_spread <- zones |>
   dplyr::group_by(.data$zone_set, .data$composite, .data$kind, .data$type) |>
   dplyr::summarise(
     n_zones_any = dplyr::n(), # zones where some definition gives the type area
-    share_zones_all = mean(.data$share_with_area == 1), # ... where every one does
+    # Strict agreement: share of those zones where every definition does.
+    share_zones_all = mean(.data$share_with_area == 1),
+    # Average agreement: share of definitions giving the type area, averaged
+    # over those zones (the per-zone value is share_with_area, mapped by
+    # analysis/map_sweep_agreement.R).
+    mean_agreement = mean(.data$share_with_area),
     median_cv = stats::median(.data$sd_ha / .data$mean_ha),
     median_range_share = stats::median(.data$range_share),
     p90_range_share = stats::quantile(.data$range_share, 0.9, names = FALSE),
     .groups = "drop"
-  )
+  ) |>
+  dplyr::left_join(n_zones, by = "zone_set") |>
+  dplyr::mutate(share_zones_any = .data$n_zones_any / .data$n_zones_total, .after = "n_zones_any")
 readr::write_csv(zone_spread, file.path(out_dir, "zone_spread.csv"))
 
 message("Wrote ", out_dir)
