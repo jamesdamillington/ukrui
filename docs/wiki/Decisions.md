@@ -8,6 +8,10 @@ An index of the decisions marked across the wiki, newest first. Each decision li
 
 ## Dated
 
+- 2026-12-23, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), composite effect examined next: type changes between composites (with class groups), RUI area ratio per FRS area, paired definitions by d, then cell-level agreement; setting class by composite left for the setting work
+- 2026-12-23, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), one set of RUI type colours in figures and QGIS (Island #6a4ce2, Isolated #00b894, Intermix #f2a600, Classic #ec4647); per-type ramps for one-type maps, magma otherwise; replaces the QGIS colours, which failed a colour-blind check
+- 2026-12-23, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), figures label RUI types Island, Isolated, Intermix, Classic
+- 2026-12-23, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), average agreement (mean share of definitions allocating a type) is the mapped per-zone measure; strict agreement shown beside it
 - 2026-12-22, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), sweep v1 varies d, classic S, island enclosure and intermix share within each composite (252 definitions); other parameters at defaults
 - 2026-12-22, decided: [Validation](Validation.md "id=01M8RE9855TFG4VYTWD7M9VMQ9"), squares touching England kept whole, only English cells counted, land area recorded (coast and Welsh/Scottish borders alike); thresholds left to the analysis
 - 2026-12-22, decided: [Pipeline and roadmap](Pipeline%20and%20roadmap.md "id=01M9RC9KBDM0KX73J8DS3ZXZ51"), zone-set tables under `outputs/<run>/zones/<zone set>/`, LSOA tables moved to `zones/lsoa/`
