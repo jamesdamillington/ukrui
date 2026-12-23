@@ -24,6 +24,7 @@
 
 library(targets)
 library(ggplot2)
+library(patchwork)
 
 run_config <- tar_read(run_config)
 zone_set_grid <- tar_read(zone_set_grid)
@@ -32,10 +33,17 @@ exploration_dir <- file.path(run_derived, "exploration")
 figure_dir <- file.path(run_config$output_dir, run_config$run_name, "sweep_summary", "figures", "agreement")
 dir.create(figure_dir, showWarnings = FALSE, recursive = TRUE)
 
-type_labels <- c(
-  island = "Interface island", isolated = "Isolated interface",
-  intermix = "Intermix", classic = "Classic interface"
-)
+type_labels <- c(island = "Island", isolated = "Isolated", intermix = "Intermix", classic = "Classic")
+# RUI type colours (as analysis/figure_sweep.R and qgis/rui_types.qml). Each
+# type's map runs from a pale tint of its colour (few definitions allocate
+# the type) to the type's own colour (every definition does), so full
+# agreement shows in the colour used for the type everywhere else.
+type_colours <- c(island = "#6a4ce2", isolated = "#00b894", intermix = "#f2a600", classic = "#ec4647")
+mix <- function(colour, with, share) {
+  grDevices::colorRampPalette(c(colour, with))(101)[round(share * 100) + 1]
+}
+type_ramp <- function(type) c(mix(type_colours[[type]], "white", 0.85), type_colours[[type]])
+never_colour <- "#d9d9d9" # zones where no definition allocates the type
 composite_labels <- c(
   veg_seminatural = "Semi-natural", veg_no_arable = "+ improved grassland", veg_all = "+ arable"
 )
@@ -91,34 +99,34 @@ for (i in seq_len(nrow(zone_set_grid))) {
       values <- set_agreement |>
         dplyr::filter(.data$composite == .env$composite, .data$kind == .env$kind) |>
         dplyr::select("zone_id", "type", "agreement")
-      # Every zone in every type panel, NA where never allocated.
-      panels <- tidyr::expand_grid(zone_id = base$zone_id, type = names(type_labels)) |>
-        dplyr::left_join(values, by = c("zone_id", "type")) |>
-        dplyr::mutate(type = factor(type_labels[.data$type], levels = type_labels))
-      if (is_squares) {
-        data <- dplyr::left_join(panels, base, by = "zone_id")
-        map_layer <- geom_tile(aes(x = .data$x, y = .data$y, fill = .data$agreement),
-                               data = data, width = set_config$size_m, height = set_config$size_m)
-      } else {
-        data <- dplyr::left_join(base, panels, by = "zone_id")
-        map_layer <- geom_sf(aes(fill = .data$agreement), data = data, colour = NA)
-      }
-      plot <- ggplot() +
-        map_layer +
-        coord_sf(crs = sf::st_crs(27700), datum = NA) +
-        # Low agreement dark, so disagreements stand out; the lightest end
-        # trimmed so 100% stays visible on white.
-        scale_fill_viridis_c(option = "magma", end = 0.9, limits = c(0, 1), labels = scales::percent,
-                             na.value = "#e0e0e0", name = "Definitions\nallocating\nthe type") +
-        facet_wrap(~type, nrow = 1) +
-        labs(
-          x = NULL, y = NULL,
+      # One map per RUI type (every zone; NA where never allocated), each with its own colour ramp and legend.
+      maps <- purrr::map(names(type_labels), \(type) {
+        values_type <- values |>
+          dplyr::filter(.data$type == .env$type) |>
+          dplyr::select("zone_id", "agreement")
+        data <- dplyr::left_join(base, values_type, by = "zone_id")
+        if (is_squares) {
+          map_layer <- geom_tile(aes(x = .data$x, y = .data$y, fill = .data$agreement), data = data,
+                                 width = set_config$size_m, height = set_config$size_m)
+        } else {
+          map_layer <- geom_sf(aes(fill = .data$agreement), data = data, colour = NA)
+        }
+        ggplot() +
+          map_layer +
+          coord_sf(crs = sf::st_crs(27700), datum = NA) +
+          scale_fill_gradientn(colours = type_ramp(type), limits = c(0, 1), labels = scales::percent,
+                               na.value = never_colour, name = NULL) +
+          labs(title = type_labels[[type]], x = NULL, y = NULL) +
+          theme_void(base_size = 10) +
+          theme(plot.title = element_text(face = "bold"), legend.position = "right",
+                legend.key.height = grid::unit(1.2, "cm"))
+      })
+      plot <- patchwork::wrap_plots(maps, nrow = 1) +
+        plot_annotation(
           title = sprintf("Average agreement between definitions: %s, %s, %s",
                           zone_set, composite_labels[[composite]], kind),
-          subtitle = "Grey: no definition allocates the type in the zone."
-        ) +
-        theme_void(base_size = 10) +
-        theme(strip.text = element_text(face = "bold"), legend.position = "right")
+          subtitle = "Share of definitions allocating the RUI type in the zone. Grey: no definition allocates it."
+        )
       png <- file.path(figure_dir, sprintf("%s__%s__%s.png", zone_set, composite, kind))
       ggsave(png, plot, width = 14, height = 5, dpi = 200, bg = "white")
       message("  wrote ", png)

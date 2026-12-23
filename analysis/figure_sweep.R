@@ -15,10 +15,11 @@
 #                     allocates a type, and strict and average agreement
 #                     between definitions in those zones.
 #
-# Colours: magma (viridis family) throughout, trimmed at both ends so no
-# colour is near-black or near-white on the white background. Zone sets are
-# ordered by typical zone size (500 m squares, 1 km squares, LSOAs) and also
-# get shapes as a second channel.
+# Colours: RUI types in their own colours (type_colours); everything else
+# (zone sets) in magma, trimmed at both ends so no colour is near-black or
+# near-white on the white background. Zone sets are ordered by typical zone
+# size (500 m squares, 1 km squares, LSOAs) and also get shapes as a second
+# channel.
 
 library(ggplot2)
 
@@ -28,13 +29,12 @@ summary_dir <- args[[1]]
 figure_dir <- file.path(summary_dir, "figures")
 dir.create(figure_dir, showWarnings = FALSE)
 
-type_labels <- c(
-  island = "Interface island", isolated = "Isolated interface",
-  intermix = "Intermix", classic = "Classic interface"
-)
+type_labels <- c(island = "Island", isolated = "Isolated", intermix = "Intermix", classic = "Classic")
+# RUI type colours, as analysis/figure_rui_types.py and qgis/rui_types.qml
+# (validated for colour-vision deficiency, all pairs; decided 2026-12-23).
+type_colours <- c(Island = "#6a4ce2", Isolated = "#00b894", Intermix = "#f2a600", Classic = "#ec4647")
 # Discrete magma scales; begin/end trim the darkest and lightest ends.
 magma_colour <- function(...) scale_colour_viridis_d(option = "magma", begin = 0.15, end = 0.8, ...)
-magma_fill <- function(...) scale_fill_viridis_d(option = "magma", begin = 0.15, end = 0.8, ...)
 composite_labels <- c(
   veg_seminatural = "Semi-natural", veg_no_arable = "+ improved grassland", veg_all = "+ arable"
 )
@@ -76,8 +76,8 @@ reach_plot <- ggplot(reach, aes(x = .data$value, colour = .data$type, fill = .da
   geom_line(aes(y = .data$one_at_a_time_ha / 1000), linewidth = 0.7) +
   geom_point(aes(y = .data$one_at_a_time_ha / 1000), size = 1.5) +
   scale_x_continuous(breaks = c(25, 50, 100, 250, 500), trans = "log10") + # 75 and 125 shown as points only
-  magma_colour(name = NULL) +
-  magma_fill(name = NULL) +
+  scale_colour_manual(values = type_colours, name = NULL) +
+  scale_fill_manual(values = type_colours, name = NULL) +
   facet_grid(kind ~ composite, scales = "free_y") +
   labs(
     x = "Reach d (m, log scale)", y = "Area (thousand ha)",
@@ -114,7 +114,7 @@ for (kind_name in unique(effect_ranges$kind)) {
               hjust = 1.2, size = 2.6, colour = "#191919") +
     # One x scale for all panels, so bars compare across types and composites.
     scale_x_continuous(labels = scales::percent, breaks = seq(0, 10, by = 2), expand = expansion(add = c(2, 2))) + # room for end labels
-    magma_colour(guide = "none") +
+    scale_colour_manual(values = type_colours, guide = "none") +
     facet_grid(type ~ composite) +
     labs(
       x = "Change in area from the default definition (one parameter at a time)", y = NULL,
